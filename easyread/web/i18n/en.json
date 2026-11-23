@@ -1414,6 +1414,7 @@
   "选几页翻译": "Translate selected pages",
   "选页翻译…": "Pick pages…",
   "模型漏译了这一页": "The model skipped this page",
+  "模型遗漏了第 {page} 页标题前的跨页续文": "The model skipped the continuation before the heading on page {page}",
   "{pages} 模型整页漏译，单独再译一次": "{pages}: the model skipped the whole page, translating it again on its own",
   "搜索原文与译文": "Search original and translation",
   "书签": "Bookmarks",

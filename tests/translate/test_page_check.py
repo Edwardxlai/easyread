@@ -109,6 +109,29 @@ class RetryMissingPageTest(unittest.TestCase):
         self.assertEqual(list(failed), [2])
         self.assertEqual(done, [1])
 
+    def test_skipped_page_opening_before_heading(self):
+        end = "Readers can find the correct volume because"
+        opening = "each shelf has a unique printed label at the front."
+        title = "Finding a volume"
+        extract = self.ws.root / "extract"
+        (extract / "page-001.txt").write_text(end, encoding="utf-8")
+        (extract / "page-002.txt").write_text(opening + "\n" + title, encoding="utf-8")
+        cut = block(1, end)
+        heading = {**block(2, title), "type": "heading"}
+        for saved, current in ((cut, heading), (heading, cut)):
+            self.ws.update("paper", lambda paper: paper.update(blocks=[saved]))
+            self.assertEqual(page_check.missing_continuation(self.ws, [current["page"]], [current]), 2)
+        self.ws.update("paper", lambda paper: paper.update(blocks=[]))
+        bad = [cut, heading]
+        failed, calls, done = self.run_pages([bad, bad])
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(failed)
+        self.assertEqual(done, [])
+        complete = [block(1, end + " " + opening), heading]
+        failed, calls, done = self.run_pages([bad, complete])
+        self.assertEqual((failed, len(calls), sorted(done)), ({}, 2, [1, 2]))
+        self.assertIn(opening, self.ws.load("paper")["blocks"][0]["en"])
+
 
 if __name__ == "__main__":
     unittest.main()

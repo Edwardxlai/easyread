@@ -217,6 +217,9 @@ def _one_batch(ws: Workspace, cfg: dict, batch: list[int], total_pages: int, can
                 raise continuation.WaitPrev(batch, read, lambda: merge_blocks(ws, {"blocks": []}, done=batch, replace_pages=batch, en_only=read))
             raise engines.EngineError(tr("模型没有整理出任何内容") if read else tr("模型没有译出任何内容"))
         data = _normalize(data, batch, _taken(ws, batch))  # 并发时别的批可能刚占用了同名 id
+        gap = page_check.missing_continuation(ws, batch, data["blocks"])
+        if gap is not None:
+            raise engines.EngineError(tr("模型遗漏了第 {page} 页标题前的跨页续文", page=gap))
         missing = page_check.missing_pages(ws, batch, data)  # 有的页有内容、有的页整页漏了：漏的页不算译完
         keep = [n for n in batch if n not in missing]
         if not read:
