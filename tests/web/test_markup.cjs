@@ -15,6 +15,15 @@ function markup(realKatex = false) {
   return PR;
 }
 
+test("equation references with chapter numbers link only to indexed equations", () => {
+  const PR = markup();
+  PR.xindex = { eq: { "5.23": "one", "5.24": "two" } };
+  const keys = text => [...PR.md(text).matchAll(/data-kind="eq" data-key="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(keys("两个耦合微分方程 (5.23) 和 (5.24)"), ["5.23", "5.24"]);
+  assert.deepEqual(keys("公式（5.23）与（5.25），Eqs. (5.24) and (5.23)"), ["5.23", "5.24", "5.23"]);
+  assert.deepEqual(keys("测量值 (5.23)，`方程 (5.24)`"), []);
+});
+
 test("web text renders inline and display math but leaves site text inert", () => {
   const PR = markup(true);
   const input = String.raw`Text $x^2$ and $$\frac{1}{2}$$. **literal** ` +
