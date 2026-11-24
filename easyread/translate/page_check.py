@@ -79,6 +79,31 @@ def missing_continuation(ws: Workspace, batch: list[int], blocks: list[dict]) ->
     return None
 
 
+def displaced_heading(ws: Workspace, batch: list[int], blocks: list[dict]) -> int | None:
+    """A section ends a page, followed by a prose introduction and two separate items."""
+    for n in sorted(set(batch) | {p + 1 for p in batch}):
+        if n < 2:
+            continue
+        previous = _source(ws, n - 1).strip()
+        section = re.search(r"(?:^|\n)[IVXLCDM]{1,7}\s+[-–—]\s+([A-Z][^\n]{8,150}(?:\n[^\n]{1,80})?)\Z", previous)
+        if not section:
+            continue
+        paragraphs = re.split(r"\n[ \t]*\n+", _source(ws, n).strip(), maxsplit=3)
+        if len(paragraphs) < 3 or not paragraphs[0].rstrip().endswith(":"):
+            continue
+        opening = [_letters(part) for part in paragraphs[:3]]
+        if any(len(part) < 20 for part in opening):
+            continue
+        if n - 1 in batch:
+            title = _letters(section[1])
+            if not any(title in _letters(str(b.get("en") or "")) for b in blocks):
+                return n - 1
+        first = next((b for b in blocks if b.get("page") == n), {})
+        if first.get("type") == "heading" and "".join(opening) in _letters(first.get("en") or ""):
+            return n
+    return None
+
+
 def missing_pages(ws: Workspace, batch: list[int], data: dict) -> list[int]:
     """这批里漏译的页。整批为空另有处理（continuation），这里只管“有的页有、有的页没有”，
     以及给了参考文献标题块、却一条条目都没给的参考文献页（条目丢了，正文链不过去）。"""

@@ -220,6 +220,9 @@ def _one_batch(ws: Workspace, cfg: dict, batch: list[int], total_pages: int, can
         gap = page_check.missing_continuation(ws, batch, data["blocks"])
         if gap is not None:
             raise engines.EngineError(tr("模型遗漏了第 {page} 页标题前的跨页续文", page=gap))
+        misplaced = page_check.displaced_heading(ws, batch, data["blocks"])
+        if misplaced is not None:
+            raise engines.EngineError(tr("模型未保留第 {page} 页的标题与正文结构", page=misplaced))
         missing = page_check.missing_pages(ws, batch, data)  # 有的页有内容、有的页整页漏了：漏的页不算译完
         keep = [n for n in batch if n not in missing]
         if not read:

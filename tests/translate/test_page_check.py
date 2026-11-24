@@ -109,6 +109,24 @@ class RetryMissingPageTest(unittest.TestCase):
         self.assertEqual(list(failed), [2])
         self.assertEqual(done, [1])
 
+    def test_displaced_section_title_and_fused_body_at_page_break(self):
+        title = "Selecting the correct volume for the reading room"
+        intro = "To find a volume in the archive, readers have two options:"
+        items = ["Checking the printed catalogue for its shelf number.",
+                 "Checking the online record for its current location."]
+        extract = self.ws.root / "extract"
+        (extract / "page-001.txt").write_text("Let us begin.\n\nI - " + title, encoding="utf-8")
+        (extract / "page-002.txt").write_text("\n\n".join([intro, *items]), encoding="utf-8")
+        heading = {**block(1, title), "type": "heading"}
+        fused = {**block(2, " ".join([intro, *items])), "type": "heading"}
+        self.assertEqual(page_check.displaced_heading(self.ws, [2], [fused]), 2)
+        self.assertEqual(page_check.displaced_heading(self.ws, [1], [block(1)]), 1)
+        listing = {"type": "list", "page": 2, "items": [{"en": item} for item in items]}
+        good = [heading, block(2, intro), listing]
+        failed, calls, done = self.run_pages([[block(1), fused], good])
+        self.assertEqual((failed, len(calls), sorted(done)), ({}, 2, [1, 2]))
+        self.assertEqual([b["type"] for b in self.ws.load("paper")["blocks"]], ["heading", "para", "list"])
+
     def test_skipped_page_opening_before_heading(self):
         end = "Readers can find the correct volume because"
         opening = "each shelf has a unique printed label at the front."
