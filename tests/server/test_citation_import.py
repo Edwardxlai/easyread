@@ -55,6 +55,21 @@ class CitationImportTest(unittest.TestCase):
         self.assertEqual(again['id'], result['id'])
         self.assertFalse(again['new'])
 
+    def test_translate_choice_applies_to_links_and_local_pdf_retries(self):
+        self.lib.fetch = Mock(return_value=(pdf(72), 'target.pdf', {}))
+        body = json.dumps({'ref':'https://example.org/target', 'translate':True,
+                           'ref_id':'1', 'fingerprint':self.fingerprint}).encode()
+        _, result = self.request('citation-import', body)
+        self.assertEqual(result['translation'], 'queued')
+        self.assertTrue(self.jobs.enqueue.call_args.kwargs['translate_after'])
+        query = '?' + urlencode({'name':'target.pdf','ref_id':'1','fingerprint':self.fingerprint,'translate':'1'})
+        ws = self.lib.ws(result['id'])
+        ws.update('paper', lambda p: p['meta'].update(pages=[{'n':1}]))
+        _, result = self.request('citation-import-pdf', pdf(72), query)
+        self.assertEqual(result['translation'], 'queued')
+        self.assertFalse(result['new'])
+        self.assertTrue(self.jobs.enqueue.call_args.kwargs['translate_after'])
+
     def test_uploaded_pdf_is_linked_and_changed_reference_is_not_mislinked(self):
         query = '?' + urlencode({'name':'chosen.pdf','ref_id':'1','fingerprint':self.fingerprint})
         _, result = self.request('citation-import-pdf', pdf(75), query)

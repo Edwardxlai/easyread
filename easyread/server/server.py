@@ -115,8 +115,13 @@ class Handler(BaseHTTPRequestHandler):
         # A failed first preparation still leaves a library entry. Re-importing
         # that PDF must retry preparation instead of silently skipping it.
         paper = ws.load("paper") or {}
-        active = (ws.load("job") or {}).get("state") in ("queued", "running")
+        job = ws.load("job") or {}
+        active = job.get("state") in ("queued", "running")
         queued = fresh or (not paper.get("meta", {}).get("pages") and not active)
+        translation = None
+        if citation and translate_after:
+            translation = citation_import.translation_state(paper, job)
+            queued = translation == "queued"
         if queued:
             if translate_after and not read:
                 langs.remember(ws, target)  # 导入框里选的译文语言
@@ -124,6 +129,8 @@ class Handler(BaseHTTPRequestHandler):
                 scope = "all"
             self.app.jobs.enqueue(ws, translate_after=translate_after, scope=scope, read=read, model=model, translation_extra=translation_extra)
         result = {"id": ws.id, "new": fresh, "queued": queued}
+        if translation:
+            result["translation"] = translation
         if citation:
             try:
                 citations.link_reference(self.app.lib, citation[0], citation[1], citation[2], ws.id)

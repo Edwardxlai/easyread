@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const {test} = require('node:test');
 const source = fs.readFileSync('easyread/web/js/reader/citation-import.js', 'utf8');
 
-function setup(importResult) {
+function setup(importResult, choice = true) {
   const listeners={}, calls=[], buttons=[], classes=new Set();
   const nodes={
     '[data-ci-ref]':{value:'https://arxiv.org/abs/2301.12345',focus(){}},
@@ -19,6 +19,7 @@ function setup(importResult) {
     api:(path, opts)=>{calls.push({path,opts}); return path.endsWith('/citations')
       ? Promise.resolve({references:[{id:'17',text:'A reference',source_url:'https://arxiv.org/abs/2301.12345',fingerprint:'abc123'}]})
       : importResult instanceof Error ? Promise.reject(importResult) : Promise.resolve(importResult)},
+    canAsk:()=>true, confirm:async options=>{PR.confirmOptions=options;return choice},
     refreshCitations(){this.refreshed=true},toast(message, action){this.message=message;this.action=action},citationNav:{go:path=>{PR.opened=path}}};
   vm.runInNewContext(source,{window:{PR},document,encodeURIComponent});
   return {PR,dialog,nodes,calls,buttons,classes};
@@ -27,6 +28,9 @@ function setup(importResult) {
 test('imports and links the chosen reference through one backend operation', async () => {
   const ui=setup({id:'paperB',new:true});
   await ui.PR.importCitation('paperA','17');
+  assert.equal(ui.PR.confirmOptions.ok, '仅入库');
+  assert.equal(ui.PR.confirmOptions.alt, '入库并翻译');
+  assert.equal(ui.calls[1].opts.body.translate, false);
   assert.equal(ui.dialog.innerHTML, '');
   assert.equal(ui.calls.length, 2);
   assert.equal(ui.calls[1].opts.body.ref, 'https://arxiv.org/abs/2301.12345');
@@ -37,6 +41,16 @@ test('imports and links the chosen reference through one backend operation', asy
   ui.PR.action.fn();
   assert.equal(ui.PR.opened, '/read/paperB');
   assert.ok(ui.PR.refreshed);
+});
+
+test('cancel leaves the library alone and the alternate action requests translation', async () => {
+  const cancelled = setup({}, false);
+  await cancelled.PR.importCitation('paperA','17');
+  assert.equal(cancelled.calls.length, 1);
+  const translate = setup({id:'target', new:true, translation:'queued'}, 'alt');
+  await translate.PR.importCitation('paperA','17');
+  assert.equal(translate.calls[1].opts.body.translate, true);
+  assert.match(translate.PR.message, /翻译任务/);
 });
 
 test('an import failure leaves the reference available for a PDF retry', async () => {

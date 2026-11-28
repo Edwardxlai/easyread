@@ -1,4 +1,9 @@
 {
+  "仅入库": "Add only",
+  "入库并翻译": "Add and translate",
+  "论文已入库，翻译任务已加入队列。": "Paper added. Translation is queued or in progress.",
+  "论文已在库中，全文已有译文。": "This paper is already in your library and fully translated.",
+  "论文已入库。可在文献详情查看任务并开始翻译。": "Paper added. Open its details to check the current task and start translation.",
   "展开论文可查看它引用的文献，以及库中引用它的论文。": "Expand a paper to see its references and the papers in your library that cite it.",
   "未找到可确认的论文，请提供链接或 PDF。": "Could not identify this paper. Enter its link or select a PDF.",
   "第 {page} 页页首的原文有遗漏或重复": "Missing or repeated source text at the start of page {page}",
