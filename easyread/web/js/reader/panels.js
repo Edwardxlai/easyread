@@ -63,8 +63,10 @@
       '<div class="row"><span>' + PR.t("字体") + "</span>" + PR.readingFontField(PR.prefs) + "</div>" +
       '<div class="row"><span>' + PR.t("边注") + "</span>" + segHtml("margin", [[true, PR.t("显示")], [false, PR.t("收起")]]) + "</div>" +
       '<div class="row dock-position"><span>' + PR.t("侧栏位置") + "</span>" + segHtml("dockSide", [["left", PR.t("左侧")], ["right", PR.t("右侧")]]) + "</div>" +
+      '<label class="row dock-position"><span>' + PR.t("侧栏宽度") + '</span><input class="input dock-width" type="number" step="1" data-dock-width> px</label>' +
       '<div class="row hintrow"><button class="linkish" data-reset-type>' + PR.t("恢复默认") + '</button><span class="grow"></span>' +
       (PR.store.mode === "server" ? '<button class="linkish" data-open-settings="reading">' + PR.t("更多设置…") + "</button>" : "") + "</div>";
+    PR.syncDockWidth?.();
   };
   function syncSettings() {
     PR.$$("#settings [data-r]").forEach((r) => { r.value = PR.prefs[r.dataset.r]; });

@@ -98,7 +98,7 @@ Your browser opens `http://127.0.0.1:8765`. The server only listens on localhost
 
 ## Usage
 
-**Read the PDF beside your notes.** Open the sidebar and use **+** to add Notes. To read the PDF on the left and the translation on the right, open **Aa** in the toolbar and set **Sidebar position** to **Left**. Drag the edge facing the text to adjust the width. Choose **Split side by side** under **+**, or drop the Notes tab on the right edge. Drag the divider to resize the panes. Drop a tab near the top or bottom to stack panes. Close the sidebar to resume reading.
+**Read the PDF beside your notes.** Open the sidebar and use **+** to add Notes. To read the PDF on the left and the translation on the right, open **Aa** in the toolbar and set **Sidebar position** to **Left**. In **Aa → Sidebar width**, enter a width in pixels and press Enter, or drag the edge facing the text. Both controls remember the same width on this device. Double-click the edge to restore the default. Choose **Split side by side** under **+**, or drop the Notes tab on the right edge. Drag the divider to resize the panes. Drop a tab near the top or bottom to stack panes. Close the sidebar to resume reading.
 
 **Copy or save a figure or table.** Right-click an original or translated image in the text or sidebar to copy it or save a PNG. Right-click a table to copy its cells into a spreadsheet or save a TSV file.
 

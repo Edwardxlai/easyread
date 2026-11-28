@@ -121,6 +121,7 @@ body.pv-open .blk.pv-pair::before { background: rgba(214, 160, 40, .8); opacity:
 #settings .row:last-child { margin-bottom: 0; }
 #settings .row > span { color: var(--ink-3); font-size: 12.5px; flex: none; width: 34px; }
 #settings .dock-position > span { width: auto; }
+#settings .dock-width { width: 6em; margin-left: auto; }
 @media (max-width: 760px) { #settings .dock-position { display: none; } }
 #settings .slider input { flex: 1; min-width: 0; }
 #settings .slider b { font-weight: 500; min-width: 3.6em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 12.5px; }
