@@ -196,6 +196,11 @@ function trustedWindow(event) {
   }
 }
 
+ipcMain.handle("easyread:window-zoom", (event, percent) => {
+  trustedWindow(event);
+  return desktopTabs.windowZoom(mainWindow, percent);
+});
+
 ipcMain.handle("easyread:pick-folder", async event => {
   trustedWindow(event);
   const result = await dialog.showOpenDialog(mainWindow, { properties: ["openDirectory", "createDirectory"] });

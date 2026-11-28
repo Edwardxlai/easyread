@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("easyreadDesktop", {
   isElectron: true,
   platform: process.platform,
+  windowZoom: (percent) => ipcRenderer.invoke("easyread:window-zoom", percent),
   pickFolder: () => ipcRenderer.invoke("easyread:pick-folder"),
   saveExport: (payload) => ipcRenderer.invoke("easyread:save-export", payload),
   exportDirectory: () => ipcRenderer.invoke("easyread:export-directory"),

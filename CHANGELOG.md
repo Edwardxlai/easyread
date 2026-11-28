@@ -6,10 +6,11 @@
 - **文献库右键菜单**。常用的阅读、归类、星标和置顶放在第一层。分类列表按需展开，导出、阅读状态及回收站收在「更多」。
 
 - **文献库智能分类**。选一篇论文，可附上筛选要求，按标题和摘要查找库内相似论文。在「最近查找」里勾选结果，和主论文一起归入已有或新建的分类。[#176](https://github.com/Edwardxlai/easyread/issues/176) · [PR #189](https://github.com/Edwardxlai/easyread/pull/189) · 感谢 @lllleolin-max
+- **项目文件夹**。点文献库侧栏的「添加项目文件夹」选择本机目录。EasyRead 运行时会自动收录目录及子目录里的 PDF。同一篇论文可以出现在多个项目里，共用笔记和进度，原有分类照常保留。
 - **文件夹自动导入**。在「导入整个文件夹」里开启自动导入。EasyRead 运行时会收录新放入的 PDF，并沿用子目录分类，也可以对空文件夹开启监听。[#174](https://github.com/Edwardxlai/easyread/issues/174) · [PR #179](https://github.com/Edwardxlai/easyread/pull/179) · [PR #183](https://github.com/Edwardxlai/easyread/pull/183) · @lllleolin-max
 - **分类建议**。在「设置 → 阅读」开启「翻译后建议分类」，回到文献库可逐篇修改、确认或跳过建议。已入库的论文也可从详情的「⋯ → AI 建议分类」单独整理。[PR #183](https://github.com/Edwardxlai/easyread/pull/183)
 - **跨论文提问**。在「侧栏 → + → 问 AI」打开对话，从「参考范围」勾选整类或单篇论文。点击回答里的编号即可回到引用段落。阅读设置里的「问 AI」开关现在也写明了侧栏入口。[PR #183](https://github.com/Edwardxlai/easyread/pull/183) · [#195](https://github.com/Edwardxlai/easyread/issues/195)
-- **侧栏和字号**。点阅读页顶栏的「Aa」，即可把 PDF、笔记和问 AI 的侧栏放在左侧或右侧，也可以按名称搜索本机字体。桌面端用 Ctrl（macOS 用 ⌘）配合 `+`、`-`、`0` 缩放整个窗口。[#186](https://github.com/Edwardxlai/easyread/issues/186) · [#188](https://github.com/Edwardxlai/easyread/issues/188) · [PR #177](https://github.com/Edwardxlai/easyread/pull/177) · @Excelius-Wang
+- **侧栏和字号**。文献库顶栏新增「字号」按钮，可以直接选择百分比，100% 恢复默认。点阅读页顶栏的「Aa」，即可把 PDF、笔记和问 AI 的侧栏放在左侧或右侧，也可以按名称搜索本机字体。桌面端用 Ctrl（macOS 用 ⌘）配合 `+`、`-`、`0` 缩放整个窗口。[#186](https://github.com/Edwardxlai/easyread/issues/186) · [#188](https://github.com/Edwardxlai/easyread/issues/188) · [PR #177](https://github.com/Edwardxlai/easyread/pull/177) · @Excelius-Wang
 - **复制和保存图表**。在正文或侧栏右键复制图片，或保存为 PNG。表格可直接粘贴到电子表格，也可保存为 TSV。[#188](https://github.com/Edwardxlai/easyread/issues/188)
 - **PDF 跟随阅读**。滚动译文时，原页高亮尽量与对应译段的开头齐平，方便横向对照。[#180](https://github.com/Edwardxlai/easyread/issues/180)
 - **跨页翻译**。两批译文接上时，会按 PDF 文本核对页首句子。发现漏句或两批都译了同一句，就把原句交给当前批次重试。页底标题被漏掉、下页列表被并进标题的情况也会重试。[#184](https://github.com/Edwardxlai/easyread/issues/184)

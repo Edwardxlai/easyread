@@ -10,9 +10,23 @@
 /* “⋯”：悬停或选中时出现（不是人人都知道右键） */
 .side .srow.on .more { display: grid; }
 /* 论文叶子行 */
-.side .srow.leaf { font-size: 13px; }
+.side .srow.leaf { font-size: 0.8125rem; }
 .side .srow.leaf svg.i { color: var(--ink-3); }
 .side .srow.leaf.sel { background: var(--accent-soft-2); color: var(--ink); }
 .side .srow.leaf.sel .more { display: grid; }
-.side .srow.show-all { height: 28px; color: var(--ink-3); font-size: 12.5px; }
+.side .srow.show-all { height: 28px; color: var(--ink-3); font-size: 0.78125rem; }
 .side .srow.show-all:hover { color: var(--accent); }
+
+/* Project actions stay beside their folder while the rest of the sidebar scrolls. */
+.project-row { position: relative; }
+.side .project-row .srow { padding-right: 34px; }
+.side .project-more { position: absolute; top: 3px; right: 4px; width: 26px; height: 26px; padding: 0; justify-content: center; opacity: 0; }
+.project-row:hover .project-more, .project-row:focus-within .project-more { opacity: 1; }
+.side .srow[data-project] .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#librarySidebarBtn { display: none; }
+@media (hover: none) { .side .project-more { opacity: 1; } }
+@media (max-width: 1100px) {
+  #librarySidebarBtn { display: inline-flex; }
+  .side.side-open { display: block; position: fixed; inset: var(--bar-h) auto 0 0; width: min(280px, 84vw); background: var(--surface); z-index: 62; }
+  #librarySideBackdrop { position: fixed; inset: var(--bar-h) 0 0; background: rgba(20,18,15,.24); z-index: 61; }
+}
