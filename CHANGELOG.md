@@ -2,6 +2,9 @@
 
 ## v1.5.1（发布候选）
 
+- **参考文献一键入库**。在文末点「加入文献库」即可下载并关联论文。支持条目里的 PDF 或论文链接、DOI 和 arXiv 编号；只有引文时会查找标题相符的论文。找不到开放 PDF 时可补链接或选文件。点文献编号可返回正文引用处。
+- **文献库右键菜单**。常用的阅读、归类、星标和置顶放在第一层。分类列表按需展开，导出、阅读状态及回收站收在「更多」。
+
 - **文献库智能分类**。选一篇论文，可附上筛选要求，按标题和摘要查找库内相似论文。在「最近查找」里勾选结果，和主论文一起归入已有或新建的分类。[#176](https://github.com/Edwardxlai/easyread/issues/176) · [PR #189](https://github.com/Edwardxlai/easyread/pull/189) · 感谢 @lllleolin-max
 - **文件夹自动导入**。在「导入整个文件夹」里开启自动导入。EasyRead 运行时会收录新放入的 PDF，并沿用子目录分类，也可以对空文件夹开启监听。[#174](https://github.com/Edwardxlai/easyread/issues/174) · [PR #179](https://github.com/Edwardxlai/easyread/pull/179) · [PR #183](https://github.com/Edwardxlai/easyread/pull/183) · @lllleolin-max
 - **分类建议**。在「设置 → 阅读」开启「翻译后建议分类」，回到文献库可逐篇修改、确认或跳过建议。已入库的论文也可从详情的「⋯ → AI 建议分类」单独整理。[PR #183](https://github.com/Edwardxlai/easyread/pull/183)

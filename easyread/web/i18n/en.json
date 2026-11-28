@@ -1,4 +1,6 @@
 {
+  "展开论文可查看它引用的文献，以及库中引用它的论文。": "Expand a paper to see its references and the papers in your library that cite it.",
+  "未找到可确认的论文，请提供链接或 PDF。": "Could not identify this paper. Enter its link or select a PDF.",
   "第 {page} 页页首的原文有遗漏或重复": "Missing or repeated source text at the start of page {page}",
   "侧栏位置": "Sidebar position",
   "左侧": "Left",

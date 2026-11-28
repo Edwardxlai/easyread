@@ -198,6 +198,4 @@ body.pv-open .blk.pv-pair::before { background: rgba(214, 160, 40, .8); opacity:
 .cite-unmatched { color: var(--ink-2); }
 .cite-unmatched > div { font: 12px var(--ui); margin-top: 3px; }
 .cite-unmatched .linkish { font-size: inherit; }
-.citation-import-ref { max-height: 9em; overflow: auto; line-height: 1.6; color: var(--ink-2); overflow-wrap: anywhere; }
 .citation-import .field { display: grid; gap: 6px; }
-.citation-import-status { margin: 12px 0 0; }

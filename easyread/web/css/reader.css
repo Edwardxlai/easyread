@@ -312,6 +312,7 @@ textarea.editor { display: block; width: 100%; resize: none; overflow: hidden; b
 .footnote-label { position: absolute; left: .3em; }
 .footnote-ref { text-decoration: none; cursor: pointer; }
 .ref-tools { display: flex; flex-wrap: wrap; gap: .3em 1em; margin-top: .3em; font: 12px/1.5 var(--ui); }
-.ref-tools a, .ref-tools summary { color: var(--accent); cursor: pointer; text-decoration: none; }
-.ref-tools a:hover { text-decoration: underline; }
-.ref-tools details a { display: block; margin: .3em 0; color: var(--ink-2); }
+.ref-tools a { color: var(--accent); text-decoration: none; }
+.ref-tools a:hover, .ref-back:hover { text-decoration: underline; }
+.ref-back { font: inherit; color: var(--ink-3); background: none; border: 0; padding: 0; cursor: pointer; }
+.ref-back:hover, .ref-back:focus-visible { color: var(--accent); }

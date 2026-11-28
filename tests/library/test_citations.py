@@ -21,6 +21,16 @@ class CitationGraphTest(unittest.TestCase):
         folder.mkdir(exist_ok=True)
         (folder / "paper.json").write_text(json.dumps({"meta": {"title_en": title, **meta}, "references": list(refs)}))
 
+    def test_published_pdf_in_bibliography_sentence_is_an_import_source(self):
+        url = "https://proceedings.neurips.cc/paper_files/paper/2017/file/example-Paper.pdf"
+        self.paper("source", "Source", [
+            {"id": "1", "text": f"A paper. URL {url}."},
+            {"id": "2", "text": f"Compare {url} and https://example.com/other.pdf."},
+        ])
+        first, ambiguous = graph_for(self.lib, "source")["references"]
+        self.assertEqual(first["source_url"], url)
+        self.assertNotIn("source_url", ambiguous)
+
     def test_manual_link_survives_disambiguated_printed_key(self):
         self.paper("source", "Source", [
             {"id": "r11111111", "cite_key": "Lee-2024", "text": "First reference"},

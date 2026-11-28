@@ -19,7 +19,7 @@ from ..app import cli_models, config, i18n, open_link, prefs, updates
 from ..engines import detect, engines, usage
 from ..translate import langs
 from ..library import citations, trash
-from . import settings_api, library_api, jobs_api, paper_api, wsock
+from . import citation_import, settings_api, library_api, jobs_api, paper_api, wsock
 from .babeldoc_api import BabelDocJobs
 from ..app.log import log, tail
 from ..bulk import api as bulk_api
@@ -358,15 +358,7 @@ class Handler(BaseHTTPRequestHandler):
             if not ws:
                 return self._json(404, {"error": tr("没有这篇论文")})
             if parts[4] in ("citation-import", "citation-import-pdf"):
-                if parts[4] == "citation-import":
-                    body = json.loads(self._body() or b"{}")
-                    data, name, meta = lib.fetch(body.get("ref", ""))
-                    ref_id, fingerprint = str(body.get("ref_id", "")), str(body.get("fingerprint", ""))
-                else:
-                    data, name, meta = self._body(), q.get("name", "paper.pdf"), None
-                    ref_id, fingerprint = q.get("ref_id", ""), q.get("fingerprint", "")
-                imported, fresh = lib.create_from_pdf(data, name, meta)
-                return self._import_result(imported, fresh, False, None, citation=(ws, ref_id, fingerprint))
+                return citation_import.handle(self, ws, parts[4], q)
             body = json.loads(self._body() or b"{}")
             if parts[4] == "babeldoc" and len(parts) == 5:
                 return self._json(200, app.babeldoc.start(ws, model=str(body.get("model") or ""),
