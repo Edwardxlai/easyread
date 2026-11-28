@@ -43,6 +43,67 @@ def _bibliography(ws: Workspace, n: int) -> bool:
     return len(_letters(src[head.end():] if head else src)) >= MIN_LETTERS
 
 
+def missing_continuation(ws: Workspace, batch: list[int], blocks: list[dict]) -> int | None:
+    """Catch a cut-off prose paragraph when the next rendered page starts at a later heading."""
+    neighbors = {batch[0] - 1, batch[-1] + 1}
+    saved = ws.load("paper").get("blocks", [])
+    by_page = {}
+    for b in saved:
+        if b.get("page") in neighbors:
+            by_page.setdefault(b["page"], []).append(b)
+    for b in blocks:
+        if b.get("page") in batch:
+            by_page.setdefault(b["page"], []).append(b)
+
+    for n in sorted(by_page):
+        if n - 1 not in by_page:
+            continue
+        last, first = by_page[n - 1][-1], by_page[n][0]
+        if last.get("type") != "para" or last.get("role") or first.get("type") != "heading":
+            continue
+        end = (last.get("en") or "").rstrip()
+        # Both the PDF and the reading text stop mid-sentence at this same word.
+        if not re.search(r"\b(?:because|although|that|which|whose|whereas|and|or|the)$", end):
+            continue
+        tail = _letters(end)[-48:]
+        if len(tail) < 20 or not _letters(_source(ws, n - 1)).endswith(tail):
+            continue
+        source = _source(ws, n).lstrip()
+        opening = re.match(r"[a-z][a-z']*(?:\s+[A-Za-z]+){5}\b", source)
+        heading = _letters(first.get("en") or "")
+        if not opening or not heading or heading not in _letters(source[opening.end():]):
+            continue
+        probe = _letters(opening[0])
+        if all(probe not in _letters(str(b)) for b in by_page[n - 1] + by_page[n]):
+            return n
+    return None
+
+
+def displaced_heading(ws: Workspace, batch: list[int], blocks: list[dict]) -> int | None:
+    """A section ends a page, followed by a prose introduction and two separate items."""
+    for n in sorted(set(batch) | {p + 1 for p in batch}):
+        if n < 2:
+            continue
+        previous = _source(ws, n - 1).strip()
+        section = re.search(r"(?:^|\n)[IVXLCDM]{1,7}\s+[-–—]\s+([A-Z][^\n]{8,150}(?:\n[^\n]{1,80})?)\Z", previous)
+        if not section:
+            continue
+        paragraphs = re.split(r"\n[ \t]*\n+", _source(ws, n).strip(), maxsplit=3)
+        if len(paragraphs) < 3 or not paragraphs[0].rstrip().endswith(":"):
+            continue
+        opening = [_letters(part) for part in paragraphs[:3]]
+        if any(len(part) < 20 for part in opening):
+            continue
+        if n - 1 in batch:
+            title = _letters(section[1])
+            if not any(title in _letters(str(b.get("en") or "")) for b in blocks):
+                return n - 1
+        first = next((b for b in blocks if b.get("page") == n), {})
+        if first.get("type") == "heading" and "".join(opening) in _letters(first.get("en") or ""):
+            return n
+    return None
+
+
 def missing_pages(ws: Workspace, batch: list[int], data: dict) -> list[int]:
     """这批里漏译的页。整批为空另有处理（continuation），这里只管“有的页有、有的页没有”，
     以及给了参考文献标题块、却一条条目都没给的参考文献页（条目丢了，正文链不过去）。"""
