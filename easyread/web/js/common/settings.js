@@ -5,7 +5,7 @@
 (function (PR) {
   "use strict";
   const dlg = () => PR.$("#settingsDlg");
-  const ALL_TABS = [["chat", PR.t("模型")], ["reading", PR.t("阅读")], ["library", PR.t("侧边栏")], ["cloud", PR.t("云文献库")], ["keys", PR.t("快捷键")]];
+  const ALL_TABS = [["chat", PR.t("模型")], ["prompts", PR.t("问 AI")], ["reading", PR.t("阅读")], ["library", PR.t("侧边栏")], ["cloud", PR.t("云文献库")], ["keys", PR.t("快捷键")]];
   const tabs = () => ALL_TABS.filter(([k]) => PR.settingsTabs[k]);  // “侧边栏”页只在文献库页面有
   PR.settingsTabs = PR.settingsTabs || {};
   const st = (PR.settingsState = { tab: "chat", cfg: null, presets: [], groups: [], found: null, chat: null, ui: null });
@@ -18,14 +18,14 @@
     if (!PR.token) PR.token = (await PR.api("/api/library")).token;
     Object.assign(st, { tab: typeof tab === "string" && tab !== "engine" ? tab : "chat", cfg: d.config, presets: d.presets, groups: d.groups || [], chat,
       fetchMsg: null, apiTyping: false, advOpen: false, ui: { features: Object.assign({}, PR.features), keys_on: PR.keysOn, keys: Object.assign({}, PR.keymap) },
-      theme: PR.ls.get("easyread-prefs", {}).theme || "auto", recording: null, editing: null, form: null, chatKeys: null, type: null, transChecked: false });
+      theme: PR.ls.get("easyread-prefs", {}).theme || "auto", recording: null, editing: null, form: null, chatKeys: null, type: null, promptDraft: null, transChecked: false });
     render();
     dlg().classList.add("open");
     // 每次打开都问一次（后端有缓存，很快）：刚装好或更新了 Claude Code / Codex，版本号和模型名单马上跟上
     const r = await PR.api("/api/engines").catch(() => null);
     if (r && (JSON.stringify([r.found, r.models]) !== JSON.stringify([st.found, st.models]))) {
       st.found = r.found; st.sources = r.sources; st.models = r.models;
-      if (dlg().classList.contains("open") && st.tab !== "reading") { sync(); render(); }
+      if (dlg().classList.contains("open") && !["reading", "prompts"].includes(st.tab)) { sync(); render(); }
     }
   };
   window.addEventListener("focus", async () => {
@@ -33,17 +33,18 @@
     const r = await PR.api("/api/engines").catch(() => null);
     if (r && JSON.stringify([r.models, r.found]) !== JSON.stringify([st.models, st.found])) {
       sync(); st.models = r.models; st.found = r.found; st.sources = r.sources;
-      if (st.tab !== "reading") render();
+      if (!["reading", "prompts"].includes(st.tab)) render();
     }
   });
   const btn = PR.$("#settingsBtn");
   if (btn) btn.onclick = () => PR.openSettings();
-  if (new URLSearchParams(location.search).get("settings") === "chat") {
+  const requestedTab = new URLSearchParams(location.search).get("settings");
+  if (["chat", "prompts"].includes(requestedTab)) {
     window.addEventListener("load", () => {
       const url = new URL(location.href);
       url.searchParams.delete("settings");
       history.replaceState(null, "", url.pathname + url.search + url.hash);
-      PR.openSettings("chat");
+      PR.openSettings(requestedTab);
     }, { once: true });
   }
 
@@ -103,7 +104,12 @@
   async function save() {
     await modelSaveQueue;
     sync();
-    const r = await PR.api("/api/config", { method: "POST", body: PR.settingsTabs.engine.collect(st) });
+    const patch = PR.settingsTabs.engine.collect(st);
+    if (st.promptDraft && JSON.stringify(st.promptDraft) !== JSON.stringify(st.cfg.answer_prompts)) {
+      patch.answer_prompts = st.promptDraft;
+    }
+    const r = await PR.api("/api/config", { method: "POST", body: patch });
+    if (patch.answer_prompts) PR.ls.set("easyread-answer-prompts-changed", Date.now());
     st.cfg = r.config;
     if (st.chat) st.chat = await PR.api("/api/chat/models", { method: "POST", body: { models: st.chat.models, default: st.chat.default, keys: st.chatKeys || {} } });
     PR.applyUi(st.ui, true);

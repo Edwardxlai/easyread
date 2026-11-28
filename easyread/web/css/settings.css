@@ -183,3 +183,7 @@ label.check input { accent-color: var(--accent); width: 15px; height: 15px; marg
 .translation-extra textarea { display:block; width:100%; margin-top:10px; resize:vertical; }
 .translation-extra .hint { margin:8px 0 0; }
 
+
+.answer-template { display: grid; gap: 8px; margin-bottom: 16px; }
+.answer-template textarea { height: auto; resize: vertical; }
+.answer-template [data-remove-template] { justify-self: end; }
