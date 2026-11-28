@@ -9,6 +9,13 @@
   const setW = (w) => w ? root.style.setProperty("--side-w", clamp(w) + "px") : root.style.removeProperty("--side-w");
   let saved = PR.ls.get(KEY, 0);
   setW(saved);
+  const left = () => body.classList.contains("dock-left");
+  body.classList.toggle("dock-left", PR.ls.get("easyread-dock-left", false));
+  PR.switchDockSide = () => {
+    const position = anchorPosition();
+    PR.ls.set("easyread-dock-left", body.classList.toggle("dock-left"));
+    relayout(position);
+  };
 
   /* 宽度变了：正文重排并停在刚才读的段，原页按新宽度换合适清晰度的图 */
   function anchorPosition() {
@@ -33,7 +40,8 @@
   grip.addEventListener("focus", describeWidth);
   grip.addEventListener("keydown", e => {
     const width = PR.$("#readerDock").getBoundingClientRect().width;
-    const widths = { ArrowLeft: width + 32, ArrowRight: width - 32, Home: 320, End: root.clientWidth };
+    const step = left() ? -32 : 32;
+    const widths = { ArrowLeft: width + step, ArrowRight: width - step, Home: 320, End: root.clientWidth };
     if (!(e.key in widths)) return;
     e.preventDefault();
     const position = anchorPosition();
@@ -50,7 +58,8 @@
   });
   grip.addEventListener("pointermove", e => {
     if (!grip.hasPointerCapture(e.pointerId)) return;
-    saved = clamp(root.clientWidth - (e.clientX < 6 ? 0 : e.clientX));
+    const width = left() ? e.clientX : root.clientWidth - e.clientX;
+    saved = clamp(width > root.clientWidth - 6 ? root.clientWidth : width);
     setW(saved);
   });
   grip.addEventListener("lostpointercapture", () => {

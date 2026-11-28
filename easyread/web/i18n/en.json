@@ -1,4 +1,11 @@
 {
+  "侧栏移到左侧": "Move sidebar to the left",
+  "侧栏移到右侧": "Move sidebar to the right",
+  "复制图片": "Copy image",
+  "保存图片": "Save image",
+  "复制表格": "Copy table",
+  "保存表格": "Save table",
+  "复制失败，可用右键菜单保存文件": "Copy failed. Use the context menu to save the file.",
   "智能分类（{n}）": "Smart classification ({n})",
   "删除查找记录": "Delete search",
   "删除《{name}》的查找记录": "Delete search for “{name}”",

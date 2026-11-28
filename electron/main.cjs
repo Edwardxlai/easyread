@@ -257,6 +257,7 @@ async function createWindow() {
     icon: path.join(__dirname, "assets", "icon.ico"),
     show: false,
     webPreferences: {
+      zoomFactor: state.zoomFactor,
       contextIsolation: true,
       nodeIntegration: false,
       preload: path.join(__dirname, "preload.cjs"),

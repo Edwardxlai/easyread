@@ -98,7 +98,11 @@ Your browser opens `http://127.0.0.1:8765`. The server only listens on localhost
 
 ## Usage
 
-**Read the PDF beside your notes.** Open the sidebar and use **+** to add Notes. Drag the outer edge all the way left to cover the reading area. Choose **Split side by side** under **+**, or drop the Notes tab on the right edge. Drag the divider to resize the panes. Drop a tab near the top or bottom to stack panes. Close the sidebar to resume reading.
+**Read the PDF beside your notes.** Open the sidebar and use **+** to add Notes. To read the PDF on the left and the translation on the right, choose **Move sidebar to the left** under **+**. Drag the edge facing the text to adjust the width. Choose **Split side by side** under **+**, or drop the Notes tab on the right edge. Drag the divider to resize the panes. Drop a tab near the top or bottom to stack panes. Close the sidebar to resume reading.
+
+**Copy or save a figure or table.** Right-click an original or translated image in the text or sidebar to copy it or save a PNG. Right-click a table to copy its cells into a spreadsheet or save a TSV file.
+
+**Zoom the desktop app.** Use Ctrl with `+`, `-`, or `0` to enlarge, shrink, or reset the entire window, including the library and sidebar. On macOS, use ⌘.
 
 **Search across papers.** Choose **Sources** in the Ask AI composer. The default is the current paper. Choose **Select manually** to see paper titles grouped by category. Check individual papers or a whole category, or search by title or category. Selecting sources uses no model calls. Sending a question retrieves up to eight passages from the selected papers. Select a numbered citation to open its paragraph.
 

@@ -62,4 +62,13 @@ body.side-open.np-open { --side-w: inherit; }
     grid-template-columns: 8px minmax(0, 1fr) 8px; }
 }
 @media (max-width: 760px) { #readerDock { width: 100vw; } }
+@media screen and (min-width: 761px) {
+  body.dock-left #readerDock { left: 0; right: auto; border-left: 0; border-right: 1px solid var(--rule); }
+  body.side-open.dock-left .panel-grip { right: auto; left: min(calc(100% - 6px), calc(var(--side-w) - 3px)); }
+  body.side-open.dock-left #stage { margin-left: auto; margin-right: 12px; }
+  .web-article.side-open.dock-left #webSnapshot { width: calc(100% - var(--reader-reserved)); margin-left: auto; }
+}
+@media screen and (min-width: 1180px) {
+  body.side-open.dock-left #stage { margin-right: max(12px, calc((100vw - var(--reader-reserved) - var(--measure) - 2 * var(--gutter)) / 2)); }
+}
 @media print { #readerDock { display: none !important; } }

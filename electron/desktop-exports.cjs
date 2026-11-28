@@ -13,10 +13,10 @@ function registerExports({ app, ipcMain, dialog, getWindow, trustedWindow }) {
     trustedWindow(event);
     if (!payload || typeof payload.filename !== "string") throw new Error("Invalid export");
     const filename = path.basename(payload.filename), extension = path.extname(filename).toLowerCase();
-    if (![".md", ".zip"].includes(extension)) throw new Error("Unsupported export format");
+    if (![".md", ".zip", ".png", ".tsv"].includes(extension)) throw new Error("Unsupported export format");
     const pick = () => dialog.showSaveDialog(getWindow(), {
       defaultPath: app ? path.join(app.getPath("downloads"), filename) : filename,
-      filters: [{ name: extension === ".md" ? "Markdown" : "ZIP", extensions: [extension.slice(1)] }],
+      filters: [{ name: extension === ".md" ? "Markdown" : extension.slice(1).toUpperCase(), extensions: [extension.slice(1)] }],
       properties: ["showOverwriteConfirmation", "createDirectory"],
     });
     if (payload.choose === true) {

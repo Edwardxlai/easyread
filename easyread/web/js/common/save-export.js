@@ -25,8 +25,10 @@
     }
     if (!window.showSaveFilePicker) return false;
     try {
-      const zip = filename.endsWith('.zip');
-      const file = await window.showSaveFilePicker({suggestedName:filename, types:[{description:zip ? 'ZIP' : 'Markdown', accept:zip ? {'application/zip':['.zip']} : {'text/markdown':['.md']}}]});
+      const formats = {md: 'text/markdown', zip: 'application/zip', png: 'image/png', tsv: 'text/tab-separated-values'};
+      const ext = filename.split('.').pop().toLowerCase();
+      const types = formats[ext] ? [{description: ext === 'md' ? 'Markdown' : ext.toUpperCase(), accept:{[formats[ext]]:['.' + ext]}}] : [];
+      const file = await window.showSaveFilePicker({suggestedName:filename, types});
       return {name:file.name || filename, save:blob => writeFile(file, blob)};
     } catch (err) { if (err.name === 'AbortError') return false; throw err; }
   };
