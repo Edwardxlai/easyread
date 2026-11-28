@@ -106,7 +106,7 @@ With PDF follow enabled, scrolling the translation brings the highlighted PDF pa
 
 **Zoom the desktop app.** Use Ctrl with `+`, `-`, or `0` to enlarge, shrink, or reset the entire window, including the library and sidebar. On macOS, use ⌘.
 
-**Search across papers.** Choose **Sources** in the Ask AI composer. The default is the current paper. Choose **Select manually** to see paper titles grouped by category. Check individual papers or a whole category, or search by title or category. Selecting sources uses no model calls. Sending a question retrieves up to eight passages from the selected papers. Select a numbered citation to open its paragraph.
+**Search across papers.** Open **Side panel**, choose **+ → Ask AI**, then select **Sources** in the composer. The default is the current paper. Choose **Select manually** to see paper titles grouped by category. Check individual papers or a whole category, or search by title or category. Selecting sources uses no model calls. Sending a question retrieves up to eight passages from the selected papers. Select a numbered citation to open its paragraph.
 
 **File papers.** Enable **Suggest categories after translation** in Settings → Reading to use one extra translation-model call per paper. The library collects suggestions as they arrive in one window. Each paper shows the proposed existing or new categories and reasons. Edit names, confirm or skip each paper, or choose Later and reopen Category suggestions. For single-paper suggestions, open the **⋯** menu in the paper details and choose **Suggest categories**.
 
