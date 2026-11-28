@@ -6,6 +6,7 @@
 - **文件夹自动导入**。EasyRead 运行时可自动导入指定文件夹里的新 PDF，保留子目录分类。翻译后可逐篇确认分类建议，问 AI 时也可指定分类或单篇论文作为参考范围。[PR #183](https://github.com/Edwardxlai/easyread/pull/183) · @lllleolin-max
 - **侧栏和字号**。侧栏「+」菜单可将 PDF、笔记和问 AI 整栏移到左侧。阅读字体可按名称搜索。桌面端用 Ctrl（macOS 用 ⌘）配合 `+`、`-`、`0` 缩放整个窗口。[#186](https://github.com/Edwardxlai/easyread/issues/186) · [#188](https://github.com/Edwardxlai/easyread/issues/188) · [PR #177](https://github.com/Edwardxlai/easyread/pull/177) · @Excelius-Wang
 - **复制和保存图表**。在正文或侧栏右键复制图片，或保存为 PNG。表格可直接粘贴到电子表格，也可保存为 TSV。[#188](https://github.com/Edwardxlai/easyread/issues/188)
+- **PDF 跟随阅读**。滚动译文时，原页高亮尽量与对应译段的开头齐平，方便横向对照。[#180](https://github.com/Edwardxlai/easyread/issues/180)
 - **跨页翻译**。翻译时核对部分跨页断句和页底标题，发现标题前续句漏译、或下页列表被并入标题时重试。[#184](https://github.com/Edwardxlai/easyread/issues/184)
 - **公式和网页阅读**。识别「微分方程 (5.23) 和 (5.24)」这类引用，已有编号可分别跳转和预览。修复导入网页的公式显示和离线 HTML 中的划线。[#187](https://github.com/Edwardxlai/easyread/issues/187) · [PR #172](https://github.com/Edwardxlai/easyread/pull/172) · @TWwWT1
 - **笔记和问 AI**。修复 Markdown 嵌套列表及分隔线的排版。[PR #178](https://github.com/Edwardxlai/easyread/pull/178) · @Excelius-Wang

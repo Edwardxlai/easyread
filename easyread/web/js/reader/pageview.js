@@ -157,7 +157,7 @@
     });
   }
 
-  function showPage(page, blockId, behavior = "smooth") {
+  function showPage(page, blockId, behavior = "smooth", followText = false) {
     const list = pages();
     if (!list.length) return;
     pvPage = Math.min(list.length, Math.max(1, page));
@@ -171,7 +171,15 @@
     if (boxesOf(loc, pvPage).length) {
       const boxes = boxesOf(loc, pvPage);
       const [, y0, , y1] = boxes[0];
-      scroller.scrollTo({ top: Math.max(0, pageTop(node) + ((y0 + y1) / 2) * node.offsetHeight - scroller.clientHeight / 2), behavior });
+      const boxTop = pageTop(node) + y0 * node.offsetHeight;
+      const boxHeight = (y1 - y0) * node.offsetHeight;
+      let offset = (scroller.clientHeight - boxHeight) / 2;
+      const text = followText && document.getElementById("b-" + blockId)?.getBoundingClientRect();
+      if (text && text.bottom > 0 && text.top < window.innerHeight) {
+        const visibleTop = text.top - scroller.getBoundingClientRect().top;
+        offset = Math.max(0, Math.min(visibleTop, scroller.clientHeight - boxHeight));
+      }
+      scroller.scrollTo({ top: Math.max(0, boxTop - offset), behavior });
     } else {
       scroller.scrollTo({ top: Math.max(0, pageTop(node) - 18), behavior });
     }
@@ -229,7 +237,7 @@
     if (!force && id === pvBlock) return;
     pvBlock = id;
     const loc = S.layout[id];
-    showPage(loc ? loc.page : b.page, id);
+    showPage(loc ? loc.page : b.page, id, "smooth", true);
   };
 
   PR.$(".pv-follow input").addEventListener("change", (e) => {

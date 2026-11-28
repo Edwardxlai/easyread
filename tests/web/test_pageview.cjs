@@ -92,6 +92,15 @@ test("reenabling follow immediately resumes at the viewport instead of a stale s
 
 const crossing = () => ({ page: 1, box: [0.08, 0.10, 0.92, 0.90], boxes: [[0.08, 0.60, 0.48, 0.90], [0.52, 0.10, 0.92, 0.30]] });
 
+test("following the text aligns the first PDF region with the visible translation", () => {
+  const r = reader();
+  r.PR.state.layout.first = crossing();
+  r.node("b-first").getBoundingClientRect = () => ({top: 128, bottom: 208});
+  r.node(".pv-scroll").getBoundingClientRect = () => ({top: 48});
+  r.read("first"); r.PR.togglePages(true);
+  assert.equal(r.node(".pv-scroll").scroll.top, 490);
+});
+
 test("server and offline readers draw separate regions and scroll to the first column", () => {
   for (const mode of ["server", "static"]) {
     const r = reader(mode);

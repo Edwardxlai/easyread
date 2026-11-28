@@ -102,6 +102,8 @@ Your browser opens `http://127.0.0.1:8765`. The server only listens on localhost
 
 **Copy or save a figure or table.** Right-click an original or translated image in the text or sidebar to copy it or save a PNG. Right-click a table to copy its cells into a spreadsheet or save a TSV file.
 
+With PDF follow enabled, scrolling the translation brings the highlighted PDF passage level with the start of the translated paragraph when space allows.
+
 **Zoom the desktop app.** Use Ctrl with `+`, `-`, or `0` to enlarge, shrink, or reset the entire window, including the library and sidebar. On macOS, use ⌘.
 
 **Search across papers.** Choose **Sources** in the Ask AI composer. The default is the current paper. Choose **Select manually** to see paper titles grouped by category. Check individual papers or a whole category, or search by title or category. Selecting sources uses no model calls. Sending a question retrieves up to eight passages from the selected papers. Select a numbered citation to open its paragraph.
