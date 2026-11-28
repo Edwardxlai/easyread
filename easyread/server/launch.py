@@ -18,6 +18,8 @@ from ..library.store import now_iso, read_json, write_json_atomic
 
 
 class _Server(ThreadingHTTPServer):
+    # 页面并发加载脚本和样式时至少留 64 个连接位置，保留 Python 已有的更大默认值。
+    request_queue_size = max(64, ThreadingHTTPServer.request_queue_size)
     # Windows 上 SO_REUSEADDR 会让两个进程同时占住 8765，浏览器随机连到其中一个（比如旧版本）
     allow_reuse_address = os.name != "nt"
 
