@@ -27,31 +27,9 @@
   const grip = PR.el("div", { class: "panel-grip", title: PR.t("拖动调整面板宽度（双击恢复）"),
     role: "separator", tabindex: "0", "aria-label": PR.t("调整侧栏宽度"), "aria-orientation": "vertical" });
   function describeWidth() {
-    const width = Math.round(parseFloat(getComputedStyle(PR.$("#readerDock")).width));
     grip.setAttribute("aria-valuemin", "320"); grip.setAttribute("aria-valuemax", String(root.clientWidth));
-    grip.setAttribute("aria-valuenow", String(width));
-    const field = PR.$("[data-dock-width]");
-    if (field) {
-      field.min = 320; field.max = root.clientWidth; field.value = width;
-    }
+    grip.setAttribute("aria-valuenow", String(Math.round(PR.$("#readerDock").getBoundingClientRect().width)));
   }
-  PR.syncDockWidth = describeWidth;
-  function commitWidth(width, position) {
-    saved = width; setW(saved); PR.ls.set(KEY, saved);
-    describeWidth(); relayout(position);
-  }
-  const settings = PR.$("#settings");
-  settings.addEventListener("change", e => {
-    if (!e.target.matches("[data-dock-width]")) return;
-    const width = e.target.valueAsNumber;
-    if (Number.isFinite(width)) commitWidth(clamp(width), anchorPosition());
-    else describeWidth();
-  });
-  settings.addEventListener("keydown", e => {
-    if (e.key === "Enter" && e.target.matches("[data-dock-width]")) {
-      e.preventDefault(); e.target.blur();
-    }
-  });
   body.appendChild(grip);
   grip.addEventListener("focus", describeWidth);
   grip.addEventListener("keydown", e => {
@@ -60,7 +38,9 @@
     const widths = { ArrowLeft: width + step, ArrowRight: width - step, Home: 320, End: root.clientWidth };
     if (!(e.key in widths)) return;
     e.preventDefault();
-    commitWidth(clamp(widths[e.key]), anchorPosition());
+    const position = anchorPosition();
+    saved = clamp(widths[e.key]); setW(saved); PR.ls.set(KEY, saved);
+    describeWidth(); relayout(position);
   });
   let anchor;
   grip.addEventListener("pointerdown", (e) => {
@@ -74,14 +54,17 @@
     if (!grip.hasPointerCapture(e.pointerId)) return;
     const width = left() ? e.clientX : root.clientWidth - e.clientX;
     saved = clamp(width > root.clientWidth - 6 ? root.clientWidth : width);
-    setW(saved); describeWidth();
+    setW(saved);
   });
   grip.addEventListener("lostpointercapture", () => {
     body.classList.remove("resizing");
-    commitWidth(saved, anchor);
+    PR.ls.set(KEY, saved);
+    describeWidth();
+    relayout(anchor);
   });
   grip.addEventListener("dblclick", () => {
-    commitWidth(0, anchorPosition());
+    const position = anchorPosition();
+    saved = 0; setW(0); PR.ls.set(KEY, 0); relayout(position);
   });
-  window.addEventListener("resize", () => { if (saved) setW(saved); describeWidth(); });
+  window.addEventListener("resize", () => { if (saved) setW(saved); });  // 同步改，main.js 里防抖后的重排就用上新宽度
 })(window.PR);
