@@ -135,12 +135,20 @@ def inspect(body: dict) -> dict:
 
 
 def get(app, path: str):
+    if path == "/api/library/similar":
+        return {"tasks": app.jobs.similar.listing()}
     if path == "/api/library/location":
         return app.location.location()
     return None
 
 
 def post(app, path: str, body: dict):
+    if path == "/api/library/similar":
+        return app.jobs.similar.start(body)
+    if path == "/api/library/similar/delete":
+        return app.jobs.similar.delete(body)
+    if path == "/api/library/similar/file":
+        return app.jobs.similar.file(body)
     if path == "/api/library/ask":
         from ..chat.library_search import answer
         return answer(app.lib, app.lib.passage_index, body)
@@ -163,4 +171,4 @@ def post(app, path: str, body: dict):
     return None
 
 
-POST = {"/api/library/ask", "/api/library/inspect", "/api/library/pick-folder", "/api/library/cleanup", "/api/library/move", "/api/library/reveal", "/api/shutdown"}
+POST = {"/api/library/similar", "/api/library/similar/delete", "/api/library/similar/file", "/api/library/ask", "/api/library/inspect", "/api/library/pick-folder", "/api/library/cleanup", "/api/library/move", "/api/library/reveal", "/api/shutdown"}

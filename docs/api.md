@@ -40,7 +40,9 @@ EasyRead 运行时把地址写在数据目录的 `.server.json`（默认 `~/Easy
 
 写操作（POST）都要带 `X-Token` 请求头，值从 `/api/library` 取；token 每次启动都会变。
 
-文献库界面内部使用 `POST /api/p/{id}/match-category`，传入 `rule` 后用默认问答模型核对原文。返回状态为 `match` 时附可核对的 `quote`、`page` 和可用的 `anchor`；其余状态为 `no_match`、`no_source` 或 `excluded`。分析不写入文献库。读者确认后，界面通过既有的 `item` 操作传 `add_category`，在锁内追加分类。这两个界面操作不属于外部兼容接口。
+智能分类使用内部接口 `POST /api/library/similar`。传主论文 ID `focus` 和选填备注 `note`，立即返回后台任务 `id`。默认问答模型分批比较 AI 目录中其他论文的标题和摘要。有备注时按备注筛选。通过 `GET /api/library/similar` 取回任务状态与推荐的论文 ID。失败时可向启动接口追加 `retry`（原任务 ID）从进度断点继续。确认时向 `POST /api/library/similar/file` 传任务 `id`、文件夹名称 `folder` 及勾选的推荐论文 ID 列表 `papers`，主论文自动计入，同一请求可以安全重试。向 `POST /api/library/similar/delete` 传 `id` 可删除该查找记录，并取消尚未完成的查找。
+
+单篇核对原文的内部接口 `POST /api/p/{id}/match-category` 接受 `rule`。返回状态为 `match` 时附可核对的 `quote`、`page` 和可用的 `anchor`，其余状态为 `no_match`、`no_source` 或 `excluded`。
 
 ## 桌面版打开链接
 

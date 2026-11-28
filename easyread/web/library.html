@@ -48,6 +48,7 @@
       <button class="btn sm line danger" id="stopAllBtn" hidden></button>
       <button class="btn sm line" id="pickBtn" disabled></button>
       <button class="btn sm line" id="categoryQueueBtn" hidden>分类建议</button>
+      <button class="btn sm line" id="smartCategoryBtn">智能分类</button>
       <div class="batch-bar" id="batchBar"></div>
       <label class="sort">排序
         <select id="sort" class="input">
@@ -71,22 +72,22 @@
   <div class="review-list"></div><p class="hint" role="status"></p>
 </dialog>
 <dialog class="lib-ai-dialog" id="categoryMatch" aria-labelledby="categoryMatchTitle">
-  <header><h2 id="categoryMatchTitle">智能分类</h2><button type="button" class="btn" data-close>关闭</button></header>
-  <fieldset data-setup>
-    <label for="categoryTarget">目标分类</label>
-    <select id="categoryTarget" class="input"></select>
-    <label for="categoryRule">归类标准</label>
-    <textarea id="categoryRule" class="input" rows="3" maxlength="2000" placeholder="例如：只收录本文实际报告了英德翻译实验结果的论文"></textarea>
-    <details><summary>选择待分析论文</summary>
-      <label class="directory-all"><input type="checkbox" data-all>全选</label>
-      <div class="directory-list" data-scope></div>
-    </details>
-    <p class="hint">使用你的默认问答模型逐篇分析。长文按原文节选判断。</p>
-  </fieldset>
-  <p role="status" class="hint"></p>
-  <div class="review-list" data-results></div>
-  <footer><button type="button" class="btn accent" data-run></button>
-    <button type="button" class="btn accent" data-apply hidden>加入当前分类</button></footer>
+  <header><h2 id="categoryMatchTitle">智能分类</h2><button type="button" class="btn icon" data-close aria-label="关闭"></button></header>
+  <form data-setup>
+    <label for="similarSeed">主论文</label>
+    <div class="match-picker">
+      <input id="similarSeed" class="input" placeholder="输入论文标题" autocomplete="off">
+      <button type="button" tabindex="-1" aria-label="选择主论文"></button>
+    </div>
+    <label for="similarNote">备注（选填）</label>
+    <input id="similarNote" class="input" maxlength="2000" placeholder="研究主题">
+    <footer><button type="submit" class="btn accent" data-start>查找</button></footer>
+  </form>
+  <section class="match-history" hidden>
+    <h3>最近查找</h3>
+    <div data-results></div>
+  </section>
+  <p class="hint" data-error role="alert" hidden></p>
 </dialog>
 <div class="dialog-backdrop" id="importDlg"><div class="dialog" role="dialog" aria-label="导入论文"></div></div>
 <div class="dialog-backdrop" id="bulkDlg"><div class="dialog" role="dialog" aria-label="成批导入"></div></div>
@@ -114,6 +115,7 @@
 <script src="/web/js/common/lang-toggle.js"></script>
 <script src="/web/js/library/app.js"></script>
 <script src="/web/js/library/category-review.js"></script>
+<script src="/web/js/library/category-picker.js"></script>
 <script src="/web/js/library/category-match.js"></script>
 <script src="/web/js/common/cite.js"></script>
 <script src="/web/js/common/cite-zotero.js"></script>
