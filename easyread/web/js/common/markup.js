@@ -222,8 +222,8 @@
 
   // 已译论文里的纯文字仍可跳转；显式 Markdown 链接、代码和公式已经由 tokens 隔开。
   function legacyXrefs(text) {
-    text = text.replace(/公式\s*[（(]\d+[）)](?:\s*(?:和|与|及|、|或|,|，)\s*[（(]\d+[）)])*/g,
-      (m) => m.replace(/[（(](\d+)[）)]/g, (label, n) => xref("eq", n, label)));
+    text = text.replace(/(?:公式|方程|\bEqs?\.|\bEquations?)\s*[（(]\d+(?:\.\d+)*[）)](?:\s*(?:和|与|及|、|或|,|，|and|or)\s*[（(]\d+(?:\.\d+)*[）)])*/gi,
+      (m) => m.replace(/[（(](\d+(?:\.\d+)*)[）)]/g, (label, n) => xref("eq", n, label)));
     text = text.replace(/公式\s*(\d+)(?![\d.）)])/g, (m, n) => xref("eq", n, m));
     text = text.replace(/(?<!列)表\s*(\d+)/g, (m, n) => xref("tab", n, m));
     text = text.replace(/图\s*(\d+)/g, (m, n) => xref("fig", n, m));
