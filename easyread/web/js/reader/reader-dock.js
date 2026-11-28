@@ -134,13 +134,6 @@
         g.menu.firstElementChild.append(b);
       }
     }
-    if (matchMedia("(min-width: 761px)").matches) {
-      const move = document.createElement("button");
-      move.type = "button";
-      move.textContent = document.body.classList.contains("dock-left") ? PR.t("侧栏移到右侧") : PR.t("侧栏移到左侧");
-      move.onclick = () => { g.menu.hidePopover(); PR.switchDockSide(); g.add.focus(); };
-      g.menu.firstElementChild.append(move);
-    }
     g.menu.showPopover({ source: g.add });
     const r = g.add.getBoundingClientRect(), m = g.menu.getBoundingClientRect();
     g.menu.style.left = Math.max(6, Math.min(r.left, innerWidth - m.width - 6)) + "px";

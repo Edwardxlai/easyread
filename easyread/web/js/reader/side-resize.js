@@ -10,12 +10,6 @@
   let saved = PR.ls.get(KEY, 0);
   setW(saved);
   const left = () => body.classList.contains("dock-left");
-  body.classList.toggle("dock-left", PR.ls.get("easyread-dock-left", false));
-  PR.switchDockSide = () => {
-    const position = anchorPosition();
-    PR.ls.set("easyread-dock-left", body.classList.toggle("dock-left"));
-    relayout(position);
-  };
 
   /* 宽度变了：正文重排并停在刚才读的段，原页按新宽度换合适清晰度的图 */
   function anchorPosition() {

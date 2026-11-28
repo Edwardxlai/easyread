@@ -3,6 +3,7 @@
   "use strict";
 
   PR.TYPE_DEFAULTS = { fs: 21, measure: 35, lh: 1.9, font: "serif", customFont: "", margin: true };
+  PR.savedDockSide = prefs => prefs.dockSide ?? (PR.ls.get("easyread-dock-left", false) ? "left" : "right");
   PR.typeRanges = {
     fs: { min: 13, max: 28, step: 1 },
     measure: { min: 26, max: 50, step: 1 },
