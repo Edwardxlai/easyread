@@ -96,8 +96,16 @@ def displaced_heading(ws: Workspace, batch: list[int], blocks: list[dict]) -> in
             continue
         if n - 1 in batch:
             title = _letters(section[1])
-            if not any(title in _letters(str(b.get("en") or "")) for b in blocks):
+            preceding = [b for b in blocks if b.get("page") == n - 1]
+            if not any(b.get("type") == "heading" and title in _letters(str(b.get("en") or "")) for b in preceding):
                 return n - 1
+            # A short standalone sentence immediately above the heading is easy
+            # to drop with it, e.g. “Let's begin.” in the reported original.
+            before = previous[:section.start()].rstrip().splitlines()
+            if before and re.fullmatch(r"[A-Z][\w'’ -]{4,70}[.!?]", before[-1]):
+                line = _letters(before[-1])
+                if not any(b.get("type") == "para" and line in _letters(str(b.get("en") or "")) for b in preceding):
+                    return n - 1
         first = next((b for b in blocks if b.get("page") == n), {})
         if first.get("type") == "heading" and "".join(opening) in _letters(first.get("en") or ""):
             return n
