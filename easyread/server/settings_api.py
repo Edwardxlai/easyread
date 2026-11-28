@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-from ..chat import answer_styles, chat_models
+from ..chat import chat_models
 from ..app import config
 from ..app.api_keys import resolve, saved_keys
 from ..engines import engines, openai_api
@@ -12,8 +12,6 @@ from ..app.i18n import tr
 
 
 def save_config(patch: dict) -> dict:
-    if "answer_prompts" in patch:
-        patch["answer_prompts"] = answer_styles.validate_prompts(patch["answer_prompts"])
     patch.pop("translation_prompt_default", None)
     patch.pop("translation_prompt_effective", None)
     patch.pop("translation_extra", None)  # Task-only instructions must never become global.

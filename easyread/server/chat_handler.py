@@ -18,14 +18,6 @@ def handle(self, ws, body: dict):
     thread = chat_store.get(ws, body.get("thread"))
     style = answer_styles.parse(body.get("answer_style", (thread or {}).get("answer_style")))
     cfg = config.load()
-    settings = cfg.get("answer_prompts", {})
-    if not thread and "answer_style" not in body:
-        style = settings.get("default", answer_styles.DEFAULT)
-    template = next((item for item in settings.get("templates", []) if item["id"] == style), None)
-    if answer_styles.custom_id(style) and template is None:
-        if "answer_style" in body:
-            raise ValueError(tr("该提示词已删除，请重新选择回答方式"))
-        style = answer_styles.DEFAULT
     ecfg, m = chat_models.engine_cfg(cfg, body.get("model"))
     from ..chat import chat_options
     options = chat_options.apply(ecfg, body.get("chat_options"))
@@ -38,8 +30,6 @@ def handle(self, ws, body: dict):
     user = {"content": text, "anchor": body.get("anchor") or first.get("anchor"), "quote": (body.get("quote") or first.get("quote") or "")[:1000],
             "note": body.get("note"), "refs": refs, "answer_style": style, "chat_options": options, "images": images}
     user["documents"] = documents.extract(body.get("documents"))
-    if template:
-        user["answer_style_name"] = template["name"]
     past = (thread or {}).get("messages", [])
     convo = [{"role": x["role"], "content": x["content"]} for x in past] + [{"role": "user", "content": text}]
     scope = body.get("library_scope")
@@ -64,7 +54,6 @@ def handle(self, ws, body: dict):
         self.wfile.flush()
     try:
         send({"model": model, "thread": tid, "answer_style": style,
-              **({"answer_style_name": template["name"]} if template else {}),
               "documents": [{k: f[k] for k in ("name", "truncated")} for f in user["documents"]]})
         def seen(actual):
             nonlocal model
@@ -88,8 +77,7 @@ def handle(self, ws, body: dict):
                 send({"sources": sources, "missing": missing})
                 evidence = library_search.evidence_prompt(found)
             prompt_text = chat.prompt(ws, convo, user["anchor"], user["quote"], ecfg["engine"], refs,
-                                      answer_style=style, context_scope=body.get("context_scope", "paper"), evidence=evidence,
-                                      custom_prompt=template["prompt"] if template else "")
+                                      answer_style=style, context_scope=body.get("context_scope", "paper"), evidence=evidence)
             prompt_text += documents.context((past + [user])[-chat.HISTORY:])
             if scope is not None and not sources and not (refs or attachments or user["documents"]):
                 pieces.append(tr("没有找到相关段落"))

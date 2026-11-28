@@ -178,8 +178,7 @@ def _marks_summary(ws: Workspace) -> str:
 
 
 def prompt(ws: Workspace, messages: list[dict], anchor: str | None, quote: str, engine: str, refs: list[dict] | None = None,
-           answer_style: str = answer_styles.DEFAULT, context_scope: str = "paper", evidence: str | None = None,
-           custom_prompt: str = "") -> str:
+           answer_style: str = answer_styles.DEFAULT, context_scope: str = "paper", evidence: str | None = None) -> str:
     answer_style = answer_styles.parse(answer_style)
     history = messages[-HISTORY:]
     convo = "\n\n".join(("读者" if m["role"] == "user" else "你") + "：" + m["content"] for m in history[:-1])  # i18n-ok
@@ -191,8 +190,6 @@ def prompt(ws: Workspace, messages: list[dict], anchor: str | None, quote: str, 
     style = {answer_styles.STE100: answer_styles.STE100_INSTRUCTIONS,
              answer_styles.XRAY: answer_styles.XRAY_INSTRUCTIONS}.get(answer_style) or (
              "用" + langs.reply_lang(ws.load("paper").get("meta")) + "，直接、具体，能举例就举例。\n")  # i18n-ok
-    if custom_prompt:
-        style = "本次按读者设定的回答要求作答：\n" + custom_prompt + "\n\n"  # i18n-ok
     if evidence is not None:
         focus = _context(ws, anchor, quote, refs) if anchor or refs else ""
         return "\n\n".join(filter(None, (style, evidence, focus, convo, ask)))

@@ -1,7 +1,5 @@
 """“问 AI”的回答方式；和使用哪个模型分开选择。"""
 
-import re
-
 from ..app.i18n import tr
 
 DEFAULT = "standard"
@@ -16,30 +14,9 @@ WHOLE_PAPER = VALUES
 def parse(value=None) -> str:
     if value is None:
         return DEFAULT
-    if value not in VALUES and not custom_id(value):
-        raise ValueError(tr("无效的回答方式"))
+    if value not in VALUES:
+        raise ValueError(tr("回答方式只能是 standard / ste100 / xray"))
     return value
-
-
-def custom_id(value) -> bool:
-    return isinstance(value, str) and re.fullmatch(r"custom-[a-zA-Z0-9_-]{1,64}", value) is not None
-
-
-def validate_prompts(settings) -> dict:
-    if not isinstance(settings, dict) or not isinstance(settings.get("templates"), list):
-        raise ValueError(tr("无效的回答方式"))
-    templates, ids = [], set()
-    for row in settings["templates"]:
-        if not isinstance(row, dict) or not custom_id(row.get("id")) or row["id"] in ids:
-            raise ValueError(tr("无效的回答方式"))
-        if not all(isinstance(row.get(k), str) and row[k].strip() for k in ("name", "prompt")):
-            raise ValueError(tr("请填写模板名称和提示词"))
-        ids.add(row["id"])
-        templates.append({"id": row["id"], "name": row["name"].strip(), "prompt": row["prompt"].strip()})
-    default = parse(settings.get("default"))
-    if default not in VALUES and default not in ids:
-        raise ValueError(tr("无效的回答方式"))
-    return {"templates": templates, "default": default}
 
 
 # Original instructions based on ASD-STE100 Issue 9 (2025-01-15).

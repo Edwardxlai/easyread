@@ -52,7 +52,6 @@ DEFAULTS = {
     "openai": {"preset": "", "base_url": "", "api": "chat", "api_key": "", "model": "", "vision": False, "timeout": 600},
     # 阅读页右侧“问 AI”的模型名单和默认模型，见 chat_models.py
     "chat": copy.deepcopy(DEFAULT_CHAT),
-    "answer_prompts": {"templates": [], "default": "standard"},
 }
 
 def _merge(base: dict, over: dict) -> dict:

@@ -55,8 +55,6 @@ def append(ws: Workspace, tid: str, user: dict, answer: str, model_id: str, mode
     style = answer_styles.parse(user.get("answer_style"))
     msg = {"id": "m" + uuid4().hex, "role": "assistant", "content": answer, "at": stamp,
            "model": model_name, "anchor": user.get("anchor"), "note": user.get("note"), "answer_style": style}
-    if user.get("answer_style_name"):
-        msg["answer_style_name"] = user["answer_style_name"]
     if sources is not None:
         msg.update(sources=sources, missing=missing or [])
     if used and used.get("calls"):
