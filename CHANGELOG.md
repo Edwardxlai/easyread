@@ -2,22 +2,28 @@
 
 ## v1.5.1（发布候选）
 
-- **参考文献入库**。在文末点「加入文献库」，确认「仅入库」或「入库并翻译」。选择翻译后会使用当前翻译设置在后台处理。支持条目里的 PDF 或论文链接、DOI 和 arXiv 编号；只有引文时会查找标题相符的论文。找不到开放 PDF 时可补链接或选文件。点文献编号可返回正文引用处。
-- **文献库右键菜单**。常用的阅读、归类、星标和置顶放在第一层。分类列表按需展开，导出、阅读状态及回收站收在「更多」。
+### 文献库与导入
 
-- **文献库智能分类**。选一篇论文，可附上筛选要求，按标题和摘要查找库内相似论文。在「最近查找」里勾选结果，和主论文一起归入已有或新建的分类。[#176](https://github.com/Edwardxlai/easyread/issues/176) · [PR #189](https://github.com/Edwardxlai/easyread/pull/189) · 感谢 @lllleolin-max
-- **项目文件夹**。点文献库侧栏的「添加项目文件夹」选择本机目录。EasyRead 运行时会自动收录目录及子目录里的 PDF。同一篇论文可以出现在多个项目里，共用笔记和进度，原有分类照常保留。
-- **文件夹自动导入**。在「导入整个文件夹」里开启自动导入。EasyRead 运行时会收录新放入的 PDF，并沿用子目录分类，也可以对空文件夹开启监听。[#174](https://github.com/Edwardxlai/easyread/issues/174) · [PR #179](https://github.com/Edwardxlai/easyread/pull/179) · [PR #183](https://github.com/Edwardxlai/easyread/pull/183) · @lllleolin-max
-- **分类建议**。在「设置 → 阅读」开启「翻译后建议分类」，回到文献库可逐篇修改、确认或跳过建议。已入库的论文也可从详情的「⋯ → AI 建议分类」单独整理。[PR #183](https://github.com/Edwardxlai/easyread/pull/183)
-- **跨论文提问**。在「侧栏 → + → 问 AI」打开对话，从「参考范围」勾选整类或单篇论文。点击回答里的编号即可回到引用段落。阅读设置里的「问 AI」开关现在也写明了侧栏入口。[PR #183](https://github.com/Edwardxlai/easyread/pull/183) · [#195](https://github.com/Edwardxlai/easyread/issues/195)
-- **侧栏和字号**。文献库和阅读页的顶栏都能点「Aa」调字号。主页可拖动滑杆，点「恢复默认」回到 100%。点阅读页顶栏的「Aa」，即可把 PDF、笔记和问 AI 的侧栏放在左侧或右侧，也可以按名称搜索本机字体。桌面端用 Ctrl（macOS 用 ⌘）配合 `+`、`-`、`0` 缩放整个窗口。[#186](https://github.com/Edwardxlai/easyread/issues/186) · [#188](https://github.com/Edwardxlai/easyread/issues/188) · [PR #177](https://github.com/Edwardxlai/easyread/pull/177) · @Excelius-Wang
-- **复制和保存图表**。在正文或侧栏右键复制图片，或保存为 PNG。表格可直接粘贴到电子表格，也可保存为 TSV。[#188](https://github.com/Edwardxlai/easyread/issues/188)
-- **PDF 跟随阅读**。滚动译文或 PDF 时，两侧同步高亮当前视野中央的段落，另一侧自动将对应段落居中。[#180](https://github.com/Edwardxlai/easyread/issues/180)
-- **跨页翻译**。两批译文接上时，会按 PDF 文本核对页首句子。发现漏句或两批都译了同一句，就把原句交给当前批次重试。页底标题被漏掉、下页列表被并进标题的情况也会重试。[#184](https://github.com/Edwardxlai/easyread/issues/184)
-- **公式和网页阅读**。识别「微分方程 (5.23) 和 (5.24)」这类引用，已有编号可分别跳转和预览。从 Hugging Face Spaces 分享链接导入时，会读取内嵌文章正文并保留分享链接。[PR #196](https://github.com/Edwardxlai/easyread/pull/196) · 感谢 @TWwWT1。修复导入网页的公式显示和离线 HTML 中的划线。[#187](https://github.com/Edwardxlai/easyread/issues/187) · [PR #172](https://github.com/Edwardxlai/easyread/pull/172) · @TWwWT1
-- **问 AI 回答模板**。在提问框旁切换「标准回答」「简明回答」「精读」或自己的模板。在「模板管理」中可查看当前和默认模板，打开内置模板阅读回答要求，再从副本或空白模板开始自定义，保存后跨论文复用。[#171](https://github.com/Edwardxlai/easyread/issues/171)
-- **笔记和问 AI**。用 Codex 向单篇论文提问时，它可以回查本机提取的论文原文。[PR #198](https://github.com/Edwardxlai/easyread/pull/198) · 感谢 @Primer-Fan。修复 Markdown 嵌套列表及分隔线的排版。[PR #178](https://github.com/Edwardxlai/easyread/pull/178) · @Excelius-Wang
-- **离线导出和本地服务**。标题含 `\pi` 等 LaTeX 命令的论文可以导出完整及手机版 HTML。本地服务同时打开多个资源时至少可容纳 64 个排队连接。[#191](https://github.com/Edwardxlai/easyread/issues/191) · [PR #194](https://github.com/Edwardxlai/easyread/pull/194) · [PR #170](https://github.com/Edwardxlai/easyread/pull/170) · @toxayu
+- **从参考文献入库**。在文末点「加入文献库」，选择「仅入库」或「入库并翻译」。EasyRead 会从条目中的论文链接、DOI 或 arXiv 编号查找 PDF，只有引文时按标题查找。找不到开放 PDF 时，可补链接或选择本地文件。点文末编号可回到正文引用处。
+- **项目文件夹和自动导入**。在侧栏点「添加项目文件夹」，即可按本机目录浏览论文。EasyRead 运行时会收录目录及子目录里的 PDF。同一篇论文可属于多个项目，共用笔记和进度，保留原有分类。在「导入整个文件夹」中也可开启自动导入，沿用子目录分类，空目录也可监听。[#174](https://github.com/Edwardxlai/easyread/issues/174) · [PR #179](https://github.com/Edwardxlai/easyread/pull/179) · [PR #183](https://github.com/Edwardxlai/easyread/pull/183) · @lllleolin-max
+- **按相似论文归类**。在「智能分类」中选一篇论文，可填写筛选要求，按标题和摘要查找库内相似论文。在「最近查找」中勾选结果，即可连同主论文一起归入已有或新建的分类。[#176](https://github.com/Edwardxlai/easyread/issues/176) · [PR #189](https://github.com/Edwardxlai/easyread/pull/189) · @lllleolin-max
+- **分类建议和右键菜单**。在「设置 → 阅读」开启「翻译后建议分类」，回到文献库可逐篇修改、确认或跳过建议。已有论文可从详情的「⋯ → 加入分类… → AI 建议分类」获取建议。右键菜单首层保留阅读、归类、星标和置顶，导出、阅读状态及回收站放在「更多」。[PR #183](https://github.com/Edwardxlai/easyread/pull/183)
+- **网页文章导入**。粘贴 Hugging Face Spaces 分享链接即可导入内嵌的静态文章，并保留分享地址。导入网页中的公式可以正常显示，导出离线 HTML 后也能保留划线。[PR #199](https://github.com/Edwardxlai/easyread/pull/199)（采纳自 [PR #196](https://github.com/Edwardxlai/easyread/pull/196)）· [PR #172](https://github.com/Edwardxlai/easyread/pull/172) · @TWwWT1
+
+### 阅读与问 AI
+
+- **PDF 与译文对照**。开启侧栏 PDF 的「跟随」后，滚动任意一侧，两侧都会高亮正在读的段落，并将另一侧的对应段落移到中央。[#180](https://github.com/Edwardxlai/easyread/issues/180)
+- **侧栏位置、字号和缩放**。点阅读页顶栏的「Aa」可把侧栏切到左侧或右侧，也可按名称搜索本机字体。文献库顶栏的「Aa」也有字号滑杆，可一键恢复到 100%。桌面版用 Ctrl（macOS 用 ⌘）配合 `+`、`-`、`0` 放大、缩小或恢复整个窗口。[#186](https://github.com/Edwardxlai/easyread/issues/186) · [#188](https://github.com/Edwardxlai/easyread/issues/188) · [PR #177](https://github.com/Edwardxlai/easyread/pull/177) · @Excelius-Wang
+- **复制和保存图表**。在正文或侧栏右键点图片，可复制图片或保存为 PNG。右键点表格，可复制到电子表格或保存为 TSV。[#188](https://github.com/Edwardxlai/easyread/issues/188)
+- **跨论文提问**。从「侧栏 → + → 问 AI」打开对话，在「参考范围」中勾选整类或单篇论文。点回答中的编号可跳到对应论文的引用段落。用 Codex 向单篇论文提问时，它也可回查本机提取的论文原文。[#195](https://github.com/Edwardxlai/easyread/issues/195) · [PR #183](https://github.com/Edwardxlai/easyread/pull/183) · [PR #198](https://github.com/Edwardxlai/easyread/pull/198) · @Primer-Fan
+- **问 AI 回答模板**。在提问框旁切换「标准回答」「简明回答」「精读」或个人模板。「标准回答」会直接回答简单问题，讨论方法或实验时结合论文证据展开。在「模板管理」中可查看内置模板的回答要求，从副本或空白模板开始编写，保存后可跨论文复用。[#171](https://github.com/Edwardxlai/easyread/issues/171)
+
+### 翻译与修复
+
+- **跨页漏译和重复**。两批译文衔接时会对照 PDF 检查页首句子，发现漏译或重复会让相应批次重译。页底标题遗漏、下一页列表被并入标题时也会重试。[#184](https://github.com/Edwardxlai/easyread/issues/184)
+- **公式跳转和笔记排版**。「微分方程 (5.23) 和 (5.24)」这样的并列引用可分别预览和跳转。问 AI 和笔记也能正确显示 Markdown 嵌套列表和分隔线。[#187](https://github.com/Edwardxlai/easyread/issues/187) · [PR #178](https://github.com/Edwardxlai/easyread/pull/178) · @Excelius-Wang
+- **离线导出**。论文标题含 `\pi` 等 LaTeX 命令时，也能导出完整及手机版 HTML。[#191](https://github.com/Edwardxlai/easyread/issues/191) · [PR #194](https://github.com/Edwardxlai/easyread/pull/194)
+- **本地服务**。扩大连接队列，减少同时加载多个页面资源时的等待。[PR #170](https://github.com/Edwardxlai/easyread/pull/170) · @toxayu
 
 ## v1.5.0（2026-11-16）
 
