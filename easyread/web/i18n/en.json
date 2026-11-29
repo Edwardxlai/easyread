@@ -1,4 +1,10 @@
 {
+  "新建模板": "New template",
+  "模板名称": "Template name",
+  "回答要求": "Answer instructions",
+  "无效的回答方式": "Invalid answer style",
+  "请填写模板名称和提示词": "Enter a template name and instructions",
+  "该提示词已删除，请重新选择回答方式": "This template is no longer available. Choose another answer style.",
   "项目文件夹与文献库目录不能互相包含": "The project folder and the library directory cannot contain each other.",
   "项目文件夹": "Project folders",
   "添加项目文件夹": "Add project folder",

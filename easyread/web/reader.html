@@ -91,6 +91,15 @@
 <section id="chatpanel" class="side-panel" aria-label="问 AI"></section>
 <aside id="readerDock" aria-label="阅读侧栏" hidden></aside>
 <div class="dialog-backdrop" id="readerDlg"><div class="dialog" role="dialog"></div></div>
+<dialog id="chatTemplateDialog" class="confirm" aria-labelledby="chatTemplateTitle">
+  <form>
+    <h2 id="chatTemplateTitle" class="cf-title">新建模板</h2>
+    <label>模板名称<input name="name" class="input" required autofocus></label>
+    <label>回答要求<textarea name="prompt" class="input" rows="4" required></textarea></label>
+    <p role="alert" hidden></p>
+    <div class="cf-acts"><button type="button" class="btn sm" data-cancel>取消</button><button type="submit" class="btn sm accent">保存</button></div>
+  </form>
+</dialog>
 <dialog id="chatSources" aria-labelledby="chatSourcesTitle">
   <header><h2 id="chatSourcesTitle">参考范围</h2><button type="button" class="btn sm" data-cancel>取消</button></header>
   <div class="source-modes" role="radiogroup" aria-labelledby="chatSourcesTitle">
@@ -167,6 +176,7 @@
 <script src="/web/js/reader/paper-note-sources.js"></script>
 <script src="/web/js/reader/notespanel.js"></script>
 <script src="/web/js/reader/chat-effort.js"></script>
+<script src="/web/js/reader/chat-answer-styles.js"></script>
 <script src="/web/js/reader/chat-images.js"></script>
 <script src="/web/js/reader/chat-documents.js"></script>
 <script src="/web/js/library/cat-tree.js"></script>

@@ -10,13 +10,9 @@
   const S = PR.state;
   const panel = () => PR.$("#chatpanel");
   const st = { loaded: false, threads: [], cur: null, localSeq: 0, models: [], def: "", model: "", answerStyle: "standard", listOpen: false, menuOpen: false, styleOpen: false, usageOpen: false, limits: null, refs: [], streaming: null, draft: "" };
-  const STYLES = ["standard", "ste100", "xray"];
-  const styleOf = (value) => STYLES.indexOf(value) >= 0 ? value : "standard";   // 只认这三档，其余（旧数据、脏值）一律回到 standard
-  const styleOfThread = (t) => styleOf(t && t.answer_style);
-  const styleLabel = (s) => s === "ste100" ? PR.t("简明回答") : s === "xray" ? PR.t("精读") : PR.t("标准回答");
-  const styleHint = (s) => (s === "ste100" ? PR.t("简明回答：短句、一句只讲一件事、步骤分条列出，数字和前提条件一个不丢。")
-    : s === "xray" ? PR.t("精读：解释设计动机、推导公式、核对实验依据；没有报告的内容明确说明。")
-    : PR.t("标准回答：直接、具体，能举例就举例。"));
+  const styles = PR.chatStyles;
+  const styleOfThread = t => styles.resolve(t?.answer_style);
+  let defaultStyle = "standard", pickedStyle = false;
   Object.assign(st, { chatOptions: {}, effortOpen: false, catalog: null });
   const imageDraft = PR.createChatImages(st, panel, render, () => focusInput());
   const imagesHtml = imageDraft.html;
@@ -70,6 +66,8 @@
       const d = await PR.api("/api/p/" + PR.pid + "/chat");
       // 设置变更只刷新模型，不能覆盖尚未发送的模式或正在流式回答的对话。
       if (!modelsOnly) st.threads = d.threads || [];
+      defaultStyle = styles.configure(d.answer_prompts);
+      st.answerStyle = !st.cur && !pickedStyle ? defaultStyle : styles.resolve(st.answerStyle);
       st.models = d.models || []; st.def = d.default; st.limits = d.limits || null;
       if (!st.catalog) st.catalog = ((await PR.api("/api/engines").catch(() => ({}))).models || {});
       if (!st.model || !st.models.some((m) => m.id === st.model)) st.model = st.def;
@@ -80,7 +78,9 @@
       st.loaded = true;
     } catch (e) { PR.toast(PR.t("读不到对话记录：{msg}", { msg: PR.esc(e.message) })); }
   }
-  PR.on("settings-saved", () => { if (st.loaded) load(true, true).then(render); });
+  const reloadSettings = () => { if (st.loaded) load(true, true).then(render); };
+  PR.on("settings-saved", reloadSettings);
+  window.addEventListener("storage", e => { if (e.key === "easyread-answer-prompts-changed") reloadSettings(); });
 
   function lastScope(t) {
     const messages = t?.messages || [];
@@ -138,8 +138,9 @@
           .map((r) => '<button class="cm-ctx" data-c="go" data-anchor="' + PR.esc(r.anchor) + '">' + PR.icon("link", "sm") + "<span>" + PR.esc(ctxLabel(r)) + "</span></button>").join("")) + "</div>";
     }
     const live = st.streaming && st.streaming.msg === m;
+    const styleName = m.answer_style_name || (m.answer_style !== "standard" && styles.name(m.answer_style));
     return '<div class="cm ai' + (m.error ? " err" : "") + '" data-id="' + PR.esc(m.id || "") + '"><div class="who"><span class="av">' + PR.icon("sparkle", "sm") + "</span>" + PR.esc(m.model || "AI") +
-      (STYLES.indexOf(m.answer_style) > 0 ? '<span class="cm-style">' + styleLabel(m.answer_style) + "</span>" : "") + (live ? ' <span class="spin"></span>' : "") + "</div>" +
+      (styleName ? '<span class="cm-style">' + PR.esc(styleName) + "</span>" : "") + (live ? ' <span class="spin"></span>' : "") + "</div>" +
       '<div class="body">' + (m.error ? PR.esc(m.error) : m.content ? PR.chatSources.body(m) : '<p class="thinking"><i></i><i></i><i></i></p>') + "</div>" +
       PR.chatSources.references(m) +
       (!live && !m.error && m.id ? '<div class="acts"><button data-c="copy">' + PR.icon("copy", "sm") + PR.t("复制") + "</button>" + (PR.canChat() ? '<button data-c="pin" title="' + PR.t("作为 AI 讨论放到这段旁边") + '">' + PR.icon("note", "sm") + PR.t("放到页边") + "</button>" : "") +
@@ -165,12 +166,6 @@
     const menu = st.menuOpen ? '<div class="ch-menu">' + st.models.map((x) => '<button data-c="model" data-m="' + PR.esc(x.id) + '" class="' + (x.id === st.model ? "on" : "") + '"' + (x.ready === false ? ' disabled title="' + PR.esc(x.hint) + '"' : "") + ">" +
       "<b>" + PR.esc(x.label) + (x.id === st.model ? '<span class="ch-model-check">✓</span>' : '') + "</b><small>" + PR.esc(x.ready === false ? x.hint : [x.source, x.id === st.def ? PR.t("默认") : ""].filter(Boolean).join(" · ")) + "</small></button>").join("") +
       PR.chatEffort.section(st, m) + '<hr><button data-c="manage">' + PR.icon("gear", "sm") + PR.t("管理模型…") + "</button></div>" : "";
-    // 回答方式（标准 / 简明回答 / 精读）：一个小按钮放在模型旁边，点开再选，不单独占一行
-    const styleOn = st.answerStyle !== "standard";
-    const style = '<button class="ch-pill' + (styleOn ? " on" : "") + '" data-c="style" data-style="' + st.answerStyle + '"' + (st.streaming ? " disabled" : "") + ' aria-expanded="' + st.styleOpen + '" title="' +
-      PR.esc(styleHint(st.answerStyle)) + '">' + styleLabel(st.answerStyle) + "</button>";
-    const styleMenu = st.styleOpen ? '<div class="ch-menu">' + STYLES.map((s) => '<button data-c="style-pick" data-s="' + s + '" class="' + (s === st.answerStyle ? "on" : "") + '">' +
-      "<b>" + styleLabel(s) + (s === st.answerStyle ? '<span class="ch-model-check">✓</span>' : "") + "</b><small>" + PR.esc(styleHint(s)) + "</small></button>").join("") + "</div>" : "";
     const imageStatus = st.imageError || (st.imageLoading ? PR.t("正在读取图片…") : "");
     const fileStatus = st.fileError || (st.fileLoading ? PR.t("正在读取文件…") : "");
     const attach = '<input id="chatFileInput" type="file" accept=".pdf,.txt,.md,.png,.jpg,.jpeg,.webp" multiple hidden>' +
@@ -182,7 +177,7 @@
       '<button class="ch-pill ch-scope" type="button" data-c="scope" aria-haspopup="dialog"' + (st.streaming ? " disabled" : "") + '>' +
       PR.t("参考范围") + " · " + PR.esc(PR.chatSources.scopeName(st.scope)) + PR.icon("chevron", "sm") + '</button>' +
       '<textarea id="chatInput" rows="1" aria-label="' + PR.t("提问，可粘贴图片") + '" placeholder="' + (st.images.length ? PR.t("补充问题，或直接发送图片…") : PR.t("输入问题，或粘贴截图…")) + '">' + PR.esc(st.draft) + "</textarea>" +
-      '<div class="ch-bar"><button class="ch-model" data-c="menu" title="' + PR.t("换模型和思考强度") + '"' + (st.streaming ? ' disabled' : '') + '>' + PR.esc(m.label) + PR.chatEffort.suffix(st, m) + PR.icon("chevron", "sm") + "</button>" + style + attach + styleMenu + menu +
+      '<div class="ch-bar"><button class="ch-model" data-c="menu" title="' + PR.t("换模型和思考强度") + '"' + (st.streaming ? ' disabled' : '') + '>' + PR.esc(m.label) + PR.chatEffort.suffix(st, m) + PR.icon("chevron", "sm") + "</button>" + styles.picker(st) + attach + menu +
       '<span class="grow"></span>' + PR.usageChip(st.limits, thread() && thread().messages, st.usageOpen) +
       (st.usageOpen ? PR.usagePop(st.limits, thread() && thread().messages) : "") + (st.streaming ? '<button class="ch-send stop" data-c="stop" title="' + PR.t("停止") + '">' + PR.icon("stop", "sm") + "</button>"
         : '<button class="ch-send" data-c="send" title="' + PR.t("发送（Enter）；换行用 Shift+Enter") + '">' + PR.icon("arrowUp", "sm") + "</button>") + "</div></div>";
@@ -264,6 +259,7 @@
           if (ev.documents) user.documents = ev.documents;
           if (ev.model) msg.model = ev.model;
           if (ev.answer_style) msg.answer_style = t.answer_style = ev.answer_style;
+          if (ev.answer_style_name) msg.answer_style_name = ev.answer_style_name;
           if (ev.t) { msg.content += ev.t; renderLiveSoon(); }
           if (ev.done) { msg.id = ev.id; if (ev.usage) msg.usage = ev.usage; if (ev.usage && ev.usage.limits) st.limits = { limits: ev.usage.limits, at: Date.now() / 1000 }; }
           if (ev.error) msg.error = ev.error;
@@ -306,11 +302,19 @@
     if (c === "unfile") { st.documents.splice(Number(b.dataset.i), 1); st.fileError = ""; return render(); }
     if (c === "unimage") { st.images.splice(Number(b.dataset.i), 1); st.imageError = ""; render(); return focusInput(); }
     if (c === "list") { st.listOpen = !st.listOpen; st.menuOpen = st.styleOpen = false; return render(); }
-    if (c === "new") { if (st.streaming) return; st.chatOptions = {}; st.scope = null; st.effortOpen = false; st.cur = null; st.listOpen = false; st.model = st.def; st.answerStyle = "standard"; st.styleOpen = false; st.refs = []; resetAttachments(); st.draft = ""; if (PR.$("#chatInput")) PR.$("#chatInput").value = ""; render(); return focusInput(); }
+    if (c === "new") { if (st.streaming) return; st.chatOptions = {}; st.scope = null; st.effortOpen = false; st.cur = null; st.listOpen = false; st.model = st.def; st.answerStyle = defaultStyle; pickedStyle = false; st.styleOpen = false; st.refs = []; resetAttachments(); st.draft = ""; if (PR.$("#chatInput")) PR.$("#chatInput").value = ""; render(); return focusInput(); }
+    if (c === "new-template" && !st.streaming) {
+      st.styleOpen = false;
+      render();
+      return styles.create(id => {
+        st.answerStyle = id; pickedStyle = true;
+        render(); focusInput();
+      });
+    }
     if (c === "style") { if (st.streaming) return; st.styleOpen = !st.styleOpen; st.menuOpen = st.listOpen = st.usageOpen = false; return render(); }
     if (c === "style-pick") {
       if (st.streaming) return;
-      st.answerStyle = styleOf(b.dataset.s);
+      st.answerStyle = styles.resolve(b.dataset.s); pickedStyle = true;
       st.styleOpen = false;
       const t = thread();
       if (t) t.answer_style = st.answerStyle;
@@ -340,7 +344,7 @@
       if (!(await PR.confirm({ title: PR.t("删除这个对话？"), body: PR.t("「{title}」。已经放到页边的讨论不受影响。", { title: t.title }), ok: PR.t("删除"), danger: true, at: row }))) return;
       if (!t.local) await PR.api("/api/p/" + PR.pid + "/chat/delete", { method: "POST", body: { thread: t.id } });
       st.threads = st.threads.filter((x) => x !== t);
-      if (st.cur === t.id) { resetAttachments(); st.cur = null; st.scope = null; st.answerStyle = "standard"; }
+      if (st.cur === t.id) { resetAttachments(); st.cur = null; st.scope = null; st.answerStyle = defaultStyle; pickedStyle = false; }
       return render();
     }
     const card = b.closest(".cm.ai");

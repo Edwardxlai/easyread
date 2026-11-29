@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-from ..chat import chat_models
+from ..chat import answer_styles, chat_models
 from ..app import config
 from ..app.api_keys import resolve, saved_keys
 from ..engines import engines, openai_api
@@ -12,6 +12,7 @@ from ..app.i18n import tr
 
 
 def save_config(patch: dict) -> dict:
+    patch.pop("answer_prompts", None)  # Templates are appended independently by open readers.
     patch.pop("translation_prompt_default", None)
     patch.pop("translation_prompt_effective", None)
     patch.pop("translation_extra", None)  # Task-only instructions must never become global.
@@ -54,6 +55,19 @@ def save_config(patch: dict) -> dict:
     return {"config": config.public(config.save(patch))}
 
 
+def create_answer_template(body: dict) -> dict:
+    row = answer_styles.validate_prompts({"templates": [body]})["templates"][0]
+    with config.write_lock:
+        saved = config.load()["answer_prompts"]
+        existing = next((t for t in saved["templates"] if t["id"] == row["id"]), None)
+        if existing is None:
+            saved["templates"].append(row)
+            config.save({"answer_prompts": saved})
+        elif existing != row:
+            raise ValueError(tr("无效的回答方式"))
+        return saved
+
+
 def save_chat_models(body: dict) -> dict:
     """保存“问 AI”的名单和默认模型；或面板里只改默认。"""
     patch = {}
@@ -89,4 +103,5 @@ def list_models(body: dict) -> dict:
 
 
 POST = {"/api/config": save_config, "/api/chat/models": save_chat_models,
+        "/api/chat/templates": create_answer_template,
         "/api/config/test": test_engine, "/api/models/list": list_models}
