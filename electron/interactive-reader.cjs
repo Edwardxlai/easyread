@@ -59,7 +59,7 @@ function register({ app, ipcMain, WebContentsView, session, trustedWindow, backe
     for (const entry of entries.values()) {
       if (!entry.view) continue;
       const visible = Boolean(entry.id === active && rect && entry.ready && !entry.error && window.isVisible() && !window.isMinimized());
-      if (visible && (!entry.rect || Object.keys(rect).some(key => rect[key] !== entry.rect[key]))) {
+      if (entry.id === active && rect && (!entry.rect || Object.keys(rect).some(key => rect[key] !== entry.rect[key]))) {
         entry.view.setBounds(rect);
         entry.rect = rect;
       }
@@ -193,6 +193,9 @@ function register({ app, ipcMain, WebContentsView, session, trustedWindow, backe
       Object.assign(entry, { view, contents });
       view.setVisible(false);
       window.contentView.addChildView(view);
+      // Let responsive sites perform their first layout at their actual reading width.
+      show();
+      if (id === active) toolbar.warm(window);
       const samePage = raw => {
         const next = webUrl(raw);
         return next && next.origin === url.origin && next.pathname === url.pathname;

@@ -71,7 +71,7 @@
       .replace(/\s+/g, " ")
       .trim();
   const useful = (s) => s.length >= 2 && s.length <= 1500 && /\p{L}/u.test(s);
-  const blocked = (el) => el.closest(skip) || el.isContentEditable;
+  const blocked = (el) => el.closest(skip) || el.ownerDocument.designMode === "on";
   function apply(el, collect) {
     if (!el.isConnected || blocked(el) || !state) return;
     if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return;
@@ -135,15 +135,34 @@
     seen.add(el);
     io.observe(el);
   }
-  function discover(root) {
-    if (root.nodeType === 1) {
-      if (blocked(root)) return;
-      visit(root);
-    }
-    const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
-      acceptNode: (n) => (n.matches(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
-    });
-    for (let el; (el = w.nextNode()); ) visit(el);
+  const added = new Set(), modified = new Set();
+  let walk, idle;
+  function discoverLater() {
+    if (idle !== undefined || !io) return;
+    idle = requestIdleCallback((deadline) => {
+      idle = undefined;
+      const end = performance.now() + (deadline.didTimeout ? 3 : Math.min(4, deadline.timeRemaining()));
+      do {
+        if (modified.size) {
+          const el = modified.values().next().value;
+          modified.delete(el);
+          if (el.isConnected) visit(el);
+        } else {
+          if (!walk) {
+            const root = added.values().next().value;
+            if (!root) break;
+            added.delete(root);
+            if (!root.isConnected || (root.nodeType === 1 && blocked(root))) continue;
+            // A NodeIterator retains its place even if the site replaces the current node.
+            walk = root.ownerDocument.createNodeIterator(root, NodeFilter.SHOW_ELEMENT);
+          }
+          const el = walk.nextNode();
+          if (el && walk.root.isConnected) visit(el);
+          else walk = null;
+        }
+      } while (performance.now() < end);
+      if (added.size || modified.size || walk) discoverLater();
+    }, {timeout: 150});
   }
   function watch(root) {
     if (!root || roots.has(root)) return;
@@ -152,10 +171,10 @@
       for (const r of records) {
         if (r.type === "childList") {
           if (r.removedNodes.length) cleanup = true;
-          for (const n of r.addedNodes) if (n.nodeType === 1) discover(n);
+          for (const n of r.addedNodes) if (n.nodeType === 1) added.add(n);
         }
         const el = r.target.nodeType === 3 ? r.target.parentElement : r.target;
-        if (el?.nodeType === 1 && !seen.has(el)) visit(el);
+        if (el?.nodeType === 1 && !seen.has(el)) modified.add(el);
         if (el && onscreen.has(el)) candidates.add(el);
       }
       if (cleanup) {
@@ -174,6 +193,7 @@
             frames.delete(frame);
           }
       }
+      if (added.size || modified.size) discoverLater();
       if (candidates.size) later();
     });
     roots.set(root, observer);
@@ -184,7 +204,8 @@
       attributes: true,
       attributeFilter: [...attrs, "type", "value", "hidden", "open", "visibility"],
     });
-    discover(root);
+    added.add(root);
+    discoverLater();
   }
   function batch(manual = false) {
     const result = new Set();
@@ -252,6 +273,11 @@
       globalThis.easyreadCanvas?.sync(model, shown && enabled);
       if (!enabled || !shown) for (const el of captions.keys()) removeCaption(el);
       if ((!shown || !enabled) && io) {
+        if (idle !== undefined) cancelIdleCallback(idle);
+        idle = undefined;
+        walk = null;
+        added.clear();
+        modified.clear();
         clearTimeout(timer);
         timer = 0;
         io.disconnect();

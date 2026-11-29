@@ -2,6 +2,28 @@
 (() => {
   'use strict';
   const { ipcRenderer } = require('electron');
+  // Distill lays out the prose and embedded figures as sibling grid items. Let
+  // Chromium skip offscreen items without rebuilding the site's live document.
+  const articleStyle = new CSSStyleSheet();
+  articleStyle.replaceSync(`@media screen {
+    :where(d-article > :is(p, pre, figure, div, ul, ol, aside, table, d-code):not([data-easyread-in-view])) {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 4em;
+    }
+  }`);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, articleStyle];
+  document.addEventListener('DOMContentLoaded', () => {
+    const figures = document.querySelectorAll('d-article > :is(figure,div,aside,table)');
+    if (!figures.length) return;
+    // Restore the site's own containing block before a figure or an anchored popup is used.
+    const near = new IntersectionObserver(entries => {
+      for (const {target, isIntersecting} of entries) if (isIntersecting) {
+        target.setAttribute('data-easyread-in-view', '');
+        near.unobserve(target);
+      }
+    }, {rootMargin:'240px 0px'});
+    for (const figure of figures) near.observe(figure);
+  }, {once:true});
   const excluded = 'script,style,noscript,template,pre,code,svg,math,mjx-container,d-math,katex-formula,.katex,.MathJax,input,textarea,select,option,canvas,[role="slider"],[translate="no"],[contenteditable],[hidden],[aria-hidden="true"]';
   const norm = value => value.replace(/[\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g, ' ').trim();
   const changed = new Map();
@@ -9,6 +31,7 @@
   let translations = new Map(), show = true, visible = false, pending = false;
   let observer, known = new Set();
   let scanAll = false, prune = false;
+  let draggingText = false, paintAfterSelection = false;
   const numbered = new Map();
   function chartTarget(label) {
     const key=norm(label);
@@ -24,6 +47,11 @@
     const source = node.data;
     const translation = translations.get(norm(source));
     if (translation === undefined) return;
+    const selection = node.ownerDocument.getSelection();
+    if (draggingText || (selection?.isCollapsed === false && selection.containsNode(node, true))) {
+      paintAfterSelection = true;
+      return;
+    }
     const content = show === 'original-first' ? source.trim() + ' / ' + translation
       : show === 'translation-first' ? translation + ' / ' + source.trim() : translation;
     const value = source.match(/^\s*/)[0] + content + source.match(/\s*$/)[0];
@@ -46,11 +74,62 @@
   });
   globalThis.easyreadVisibleTexts = () => globalThis.easyreadLabels?.collect() || [];
 
+  const waiting = new Map();
+  let viewport, warmTimer, lastInput = 0;
+  function paintBlock(el) {
+    const nodes = waiting.get(el);
+    if (!nodes) return;
+    waiting.delete(el);
+    viewport?.unobserve(el);
+    for (const node of nodes) if (node.isConnected && node.parentElement === el) translateNode(node);
+  }
+  function clearWaiting() {
+    viewport?.disconnect();
+    viewport = null;
+    waiting.clear();
+    clearTimeout(warmTimer);
+    warmTimer = null;
+  }
+  function warmText() {
+    if (!waiting.size || warmTimer != null) return;
+    warmTimer = setTimeout(() => {
+      warmTimer = null;
+      if (!visible || !show || !waiting.size) return;
+      if (draggingText || document.getSelection()?.isCollapsed === false) return;
+      if (performance.now() - lastInput > 1200) {
+        const end = performance.now() + 3;
+        let count = 0;
+        for (const el of waiting.keys()) {
+          paintBlock(el);
+          if (++count >= 24 || performance.now() >= end) break;
+        }
+      }
+      warmText();
+    }, 180);
+  }
+  function queueText(node) {
+    if (!viewport) { translateNode(node); return; }
+    if (changed.get(node)?.value === node.data || !translations.has(norm(node.data))) return;
+    const el = node.parentElement;
+    if (!waiting.has(el)) {
+      waiting.set(el, new Set());
+      viewport.observe(el);
+    }
+    waiting.get(el).add(node);
+  }
+  function recordInput() { lastInput = performance.now(); }
+  for (const event of ['wheel', 'scroll', 'pointerdown', 'keydown']) {
+    window.addEventListener(event, recordInput, {capture:true, passive:true});
+  }
+  window.addEventListener('beforeprint', () => {
+    for (const el of waiting.keys()) paintBlock(el);
+  });
+
   function scan(root) {
     const element = root.nodeType === Node.TEXT_NODE ? root.parentElement : root;
     if (!root.isConnected || !element || element.nodeType !== Node.ELEMENT_NODE || element.closest(excluded)) return;
     if (root.nodeType === Node.TEXT_NODE) {
-      translateNode(root);
+      queueText(root);
       return;
     }
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
@@ -59,13 +138,28 @@
         return node.matches(excluded) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
       },
     });
-    for (let node; (node = walk.nextNode());) translateNode(node);
+    for (let node; (node = walk.nextNode());) queueText(node);
   }
 
   function paint() {
     pending = false;
     if (!visible) return;
+    if (draggingText || document.getSelection()?.isCollapsed === false) {
+      dirty.clear();
+      scanAll = true;
+      paintAfterSelection = true;
+      return;
+    }
     if (scanAll || prune) {
+      if (scanAll) {
+        clearWaiting();
+        if (show && translations.size >= 512) {
+          lastInput = performance.now();
+          viewport = new IntersectionObserver(entries => {
+            for (const entry of entries) if (entry.isIntersecting) paintBlock(entry.target);
+          }, {rootMargin:'400px 0px'});
+        }
+      }
       for (const [node, item] of changed) {
         if (!node.isConnected || node.data !== item.value) { changed.delete(node); continue; }
         if (!scanAll || (show && item.mode === show && translations.get(norm(item.source)) === item.translation)) continue;
@@ -76,6 +170,7 @@
     if (show && translations.size) {
       if (scanAll) scan(document.body || document.documentElement);
       else for (const root of dirty) scan(root);
+      warmText();
     }
     if (scanAll) globalThis.easyreadLabels?.sync(labelModel(),visible,show);
     if (savedMarks.length && (scanAll || (prune && painted.some(item => !item.range.startContainer.isConnected)) || (dirty.size && !painted.length))) queueMarkPaint();
@@ -185,12 +280,26 @@
   window.addEventListener('pointerdown', e => {
     if (!e.isTrusted) return;
     startedOnControl = e.composedPath().some(el => el.matches?.(control));
+    draggingText = !startedOnControl && e.button === 0;
     if (hadSelection) {hadSelection=false; ipcRenderer.send('easyread:guest-selection',null);}
   },true);
   window.addEventListener('pointerup', e => {
-    if (!e.isTrusted || e.button !== 0 || startedOnControl) return;
+    if (!e.isTrusted || e.button !== 0) return;
+    finishDrag();
+    if (startedOnControl) return;
     setTimeout(reportSelection,0);
   },true);
+  function resumePaint() {
+    if (paintAfterSelection && !draggingText && document.getSelection()?.isCollapsed) {
+      paintAfterSelection = false;
+      schedule(true);
+    }
+    if (!draggingText && document.getSelection()?.isCollapsed) warmText();
+  }
+  function finishDrag() { draggingText = false; resumePaint(); }
+  window.addEventListener('pointercancel', finishDrag, true);
+  window.addEventListener('blur', finishDrag);
+  document.addEventListener('selectionchange', resumePaint);
   window.addEventListener('keyup', e => {
     if (e.isTrusted && (e.key === "Escape" || e.key === "Shift" || (e.shiftKey && e.key.startsWith("Arrow")))) reportSelection();
   },true);
@@ -259,6 +368,8 @@
       observer.observe(document.body || document.documentElement, { subtree: true, childList: true, characterData: true });
       schedule(true);
     } else {
+      draggingText = false;
+      clearWaiting();
       observer.disconnect();
       globalThis.easyreadLabels?.sync(labelModel(),false,show);
       dirty.clear();
@@ -299,6 +410,8 @@
   ipcRenderer.on('easyread:interactive-language', (_event, translated) => {
     const next = ['original-first', 'translation-first'].includes(translated) ? translated : translated === true;
     if (next === show) return;
+    if (hadSelection) ipcRenderer.send('easyread:guest-selection', null);
+    clearGuestSelection();
     show = next;
     schedule(true);
   });

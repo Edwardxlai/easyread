@@ -13,6 +13,16 @@
       function queue() {
         if (!timer) timer = setTimeout(render, 140);
       }
+      const viewport = new IntersectionObserver(entries => {
+        for (const {target, isIntersecting} of entries) {
+          const record = records.get(target);
+          if (!record || record.visible === isIntersecting) continue;
+          record.visible = isIntersecting;
+          record.dirty = true;
+          if (mode && isIntersecting) notifyLabels();
+        }
+        if (mode) queue();
+      });
       function svg(tag, attributes) {
         const el = document.createElementNS(ns, tag);
         for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
@@ -23,6 +33,7 @@
         for (const [c, r] of records) {
           if (!c.isConnected) {
             r.layer?.remove();
+            viewport.unobserve(c);
             records.delete(c);
             continue;
           }
@@ -32,7 +43,7 @@
             r.signature = null;
             continue;
           }
-          if (!r.dirty) continue;
+          if (!r.visible || !r.dirty) continue;
           r.dirty = false;
           const layers = [];
           let base = c;
@@ -134,10 +145,15 @@
           return;
         let r = records.get(c);
         if (!r) {
-          if (records.size >= 24) for (const old of records.keys()) if (!old.isConnected) records.delete(old);
+          if (records.size >= 24) for (const old of records.keys()) if (!old.isConnected) {
+            viewport.unobserve(old);
+            records.get(old).layer?.remove();
+            records.delete(old);
+          }
           if (records.size >= 24) return;
-          r = { labels: new Map(), dirty: false };
+          r = { labels: new Map(), dirty: false, visible: false };
           records.set(c, r);
+          viewport.observe(c);
         }
         if (r.labels.size >= 384) return;
         const source = raw.trim().replace(/\s+/g, " ");
@@ -164,15 +180,17 @@
         r.dirty = true;
         if (!recent.has(source) && recent.size < 1500) {
           recent.add(source);
-          if (!notifyTimer)
-            notifyTimer = setTimeout(() => {
-              notifyTimer = 0;
-              window.dispatchEvent(new Event("easyread-canvas-labels"));
-            }, 300);
+          notifyLabels();
         }
         if (mode) queue();
       }
       let notifyTimer = 0;
+      function notifyLabels() {
+        if (!notifyTimer) notifyTimer = setTimeout(() => {
+          notifyTimer = 0;
+          window.dispatchEvent(new Event("easyread-canvas-labels"));
+        }, 300);
+      }
       for (const name of ["fillText", "strokeText"]) {
         const native = proto[name];
         proto[name] = function (...args) {
@@ -209,8 +227,7 @@
           labels() {
             const out = new Set();
             for (const [canvas, r] of records) {
-              const b = canvas.getBoundingClientRect();
-              if (canvas.isConnected && b.height && b.bottom >= 0 && b.top < innerHeight)
+              if (canvas.isConnected && r.visible)
                 for (const l of r.labels.values()) out.add(l.source);
             }
             return [...out].slice(0, 384);

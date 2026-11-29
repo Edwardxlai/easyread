@@ -18,9 +18,7 @@ module.exports = function selectionOverlay({WebContentsView, ipcMain, getWindow}
     clearTimeout(release);
     if (view) release = setTimeout(destroy, 12000);
   }
-  async function show(win, next) {
-    clearTimeout(release);
-    model = next;
+  function prepare(win) {
     if (!view) {
       view = new WebContentsView({webPreferences:{sandbox:true, contextIsolation:true, nodeIntegration:false,
         preload:path.join(__dirname, "selection-toolbar-preload.cjs")}});
@@ -32,8 +30,21 @@ module.exports = function selectionOverlay({WebContentsView, ipcMain, getWindow}
       wc.on("will-navigate", event => event.preventDefault());
       ready = wc.loadURL(new URL("/web/selection-toolbar.html",win.webContents.getURL()).href);
     }
-    try { await ready; } catch { if (model === next) destroy(); return; }
+    return ready;
+  }
+  function warm(win) {
+    if (view) return;
+    const loading = prepare(win);
+    hide();
+    loading.catch(() => { if (ready === loading) destroy(); });
+  }
+  async function show(win, next) {
+    clearTimeout(release);
+    model = next;
+    try { await prepare(win); } catch { if (model === next) destroy(); return; }
     if (model !== next || !view || win.isDestroyed()) return;
+    const children = win.contentView.children;
+    if (children[children.length - 1] !== view) win.contentView.addChildView(view);
     const zoom = win.webContents.getZoomFactor();
     view.webContents.setZoomFactor(zoom);
     view.setBounds(Object.fromEntries(Object.entries(next.rect).map(([key,value]) => [key,Math.round(value*zoom)])));
@@ -49,5 +60,5 @@ module.exports = function selectionOverlay({WebContentsView, ipcMain, getWindow}
     win.webContents.focus();
     win.webContents.send("easyread:reader-selection", {id, token, index});
   });
-  return {show, hide, destroy};
+  return {show, warm, hide, destroy};
 };

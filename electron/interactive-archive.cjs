@@ -5,6 +5,7 @@ const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { createHash, randomUUID } = require('node:crypto');
 const { webUrl } = require('./interactive-network.cjs');
+const { readingDocument } = require('./interactive-html.cjs');
 
 const maxFiles = 512, maxBytes = 512 * 1024 * 1024, maxFile = 128 * 1024 * 1024;
 const indexFile = dir => path.join(dir, 'index.json');
@@ -133,6 +134,7 @@ function prepareMedia(index) {
 
 function replay(session, dir, index, onMiss) {
   prepareMedia(index);
+  let documentBody;
   session.enableNetworkEmulation({offline:true});
   session.protocol.handle('https', async request => {
     const url = new URL(request.url); url.hash = '';
@@ -141,8 +143,20 @@ function replay(session, dir, index, onMiss) {
     if (item.redirect && webUrl(item.redirect)) return Response.redirect(item.redirect, 302);
     if (!/^[0-9a-f]{64}$/.test(item.blob)) return Response.error();
     try {
-      const file = path.join(dir, item.blob), {size} = await fs.stat(file);
+      const file = path.join(dir, item.blob);
+      let {size} = await fs.stat(file);
       const headers = new Headers(item.headers);
+      let html;
+      const type = headers.get('content-type') || '';
+      if (url.href === index.source && /^text\/html\b/i.test(type) && size >= 65536 && size <= 4*1024*1024 &&
+          (!/charset\s*=/i.test(type) || /charset\s*=\s*["']?utf-?8\b/i.test(type))) {
+        documentBody ??= readingDocument(file, url.href).catch(() => null);
+        html = await documentBody;
+        if (html) {
+          size = html.byteLength;
+          for (const key of ['etag','digest','content-md5','content-digest','repr-digest']) headers.delete(key);
+        }
+      }
       headers.set('accept-ranges', 'bytes');
       const range = request.headers.get('range');
       const match = range && /^bytes=(\d*)-(\d*)$/.exec(range);
@@ -158,7 +172,8 @@ function replay(session, dir, index, onMiss) {
         headers.set('content-range', 'bytes ' + start + '-' + end + '/' + size);
       }
       headers.set('content-length', String(end - start + 1));
-      const body = size && request.method !== 'HEAD' ? Readable.toWeb(createReadStream(file, {start,end})) : null;
+      let body = null;
+      if (size && request.method !== 'HEAD') body = html ? html.subarray(start, end + 1) : Readable.toWeb(createReadStream(file, {start,end}));
       return new Response(body, {status:range ? 206 : 200, headers});
     } catch { onMiss(); return Response.error(); }
   });
