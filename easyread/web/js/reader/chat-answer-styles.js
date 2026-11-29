@@ -82,7 +82,7 @@
       function edit(template, source) {
         editing = template;
         id = template?.id || PR.uid("custom-");
-        title.textContent = PR.t(template ? "编辑模板" : "新建模板");
+        title.textContent = template ? PR.t("编辑模板") : PR.t("新建模板");
         name.value = template?.name || (source ? PR.t("{name}（副本）", { name: choices.get(source).name }) : "");
         prompt.value = template?.prompt || (source ? prompts[source].trim() : "");
         remove.hidden = !template;
