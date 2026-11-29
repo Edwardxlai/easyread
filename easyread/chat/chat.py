@@ -292,7 +292,7 @@ def stream(ecfg: dict, text: str, cwd: Path, cancel: threading.Event, on_model=N
             yield engines.run(ecfg, text, cwd, images, cancel, meter)
             return
         if e in engines.CLI_ENGINES:
-            text += chat_tools.RESEARCH_PROMPT
+            text += chat_tools.CODEX_RESEARCH_PROMPT if e == "codex" else chat_tools.RESEARCH_PROMPT
         if e == "claude":
             yield from _stream_claude(ecfg["claude"], text, cwd, cancel, on_model, meter)
         elif e == "openai":
