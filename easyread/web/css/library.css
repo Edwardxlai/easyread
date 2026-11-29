@@ -306,6 +306,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 .topbar .search, .topbar .search input { min-width: 0; }
 #libraryFontBtn { flex-shrink: 0; }
+#libraryTypePanel {
+  inset: calc(var(--bar-h) + 6px) 12px auto auto; margin: 0; padding: 14px 16px;
+  width: min(300px, calc(100vw - 24px)); box-sizing: border-box; border: 0; font-size: 13px;
+}
+#libraryTypePanel:popover-open { opacity: 1; pointer-events: auto; transform: none; }
 @media (max-width: 480px) {
   .topbar .brand span { display: none; }
   .topbar .search { margin-left: 0; }

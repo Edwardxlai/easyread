@@ -34,11 +34,15 @@
   <span class="grow"></span>
   <button class="engine-chip" id="engineChip"></button>
   <button class="btn accent" id="importBtn"></button>
-  <button class="btn" id="libraryFontBtn" title="主页字号" aria-label="主页字号">字号</button>
+  <button class="btn" id="libraryFontBtn" title="主页字号" aria-label="主页字号" popovertarget="libraryTypePanel">Aa</button>
   <button class="btn icon lang-btn" id="langBtn"></button>
   <button class="btn icon help-btn" id="helpBtn"></button>
   <button class="btn icon" id="settingsBtn" title="设置"></button>
 </header>
+<div id="libraryTypePanel" class="menu" popover role="dialog" aria-label="主页字号">
+  <div id="libraryTypeSlider"></div>
+  <button class="linkish" type="button" data-reset-type>恢复默认</button>
+</div>
 
 <div class="lib">
   <nav class="side" id="side"></nav>

@@ -1,26 +1,35 @@
 /* The desktop button shares the window zoom used by Ctrl/Cmd +/-. */
 (function (PR) {
   "use strict";
-  const button = PR.$("#libraryFontBtn");
+  const panel = PR.$("#libraryTypePanel");
   const desktop = window.easyreadDesktop;
   const key = "easyread-library-font-percent";
-  const presets = [80, 90, 100, 110, 125, 150];
+  const range = desktop?.windowZoom ? { min: 50, max: 200, step: 1 } : { min: 80, max: 150, step: 1 };
+  const stored = PR.ls.get(key, 100);
+  const current = Number.isFinite(stored) && stored >= range.min && stored <= range.max ? stored : 100;
+  PR.$("#libraryTypeSlider").innerHTML = PR.typeSlider("zoom", PR.t("字号"), "%", current, range);
+  const slider = panel.querySelector("input");
+  const label = panel.querySelector("[data-rv]");
+
+  function sync(percent) {
+    slider.value = percent;
+    label.textContent = percent + "%";
+  }
   function apply(percent) {
+    sync(percent);
     if (desktop?.windowZoom) return desktop.windowZoom(percent);
     document.documentElement.style.fontSize = (16 * percent / 100) + "px";
     PR.ls.set(key, percent);
   }
-  const saved = () => {
-    const percent = PR.ls.get(key, 100);
-    return presets.includes(percent) ? percent : 100;
-  };
-  if (!desktop?.windowZoom) apply(saved());
-  button.onclick = async () => {
-    const current = desktop?.windowZoom ? await desktop.windowZoom() : saved();
-    const sizes = [...new Set([...presets, current])].sort((a, b) => a - b);
-    PR.menu(button, sizes.map(size => ({
-      label: size + "%", kbd:size === current ? "✓" : "", fn:() => apply(size),
-    })));
-    PR.$("#ctxmenu button:has(.kbd)")?.focus();
-  };
+  if (desktop?.windowZoom) {
+    const refresh = async () => {
+      if (panel.matches(":popover-open")) sync(await desktop.windowZoom());
+    };
+    panel.addEventListener("toggle", refresh);
+    window.addEventListener("resize", refresh);
+  } else {
+    apply(current);
+  }
+  slider.oninput = () => apply(slider.valueAsNumber);
+  panel.querySelector("[data-reset-type]").onclick = () => apply(100);
 })(window.PR);

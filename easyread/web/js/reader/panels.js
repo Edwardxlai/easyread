@@ -53,8 +53,7 @@
     return '<div class="seg">' + opts.map(([v, label]) => '<button data-p="' + key + '" data-v="' + v + '" class="' + (String(PR.prefs[key]) === String(v) ? "on" : "") + '">' + label + "</button>").join("") + "</div>";
   }
   function slider(key, label, unit) {
-    const { min, max, step } = PR.typeRanges[key];
-    return '<div class="row slider"><span>' + label + '</span><input type="range" data-r="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + PR.prefs[key] + '"><b data-rv="' + key + '">' + PR.prefs[key] + unit + "</b></div>";
+    return PR.typeSlider(key, label, unit, PR.prefs[key], PR.typeRanges[key]);
   }
   PR.renderSettings = function () {
     PR.$("#settings").innerHTML =

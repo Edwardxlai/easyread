@@ -10,6 +10,12 @@
     lh: { min: 1.5, max: 2.4, step: 0.05 },
   };
 
+  PR.typeSlider = function (key, label, unit, value, { min, max, step }) {
+    return '<label class="type-slider"><span>' + label + '</span><input type="range" data-r="' + key +
+      '" aria-label="' + label + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value +
+      '"><b aria-hidden="true" data-rv="' + key + '">' + value + unit + '</b></label>';
+  };
+
   PR.readingFontField = function (prefs) {
     const local = prefs.font === "custom" && prefs.customFont;
     const value = local ? PR.esc(prefs.customFont) : prefs.font === "sans" ? PR.t("黑体") : PR.t("宋体");
