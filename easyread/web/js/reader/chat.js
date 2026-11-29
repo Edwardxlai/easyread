@@ -192,6 +192,12 @@
     el.innerHTML = headHtml() + '<div class="ch-scroll" id="chatList">' + (msgs.length ? msgs.map(msgHtml).join("") : st.loaded ? emptyHtml() : '<p class="hint" style="padding:20px">' + PR.t("加载中…") + "</p>") + "</div>" + composerHtml();
     const box = PR.$("#chatList");
     box.scrollTop = box.scrollHeight;
+    const styleMenu = PR.$(".ch-style-menu");
+    if (styleMenu?.offsetParent) {
+      const trigger = PR.$('[data-c="style"]');
+      const rightLimit = styleMenu.offsetParent.clientWidth - styleMenu.offsetWidth - 8;
+      styleMenu.style.left = Math.max(8, Math.min(trigger.offsetLeft, rightLimit)) + "px";
+    }
     const input = PR.$("#chatInput");
     if (input) PR.autosize(input);
   }
@@ -303,12 +309,12 @@
     if (c === "unimage") { st.images.splice(Number(b.dataset.i), 1); st.imageError = ""; render(); return focusInput(); }
     if (c === "list") { st.listOpen = !st.listOpen; st.menuOpen = st.styleOpen = false; return render(); }
     if (c === "new") { if (st.streaming) return; st.chatOptions = {}; st.scope = null; st.effortOpen = false; st.cur = null; st.listOpen = false; st.model = st.def; st.answerStyle = defaultStyle; pickedStyle = false; st.styleOpen = false; st.refs = []; resetAttachments(); st.draft = ""; if (PR.$("#chatInput")) PR.$("#chatInput").value = ""; render(); return focusInput(); }
-    if (c === "new-template" && !st.streaming) {
+    if (c === "manage-templates" && !st.streaming) {
       st.styleOpen = false;
       render();
-      return styles.create(id => {
-        st.answerStyle = id; pickedStyle = true;
-        render(); focusInput();
+      return styles.manage(() => {
+        st.answerStyle = styles.resolve(st.answerStyle);
+        render();
       });
     }
     if (c === "style") { if (st.streaming) return; st.styleOpen = !st.styleOpen; st.menuOpen = st.listOpen = st.usageOpen = false; return render(); }
@@ -371,7 +377,13 @@
     render();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && (st.effortOpen || st.menuOpen)) { st.effortOpen = st.menuOpen = false; render(); return; }
+    if (e.key === "Escape" && (st.effortOpen || st.menuOpen || st.styleOpen)) {
+      const styleWasOpen = st.styleOpen;
+      st.effortOpen = st.menuOpen = st.styleOpen = false;
+      render();
+      if (styleWasOpen) PR.$('[data-c="style"]')?.focus();
+      return;
+    }
     if (e.target.id !== "chatInput") return;
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(e.target.value); }
     if (e.key === "Escape") e.target.blur();

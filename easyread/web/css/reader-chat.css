@@ -88,6 +88,10 @@ body.ch-open #chatpanel { transform: none; }
 .ch-pill:hover { color: var(--ink); border-color: var(--ink-3); }
 .ch-pill.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .ch-pill:disabled { opacity: .5; }
+.ch-pill { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.ch-pill svg.i.sm, .ch-model svg.i.sm { width: 13px; height: 13px; display: block; }
+.ch-style { min-width: 0; max-width: 40%; }
+.ch-style > span, .ch-style-menu button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-model:hover { background: var(--accent-soft); color: var(--ink); }
 .ch-model { min-width: 0; max-width: 56%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ch-model:disabled { opacity: .5; cursor: wait; }
@@ -171,6 +175,25 @@ body.ch-open #chatpanel { transform: none; }
 
 .ch-document { display:inline-block; max-width:100%; overflow-wrap:anywhere; font-size:.85em; padding:2px 6px; margin:2px; border:1px solid var(--rule); border-radius:6px }
 .ch-document button { border:0; background:transparent; color:inherit; cursor:pointer }
+.ch-menu.ch-style-menu { min-width: 0; width: 174px; box-sizing: border-box; }
+.ch-style-menu button { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; font-size: 13px; }
+.ch-style-menu button[aria-pressed=true] { color: var(--accent); }
+#chatTemplateDialog { width: min(400px, calc(100vw - 24px)); padding: 18px 20px; }
+#chatTemplateDialog header, #chatTemplateDialog .template-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#chatTemplateDialog h2 { margin: 0; font: 600 16px var(--ui); }
+#chatTemplateDialog h3 { margin: 0; font: 500 13px var(--ui); color: var(--ink-2); }
+#chatTemplateDialog [data-overview] { margin-top: 14px; }
+#chatTemplateDialog ul { margin: 8px 0 0; padding: 0; list-style: none; }
+#chatTemplateDialog [data-builtins] { display: flex; flex-wrap: wrap; gap: 6px; }
+#chatTemplateDialog [data-builtins] li { padding: 4px 9px; background: var(--surface-2); color: var(--ink-2); border-radius: 6px; font-size: 13px; }
+#chatTemplateDialog .template-heading { margin-top: 18px; border-top: 1px solid var(--rule); padding-top: 14px; }
+#chatTemplateDialog [data-custom]:empty { margin: 0; }
+#chatTemplateDialog [data-edit] { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 8px; border-radius: 6px; text-align: left; font-size: 14px; }
+#chatTemplateDialog [data-edit] span { overflow-wrap: anywhere; }
+#chatTemplateDialog [data-edit] svg { color: var(--ink-3); }
+#chatTemplateDialog [data-edit]:hover { background: var(--accent-soft); }
+#chatTemplateDialog [data-delete] { margin-right: auto; color: var(--danger); }
+#chatTemplateDialog [hidden] { display: none; }
 #chatTemplateDialog label { display: grid; gap: 4px; margin-top: 12px; font-size: 13px; }
 #chatTemplateDialog .input { width: 100%; box-sizing: border-box; }
 #chatTemplateDialog textarea { height: auto; resize: vertical; }

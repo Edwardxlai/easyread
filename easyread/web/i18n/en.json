@@ -1,4 +1,11 @@
 {
+  "回答模板": "Answer template",
+  "模板管理": "Manage templates",
+  "内置模板": "Built-in templates",
+  "我的模板": "My templates",
+  "编辑模板": "Edit template",
+  "删除「{name}」？": "Delete “{name}”?",
+  "模板已变更，请重新打开模板管理": "This template changed. Reopen the template manager.",
   "新建模板": "New template",
   "模板名称": "Template name",
   "回答要求": "Answer instructions",

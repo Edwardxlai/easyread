@@ -92,13 +92,19 @@
 <aside id="readerDock" aria-label="阅读侧栏" hidden></aside>
 <div class="dialog-backdrop" id="readerDlg"><div class="dialog" role="dialog"></div></div>
 <dialog id="chatTemplateDialog" class="confirm" aria-labelledby="chatTemplateTitle">
-  <form>
-    <h2 id="chatTemplateTitle" class="cf-title">新建模板</h2>
-    <label>模板名称<input name="name" class="input" required autofocus></label>
+  <header><h2 id="chatTemplateTitle">模板管理</h2><button type="button" class="btn icon" data-close aria-label="关闭">×</button></header>
+  <div data-overview>
+    <h3>内置模板</h3>
+    <ul data-builtins></ul>
+    <div class="template-heading"><h3>我的模板</h3><button type="button" class="btn sm" data-add>新建模板</button></div>
+    <ul data-custom></ul>
+  </div>
+  <form hidden>
+    <label>模板名称<input name="name" class="input" required></label>
     <label>回答要求<textarea name="prompt" class="input" rows="4" required></textarea></label>
-    <p role="alert" hidden></p>
-    <div class="cf-acts"><button type="button" class="btn sm" data-cancel>取消</button><button type="submit" class="btn sm accent">保存</button></div>
+    <div class="cf-acts"><button type="button" class="btn sm" data-delete>删除</button><button type="button" class="btn sm" data-cancel>取消</button><button type="submit" class="btn sm accent">保存</button></div>
   </form>
+  <p role="alert" hidden></p>
 </dialog>
 <dialog id="chatSources" aria-labelledby="chatSourcesTitle">
   <header><h2 id="chatSourcesTitle">参考范围</h2><button type="button" class="btn sm" data-cancel>取消</button></header>
