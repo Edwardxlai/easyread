@@ -146,6 +146,16 @@ def s2_search_title(title: str) -> dict | None:
         return None
 
 
+def fetch_cited_text(text: str) -> tuple[bytes, str, dict]:
+    """Accept a catalog match only when its title occurs in the bibliography entry."""
+    entry = " " + " ".join(re.findall(r"[^\W_]+", text.casefold())) + " "
+    paper = s2_search_title(text)
+    title = " ".join(re.findall(r"[^\W_]+", ((paper or {}).get("title") or "").casefold()))
+    if len(title) < 10 or f" {title} " not in entry:
+        raise SourceError(tr("未找到可确认的论文，请提供链接或 PDF。"))
+    return _from_s2(paper, title)
+
+
 def _from_s2(p: dict | None, what: str) -> tuple[bytes, str, dict]:
     if not p:
         raise SourceError(tr("在 Semantic Scholar 上没找到 {what}", what=what))

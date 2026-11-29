@@ -15,8 +15,7 @@
 
   /* 当前阅读的块：视口上部 30% 那条线穿过的块 */
   PR.readingLine = () => innerHeight * 0.3;
-  PR.readingBlock = function () {
-    const line = PR.readingLine();
+  PR.readingBlock = function (line = PR.readingLine()) {
     let best = null;
     for (const el of PR.$$("#paper > .blk, #paper > .paper-head")) {
       if (el.getBoundingClientRect().top <= line) best = el; else break;
@@ -43,8 +42,8 @@
       lastBlock = id;
       const h = PR.blockById[PR.currentHeading()];
       PR.$(".bar-section").textContent = h ? (h.num ? h.num + " " : "") + PR.plain(PR.textFor(h.id) || h.zh) : "";
-      PR.syncPage(false);
     }
+    PR.syncPage(false);
     PR.saveProgress();
   }, 120);
 

@@ -15,13 +15,13 @@ from . import chat_models
 from .chat import _source_text
 
 
-def _card(item):
+def paper_card(item):
     return {"title": (item.get("display_title") or item.get("title_zh") or item.get("title_en") or "")[:300],
             "abstract": (item.get("abstract") or "")[:1800]}
 
 
 def _materials(lib, ws):
-    paper = _card(lib.summary(ws))
+    paper = paper_card(lib.summary(ws))
     if not paper["abstract"]:
         blocks = (ws.load("paper") or {}).get("blocks", [])
         paper["excerpt"] = "\n".join(_source_text(b)[:600] for b in blocks[:4])[:1800]
@@ -30,7 +30,7 @@ def _materials(lib, ws):
     for item in lib.list():
         if item["id"] == ws.id or item.get("ai_indexed") is False:
             continue
-        card = _card(item)
+        card = paper_card(item)
         score = sum((tokens & Counter(terms(" ".join(card.values())))).values())
         for name in item.get("tags", []):
             groups.setdefault(name, []).append((score, card["title"]))
@@ -43,7 +43,7 @@ def _materials(lib, ws):
         for name in options[:12]]}
 
 
-def _name(value):
+def category_name(value):
     if not isinstance(value, str):
         return ""
     parts = [s.strip() for s in value.split("/")]
@@ -87,7 +87,7 @@ def suggest(lib, ws, cfg=None, cancel=None, meter=None):
             raise ValueError(tr("模型没有返回可用的分类建议"))
         choices = {}
         for entry in result["suggestions"]:
-            if isinstance(entry, dict) and (name := _name(entry.get("name"))) and name not in payload["already_filed"]:
+            if isinstance(entry, dict) and (name := category_name(entry.get("name"))) and name not in payload["already_filed"]:
                 choices.setdefault(name, {"name": name, "reason": str(entry.get("reason") or "")[:240]})
         options = list(choices.values())[:3]
         return finish({"id": request_id, "state": "pending" if options else "done", "options": options})
@@ -108,13 +108,13 @@ def after_translation(lib, ws, cfg, cancel, pages, failed, meter=None):
 
 def resolve(ws, body):
     names = body.get("categories")
-    if not isinstance(names, list) or len(names) > 3 or any(not _name(name) for name in names):
+    if not isinstance(names, list) or len(names) > 3 or any(not category_name(name) for name in names):
         raise ValueError(tr("分类名称无效"))
     def apply(item):
         review = item.get("category_review") or {}
         if review.get("id") != body.get("id") or review.get("state") != "pending":
             raise ValueError(tr("这条建议已处理，请刷新"))
-        item["tags"] = list(dict.fromkeys([*item.get("tags", []), *map(_name, names)]))
+        item["tags"] = list(dict.fromkeys([*item.get("tags", []), *map(category_name, names)]))
         item["category_review"] = {"state": "done", "id": review["id"]}
         return {"tags": item["tags"]}
     return ws.update("item", apply)

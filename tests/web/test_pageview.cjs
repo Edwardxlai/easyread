@@ -28,6 +28,7 @@ function reader(mode = "server") {
     });
     return nodes.get(selector);
   }
+  node("#bar").getBoundingClientRect = () => ({ top: 0, bottom: 50 });
   let reading = "head", selected = null;
   const visibleTabs = new Set();
   const PR = {
@@ -69,7 +70,7 @@ test("scrolling follows the reading position after another block was selected", 
 
 test("turning off follow retains the manually selected original page", () => {
   const r = reader();
-  r.select("second"); r.PR.togglePages(true);
+  r.PR.togglePages(true); r.PR.syncPage(true, "second");
   r.node(".pv-follow input").checked = false;
   r.read("first"); r.PR.syncPage(false);
   assert.equal(r.node(".pv-page img").src, "/p/paper/pages/two.webp?w=1000");
@@ -91,6 +92,16 @@ test("reenabling follow immediately resumes at the viewport instead of a stale s
 });
 
 const crossing = () => ({ page: 1, box: [0.08, 0.10, 0.92, 0.90], boxes: [[0.08, 0.60, 0.48, 0.90], [0.52, 0.10, 0.92, 0.30]] });
+
+test("following the text picks the paragraph halfway below the toolbar and centers its PDF region", () => {
+  const r = reader();
+  r.PR.state.layout.first = crossing();
+  r.PR.readingBlock = line => line === 425 ? "first" : "second";
+  r.node(".pv-scroll").getBoundingClientRect = () => ({top: 48});
+  r.select("second"); r.PR.togglePages(true);
+  assert.equal(r.node(".pv-label").textContent, "第 1 / 2 页");
+  assert.equal(r.node(".pv-scroll").scroll.top, 480);
+});
 
 test("server and offline readers draw separate regions and scroll to the first column", () => {
   for (const mode of ["server", "static"]) {
@@ -166,6 +177,7 @@ test("right scrollbar moves text and highlights, respects follow, and hands cont
   assert.equal(r.scrolls.length, 1, "native scrollbar must work without pointerdown");
   assert.equal(r.node(".pv-hl").children.length, 1);
   assert.equal(r.scrolls[0].behavior, "instant");
+  assert.equal(r.scrolls[0].top, 75, "translation paragraph midpoint lands halfway below the toolbar");
   const position = scroller.scroll;
   r.read("first"); r.PR.syncPage(false);
   assert.equal(scroller.scroll, position, "reverse sync must not pull the panel back");

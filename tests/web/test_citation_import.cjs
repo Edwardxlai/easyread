@@ -3,9 +3,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const {test} = require('node:test');
 const source = fs.readFileSync('easyread/web/js/reader/citation-import.js', 'utf8');
-const tick = () => new Promise(resolve => setImmediate(resolve));
 
-function setup(importResult) {
+function setup(importResult, choice = true) {
   const listeners={}, calls=[], buttons=[], classes=new Set();
   const nodes={
     '[data-ci-ref]':{value:'https://arxiv.org/abs/2301.12345',focus(){}},
@@ -20,30 +19,46 @@ function setup(importResult) {
     api:(path, opts)=>{calls.push({path,opts}); return path.endsWith('/citations')
       ? Promise.resolve({references:[{id:'17',text:'A reference',source_url:'https://arxiv.org/abs/2301.12345',fingerprint:'abc123'}]})
       : importResult instanceof Error ? Promise.reject(importResult) : Promise.resolve(importResult)},
-    refreshCitations(){this.refreshed=true},toast(){},citationNav:{go:path=>{PR.opened=path}}};
+    canAsk:()=>true, confirm:async options=>{PR.confirmOptions=options;return choice},
+    refreshCitations(){this.refreshed=true},toast(message, action){this.message=message;this.action=action},citationNav:{go:path=>{PR.opened=path}}};
   vm.runInNewContext(source,{window:{PR},document,encodeURIComponent});
-  const click = selector => listeners.click({target:{closest:s=>s===selector?{}:null},preventDefault(){}});
-  return {PR,dialog,nodes,calls,buttons,click,listeners};
+  return {PR,dialog,nodes,calls,buttons,classes};
 }
 
 test('imports and links the chosen reference through one backend operation', async () => {
   const ui=setup({id:'paperB',new:true});
   await ui.PR.importCitation('paperA','17');
-  assert.match(ui.dialog.innerHTML,/https:\/\/arxiv.org\/abs\/2301.12345/);
-  assert.match(ui.dialog.innerHTML,/scholar.google.com/);
-  ui.click('[data-ci-add]'); await tick();
+  assert.equal(ui.PR.confirmOptions.ok, '仅入库');
+  assert.equal(ui.PR.confirmOptions.alt, '入库并翻译');
+  assert.equal(ui.calls[1].opts.body.translate, false);
+  assert.equal(ui.dialog.innerHTML, '');
+  assert.equal(ui.calls.length, 2);
+  assert.equal(ui.calls[1].opts.body.ref, 'https://arxiv.org/abs/2301.12345');
   assert.equal(ui.calls[1].path,'/api/p/paperA/citation-import');
   assert.equal(ui.calls[1].opts.body.ref_id,'17');
   assert.equal(ui.calls[1].opts.body.fingerprint,'abc123');
-  assert.match(ui.nodes['[data-ci-status]'].textContent,/已加入文献库并关联/);
-  assert.equal(ui.buttons[0].dataset.ciOpen,'paperB');
+  assert.match(ui.PR.message,/已加入文献库并关联/);
+  ui.PR.action.fn();
+  assert.equal(ui.PR.opened, '/read/paperB');
   assert.ok(ui.PR.refreshed);
+});
+
+test('cancel leaves the library alone and the alternate action requests translation', async () => {
+  const cancelled = setup({}, false);
+  await cancelled.PR.importCitation('paperA','17');
+  assert.equal(cancelled.calls.length, 1);
+  const translate = setup({id:'target', new:true, translation:'queued'}, 'alt');
+  await translate.PR.importCitation('paperA','17');
+  assert.equal(translate.calls[1].opts.body.translate, true);
+  assert.match(translate.PR.message, /翻译任务/);
 });
 
 test('an import failure leaves the reference available for a PDF retry', async () => {
   const ui=setup(new Error('no accessible PDF'));
-  await ui.PR.importCitation('paperA','17'); ui.click('[data-ci-add]'); await tick();
-  assert.match(ui.nodes['[data-ci-status]'].textContent,/请检查文献库/);
+  await ui.PR.importCitation('paperA','17');
+  assert.ok(ui.classes.has('open'));
+  assert.equal(ui.nodes['[data-ci-ref]'].value, ui.calls[1].opts.body.ref);
+  assert.match(ui.nodes['[data-ci-status]'].textContent,/no accessible PDF/);
   assert.equal(ui.nodes['[data-ci-file]'].disabled,false);
   assert.equal(ui.nodes['[data-ci-add]'].disabled,false);
 });
@@ -51,13 +66,17 @@ test('an import failure leaves the reference available for a PDF retry', async (
 test('a slow first selection cannot replace the newer reference', async () => {
   const ui = setup({});
   const pending = [];
-  ui.PR.api = () => new Promise(resolve => pending.push(resolve));
+  const imports = [];
+  ui.PR.api = (path, opts) => {
+    if (!opts) return new Promise(resolve => pending.push(resolve));
+    imports.push(opts.body.citation_text);
+    return Promise.resolve({id:'target', new:true});
+  };
   const first = ui.PR.importCitation('paperA', '1');
   const second = ui.PR.importCitation('paperA', '2');
   pending[1]({references:[{id:'2', text:'second choice'}]});
   await second;
   pending[0]({references:[{id:'1', text:'stale choice'}]});
   await first;
-  assert.match(ui.dialog.innerHTML, /second choice/);
-  assert.doesNotMatch(ui.dialog.innerHTML, /stale choice/);
+  assert.deepEqual(imports, ['second choice']);
 });

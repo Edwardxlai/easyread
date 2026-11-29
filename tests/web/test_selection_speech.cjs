@@ -203,10 +203,13 @@ test('the real popover releases speech on replacement and outside click', () => 
     offsetWidth: 400, offsetHeight: 300, querySelector: () => null };
   const PR = { state: {}, store: { mode: 'server' }, ls: { get: () => ({}) }, debounce: fn => fn,
     $: () => node, icon: () => '', logo: () => '', t: s => s, on() {} };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../easyread/web/js/reader/panels.js'), 'utf8'), {
+  const context = {
     window: { PR }, document: { body: {}, addEventListener: (name, fn) => { listeners[name] = fn; } },
     matchMedia: () => ({ addEventListener() {} }), clearTimeout, setTimeout, innerWidth: 1000, innerHeight: 800,
-  });
+  };
+  for (const file of ['common/reader-typography.js', 'reader/panels.js']) {
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../easyread/web/js', file), 'utf8'), context);
+  }
   const at = { getBoundingClientRect: () => ({ left: 100, top: 100, bottom: 120, width: 80 }) };
   const first = player(), second = player();
   PR.popover(at, 'first selection', { sticky: true, onClose: first.api.dispose });

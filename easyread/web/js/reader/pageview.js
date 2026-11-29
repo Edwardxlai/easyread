@@ -91,6 +91,9 @@
   function pageTop(node) {
     return node.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
   }
+  function textMiddle() {
+    return (PR.$("#bar").getBoundingClientRect().bottom + window.innerHeight) / 2;
+  }
   let panelInput = false, programmaticUntil = 0;
   ["wheel", "pointerdown", "touchstart", "keydown"].forEach(type => scroller.addEventListener(type, () => {
     panelInput = true;
@@ -107,14 +110,17 @@
     if (!PR.$(".pv-follow input").checked) return;
     const r = entry.node.getBoundingClientRect();
     const y = Math.max(0, Math.min(1, (middle - r.top) / r.height));
-    let best = null, bestBox = null, distance = Infinity;
+    let best = null, distance = Infinity, centerDistance = Infinity;
     for (const id in S.layout) {
       const loc = S.layout[id];
       if (!PR.blockById[id]) continue;
       for (const box of boxesOf(loc, pvPage)) {
         if (!box) continue;
         const d = Math.max(box[1] - y, y - box[3], 0);
-        if (d < distance) { best = id; bestBox = box; distance = d; }
+        const center = Math.abs((box[1] + box[3]) / 2 - y);
+        if (d < distance || (d === distance && center < centerDistance)) {
+          best = id; distance = d; centerDistance = center;
+        }
       }
     }
     // Older imports may have page numbers but no paragraph coordinates.
@@ -124,8 +130,8 @@
     pvBlock = best;
     highlightBlock(pvPage, best);
     const rect = node.getBoundingClientRect();
-    const fraction = bestBox ? Math.max(0, Math.min(1, (y - bestBox[1]) / Math.max(0.001, bestBox[3] - bestBox[1]))) : 0;
-    window.scrollTo({ top: Math.max(0, window.scrollY + rect.top + fraction * rect.height - window.innerHeight * 0.3), behavior: "instant" });
+    const delta = rect.top + rect.height / 2 - textMiddle();
+    if (Math.abs(delta) > 1) window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior: "instant" });
   }
   scroller.addEventListener("scroll", () => {
     if (!pageNodes.length || !PR.dockVisible("pages")) return;
@@ -168,10 +174,11 @@
     loadNearby(pvPage); updatePageLabel();
     highlightBlock(pvPage, blockId);
     const loc = blockId && S.layout[blockId];
-    if (boxesOf(loc, pvPage).length) {
-      const boxes = boxesOf(loc, pvPage);
+    const boxes = boxesOf(loc, pvPage);
+    if (boxes.length) {
       const [, y0, , y1] = boxes[0];
-      scroller.scrollTo({ top: Math.max(0, pageTop(node) + ((y0 + y1) / 2) * node.offsetHeight - scroller.clientHeight / 2), behavior });
+      const center = pageTop(node) + (y0 + y1) / 2 * node.offsetHeight;
+      scroller.scrollTo({ top: Math.max(0, center - scroller.clientHeight / 2), behavior });
     } else {
       scroller.scrollTo({ top: Math.max(0, pageTop(node) - 18), behavior });
     }
@@ -215,12 +222,10 @@
     PR.jumpTo("b-" + id);
   }
 
-  PR.syncPage = function (force) {
+  PR.syncPage = function (force, selected) {
     if (!PR.dockVisible("pages")) return;
     if (!force && (!PR.$(".pv-follow input").checked || Date.now() < holdUntil)) return;
-    const reading = PR.readingBlock();
-    // Selection controls an explicit click; scrolling follows the viewport.
-    const id = force ? (PR.currentBlock && PR.currentBlock()) || reading : reading;
+    const id = selected || PR.readingBlock(textMiddle());
     const b = PR.blockById[id];
     if (!b) {  // 还在标题区，不在任何一段上：给第 1 页，别让面板空着
       if (force || pvBlock) { pvBlock = null; showPage(1); }
@@ -249,7 +254,7 @@
     if (act === "prev") PR.pageStep(-1);
     if (act === "next") PR.pageStep(1);
   });
-  PR.refreshPages = () => showPage(pvPage);  // 面板宽度变了，按新宽度换图
+  PR.refreshPages = () => PR.$(".pv-follow input").checked ? PR.syncPage(true) : showPage(pvPage, pvBlock);
   PR.pageStep = (d) => {
     const next = Math.min(pages().length, Math.max(1, pvPage + d));
     const continued = pvBlock && boxesOf(S.layout[pvBlock], next).length ? pvBlock : null;

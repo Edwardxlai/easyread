@@ -91,6 +91,27 @@
 <section id="chatpanel" class="side-panel" aria-label="问 AI"></section>
 <aside id="readerDock" aria-label="阅读侧栏" hidden></aside>
 <div class="dialog-backdrop" id="readerDlg"><div class="dialog" role="dialog"></div></div>
+<dialog id="chatTemplateDialog" class="confirm" aria-labelledby="chatTemplateTitle">
+  <header><button type="button" class="btn icon" data-back hidden aria-label="返回模板列表"></button><h2 id="chatTemplateTitle">模板管理</h2><button type="button" class="btn icon" data-close aria-label="关闭">×</button></header>
+  <div data-overview>
+    <h3>内置模板</h3>
+    <ul data-builtins></ul>
+    <div class="template-heading"><h3>我的模板</h3><button type="button" class="btn sm" data-add>新建模板</button></div>
+    <ul data-custom></ul>
+  </div>
+  <section data-detail hidden>
+    <h3>回答要求</h3>
+    <div class="template-prompt" data-prompt tabindex="0"></div>
+    <div class="cf-acts"><button type="button" class="btn sm" data-copy>以此新建</button></div>
+  </section>
+  <form hidden>
+    <label>模板名称<input name="name" class="input" required></label>
+    <label>回答要求<textarea name="prompt" class="input" rows="4" required></textarea></label>
+    <p class="hint">回答要求会发给模型。模型、思考强度和参考范围在提问框中选择。</p>
+    <div class="cf-acts"><button type="button" class="btn sm" data-delete>删除</button><button type="button" class="btn sm" data-cancel>取消</button><button type="submit" class="btn sm accent">保存</button></div>
+  </form>
+  <p role="alert" hidden></p>
+</dialog>
 <dialog id="chatSources" aria-labelledby="chatSourcesTitle">
   <header><h2 id="chatSourcesTitle">参考范围</h2><button type="button" class="btn sm" data-cancel>取消</button></header>
   <div class="source-modes" role="radiogroup" aria-labelledby="chatSourcesTitle">
@@ -145,6 +166,7 @@
 <script src="/web/js/reader/math-marks.js"></script>
 <script src="/web/js/reader/highlight-ranges.js"></script>
 <script src="/web/js/reader/anchor.js"></script>
+<script src="/web/js/reader/media-export.js"></script>
 <script src="/web/js/reader/actions.js"></script>
 <script src="/web/js/reader/figure-crop.js"></script>
 <script src="/web/js/reader/editor.js"></script>
@@ -166,6 +188,7 @@
 <script src="/web/js/reader/paper-note-sources.js"></script>
 <script src="/web/js/reader/notespanel.js"></script>
 <script src="/web/js/reader/chat-effort.js"></script>
+<script src="/web/js/reader/chat-answer-styles.js"></script>
 <script src="/web/js/reader/chat-images.js"></script>
 <script src="/web/js/reader/chat-documents.js"></script>
 <script src="/web/js/library/cat-tree.js"></script>

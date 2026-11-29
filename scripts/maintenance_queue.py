@@ -8,6 +8,7 @@ import sqlite3
 import subprocess
 import sys
 import uuid
+from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -65,7 +66,7 @@ def release_state():
     for line in run("git", "for-each-ref", "--format=%(refname:short) %(objectname)",
                     "refs/heads").splitlines():
         name, sha = line.split()
-        match = re.fullmatch(r"(?:codex/)?release[-/](\d+)[.-](\d+)[.-](\d+)", name)
+        match = re.fullmatch(r"(?:codex/)?release[-/]v?(\d+)[.-](\d+)[.-](\d+)", name)
         if match and (not version or tuple(map(int, match.groups())) > tuple(map(int, version.groups()))):
             candidates[name] = sha
     builds = gh("run", "list", "-R", REPO, "-w", "release.yml", "-L", "1",
@@ -77,6 +78,45 @@ def release_state():
 
 def current(db):
     return db.execute("SELECT id, data FROM baseline WHERE slot=1").fetchone()
+
+
+def merged_branches(main_sha):
+    """Use the observed GitHub main commit, including when the checkout lags behind."""
+    try:
+        try:
+            run("git", "cat-file", "-e", main_sha + "^{commit}")
+        except subprocess.CalledProcessError:
+            run("git", "fetch", "--no-tags", "origin", "main")
+        rows = run("git", "for-each-ref", "--merged=" + main_sha,
+                   "--format=%(refname:short)%09%(worktreepath)", "refs/heads/codex/")
+    except subprocess.TimeoutExpired:
+        return {"main": main_sha, "unavailable": "Git timed out. Retry the branch check on the next scan."}
+    except subprocess.CalledProcessError as error:
+        return {"main": main_sha, "unavailable": error.stderr.strip()}
+    removable, checked_out = [], {}
+    for row in rows.splitlines():
+        branch, _, path = row.partition("\t")
+        if path:
+            checked_out[branch] = path
+        elif not re.match(r"codex/release[-/]", branch):
+            removable.append(branch)
+    return {"main": main_sha, "mergedWithoutWorktree": removable, "mergedWithWorktree": checked_out}
+
+
+def prune_merged(branches):
+    """Remove only explicitly selected local branches after checking current main and worktree use."""
+    main_sha = run("gh", "api", f"repos/{REPO}/commits/main", "--jq", ".sha")
+    review = merged_branches(main_sha)
+    if "unavailable" in review:
+        raise ValueError(review["unavailable"])
+    ineligible = set(branches) - set(review["mergedWithoutWorktree"])
+    if ineligible:
+        raise ValueError("Branches outside the current cleanup list: " + ", ".join(sorted(ineligible)))
+    for branch in dict.fromkeys(branches):
+        # One at a time: git also refuses to delete a checked-out or unmerged branch.
+        run("git", "branch", "-d", "--", branch)
+        print("Removed " + branch, file=sys.stderr, flush=True)
+    return {"removed": list(dict.fromkeys(branches))}
 
 
 def merged_since(since):
@@ -114,7 +154,8 @@ def scan(db, all_open=False):
     items = open_items("issues") | open_items("pullRequests")
     release = release_state()
     data = json.dumps({"items": items, "release": release, "scannedAt": started,
-                       "mergeReceipts": [pr["mergeSHA"] for pr in recent]}, ensure_ascii=False)
+                       "mergeReceipts": [pr["mergeSHA"] for pr in recent],
+                       "mergedForNotes": new_merges}, ensure_ascii=False)
     scan_id = uuid.uuid4().hex
     with db:
         db.execute("INSERT INTO scans VALUES(?,?,?)", (scan_id, baseline[0] if baseline else "", data))
@@ -126,10 +167,11 @@ def scan(db, all_open=False):
     return {"scan": scan_id, "initial": not baseline, "openIssues": sum(x["kind"] == "issue" for x in items.values()),
             "openPRs": sum(x["kind"] == "PR" for x in items.values()), "changed": changed,
             "noLongerOpen": gone, "followUpDue": due, "merged": new_merges,
+            "branchReview": merged_branches(release["main"]),
             "releaseChanges": {k: v for k, v in release.items() if old["release"].get(k) != v}}
 
 
-def acknowledge(db, scan_id, follow):
+def acknowledge(db, scan_id, follow, notes=()):
     with db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT parent, data FROM scans WHERE id=?", (scan_id,)).fetchone()
@@ -138,7 +180,15 @@ def acknowledge(db, scan_id, follow):
             return {"reviewed": scan_id}
         if not row or row[0] != (previous[0] if previous else ""):
             raise ValueError("Snapshot superseded or missing. Scan again before acknowledging.")
-        items = json.loads(row[1])["items"]
+        snapshot = json.loads(row[1])
+        items = snapshot["items"]
+        merges = {str(pr["number"]): pr for pr in snapshot.get("mergedForNotes", [])}
+        summaries = dict(notes)
+        if set(summaries) != set(merges) or any(not text.strip() for text in summaries.values()):
+            raise ValueError("Record one --note NUMBER TEXT per new merge: " + ", ".join(merges))
+        for number, pr in merges.items():
+            db.execute("INSERT OR IGNORE INTO merge_notes(sha, pr, summary) VALUES(?,?,?)",
+                       (pr["mergeSHA"], pr["number"], summaries[number].strip()))
         for number, days in follow:
             days = int(days)
             if number not in items or days < 0:
@@ -155,6 +205,13 @@ def acknowledge(db, scan_id, follow):
     return {"reviewed": scan_id}
 
 
+def release_notes(db, previous, candidate):
+    commits = set(run("git", "rev-list", "--end-of-options", previous + ".." + candidate, "--").splitlines())
+    return [{"pr": number, "sha": sha, "summary": summary}
+            for number, sha, summary in db.execute("SELECT pr, sha, summary FROM merge_notes ORDER BY pr")
+            if sha in commits]
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
@@ -164,15 +221,30 @@ def main():
     ack = modes.add_parser("ack")
     ack.add_argument("scan_id")
     ack.add_argument("--follow", nargs=2, metavar=("NUMBER", "DAYS"), action="append", default=[])
+    ack.add_argument("--note", nargs=2, metavar=("PR", "SUMMARY"), action="append", default=[])
+    notes = modes.add_parser("notes", help="show recorded PR summaries included in a release range")
+    notes.add_argument("previous")
+    notes.add_argument("candidate")
+    prune = modes.add_parser("prune-merged", help="remove named merged local branches after approval")
+    prune.add_argument("branch", nargs="+")
     args = parser.parse_args()
+    if args.action == "prune-merged":
+        print(json.dumps(prune_merged(args.branch), ensure_ascii=False))
+        return
     STATE.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(STATE) as db:
+    with closing(sqlite3.connect(STATE)) as db:
         db.executescript("""
             CREATE TABLE IF NOT EXISTS baseline(slot INTEGER PRIMARY KEY, id TEXT, data TEXT);
             CREATE TABLE IF NOT EXISTS scans(id TEXT PRIMARY KEY, parent TEXT, data TEXT);
             CREATE TABLE IF NOT EXISTS followup(number TEXT PRIMARY KEY, due TEXT);
+            CREATE TABLE IF NOT EXISTS merge_notes(sha TEXT PRIMARY KEY, pr INTEGER NOT NULL, summary TEXT NOT NULL);
         """)
-        result = scan(db, args.all) if args.action == "scan" else acknowledge(db, args.scan_id, args.follow)
+        if args.action == "scan":
+            result = scan(db, args.all)
+        elif args.action == "notes":
+            result = release_notes(db, args.previous, args.candidate)
+        else:
+            result = acknowledge(db, args.scan_id, args.follow, args.note)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
@@ -181,3 +253,5 @@ if __name__ == "__main__":
         main()
     except subprocess.CalledProcessError as error:
         sys.exit(error.stderr.strip() or str(error))
+    except ValueError as error:
+        sys.exit(str(error))

@@ -3,6 +3,7 @@
 (function (PR) {
   "use strict";
   const cache = new Map();
+  let passages = new Map();
   let generation = 0, bibliographyObserver;
   function invalidate() { cache.clear(); generation++; }
   const E = PR.esc;
@@ -14,10 +15,7 @@
     }
     return cache.get(id);
   }
-  const searchUrl = (text) => "https://scholar.google.com/scholar?q=" + encodeURIComponent(text.slice(0, 300));
   const readUrl = (id) => "/read/" + encodeURIComponent(id);
-  const search = (text) => '<a href="' + E(searchUrl(text)) + '" target="_blank" rel="noopener noreferrer">' + PR.t("搜索论文") + '</a>';
-  const source = (url) => url ? '<a href="' + E(url) + '" target="_blank" rel="noopener noreferrer">' + PR.t("打开论文来源") + '</a> ' : '';
   function node(id, title, path, suffix) {
     const loop = path.includes("|" + id + "|");
     const link = '<a data-cite-paper href="' + readUrl(id) + (suffix || "") + '">' + E(title) + '</a>';
@@ -30,7 +28,7 @@
       const label = PR.refLabel(r.cite_key || r.id);
       const prefix = label ? E(label) + ' ' : '';
       return r.target ? '<div class="cite-tree-entry">' + prefix + node(r.target, r.title, path, '') + '</div>'
-        : '<div class="cite-tree-entry cite-unmatched">' + prefix + E(r.text) + '<div>' + importButton(data.paper.id, r.id) + ' ' + source(r.source_url) + search(r.text) + '</div></div>';
+        : '<div class="cite-tree-entry cite-unmatched">' + prefix + E(r.text) + '<div>' + importButton(data.paper.id, r.id) + '</div></div>';
     }).join('');
     const citing = data.cited_by.map(r => node(r.id, r.title, path, '#ref-' + encodeURIComponent(r.ref_id))).join('');
     return (data.incomplete ? '<p class="hint">' + PR.t("部分论文数据无法读取，引用关系可能不完整。") + '</p>' : '') +
@@ -55,7 +53,7 @@
     if (reopened) invalidate(); // Account for edits or imports made in another tab.
     if (box.citationGeneration === generation && box.querySelector('.cite-tree-root')) return;
     box.citationGeneration = generation;
-    box.innerHTML = '<p class="hint">' + PR.t("仅显示本地文献库中已整理的引用；未匹配条目可搜索。展开论文继续查看双向引用。") + '</p>' +
+    box.innerHTML = '<p class="hint">' + PR.t("展开论文可查看它引用的文献，以及库中引用它的论文。") + '</p>' +
       '<div class="cite-tree-root"><p class="hint">' + PR.t("加载中…") + '</p></div>';
     if (!box.citationToggleBound) {
       box.addEventListener('toggle', e => { if (e.target.matches('details[data-cite-node]') && e.target.open) fill(e.target); }, true);
@@ -82,6 +80,7 @@
       byBlock.set(block.dataset.id, block);
       locations.set(a.dataset.ref, byBlock);
     }
+    passages = locations;
     for (const r of PR.state.paper.references || []) {
       const id = String(r.id), row = document.getElementById('ref-' + id);
       if (!row) continue;
@@ -89,14 +88,17 @@
       const container = row.lastElementChild, info = refs.get(id), found = locations.get(id);
       let html = '';
       if (info?.target) html += '<a data-cite-paper href="' + readUrl(info.target) + '">' + PR.t("打开库中论文") + '</a>';
-      else if (PR.store.mode === 'server') html += (info ? importButton(PR.pid, id) + ' ' : '') + source(info?.source_url) + search(r.text || '');
+      else if (info && PR.store.mode === 'server') html += importButton(PR.pid, id);
+      // The printed number doubles as the route back to the citing passages.
+      const number = row.querySelector(':scope > .n');
       if (found?.size) {
-        html += '<details><summary>' + PR.t("正文引用位置（{n}）", {n: found.size}) + '</summary>' +
-          [...found].map(([bid, block]) => {
-            const b = PR.blockById[bid] || {}, label = (b.page ? PR.t("第 {page} 页", {page: b.page}) + ' · ' : '') + (block.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 95);
-            return '<a href="#b-' + E(bid) + '" data-cite-passage="' + E(bid) + '">' + E(label) + '</a>';
-          }).join('') + '</details>';
-      }
+        const label = PR.t("正文引用位置（{n}）", {n: found.size});
+        const button = '<button class="ref-back" type="button" data-cite-locations="' + E(id) +
+          '" aria-label="' + E(label) + '" title="' + E(label) + '">' +
+          (number ? E(PR.refLabel(String(r.cite_key || r.id))) : '↩') + '</button>';
+        if (number) number.innerHTML = button;
+        else html += button;
+      } else if (number) number.textContent = PR.refLabel(String(r.cite_key || r.id));
       if (html) { const tools = document.createElement('div'); tools.className = 'ref-tools'; tools.innerHTML = html; container.appendChild(tools); }
     }
   }
@@ -128,7 +130,16 @@
     if (paper && !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
       e.preventDefault(); PR.citationNav.go(paper.href); return;
     }
-    const a = e.target.closest('[data-cite-passage]');
-    if (a) { e.preventDefault(); PR.jumpTo('b-' + a.dataset.citePassage); }
+    const back = e.target.closest('[data-cite-locations]');
+    if (!back) return;
+    const found = passages.get(back.dataset.citeLocations);
+    if (!found?.size) return;
+    const items = [...found].map(([id, block]) => {
+      const page = PR.blockById[id]?.page;
+      return {label:(page ? PR.t("第 {page} 页", {page}) + ' · ' : '') +
+        block.textContent.trim().replace(/\s+/g, ' ').slice(0, 95), fn:() => PR.jumpTo('b-' + id)};
+    });
+    if (items.length === 1) items[0].fn();
+    else PR.menu(back, items);
   });
 })(window.PR);

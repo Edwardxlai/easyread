@@ -3,10 +3,17 @@
   "use strict";
 
   PR.TYPE_DEFAULTS = { fs: 21, measure: 35, lh: 1.9, font: "serif", customFont: "", margin: true };
+  PR.savedDockSide = prefs => prefs.dockSide ?? (PR.ls.get("easyread-dock-left", false) ? "left" : "right");
   PR.typeRanges = {
     fs: { min: 13, max: 28, step: 1 },
     measure: { min: 26, max: 50, step: 1 },
     lh: { min: 1.5, max: 2.4, step: 0.05 },
+  };
+
+  PR.typeSlider = function (key, label, unit, value, { min, max, step }) {
+    return '<label class="type-slider"><span>' + label + '</span><input type="range" data-r="' + key +
+      '" aria-label="' + label + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value +
+      '"><b aria-hidden="true" data-rv="' + key + '">' + value + unit + '</b></label>';
   };
 
   PR.readingFontField = function (prefs) {

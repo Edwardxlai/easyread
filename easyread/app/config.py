@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import os
+from threading import RLock
 from pathlib import Path
 
 from ..chat.chat_models import DEFAULT_CHAT
@@ -52,6 +53,7 @@ DEFAULTS = {
     "openai": {"preset": "", "base_url": "", "api": "chat", "api_key": "", "model": "", "vision": False, "timeout": 600},
     # 阅读页右侧“问 AI”的模型名单和默认模型，见 chat_models.py
     "chat": copy.deepcopy(DEFAULT_CHAT),
+    "answer_prompts": {"templates": [], "default": "standard"},
 }
 
 def _merge(base: dict, over: dict) -> dict:
@@ -89,10 +91,14 @@ def temp_library() -> bool:
     return bool(os.environ.get("EASYREAD_LIBRARY") or os.environ.get("COREAD_LIBRARY"))
 
 
+write_lock = RLock()
+
+
 def save(patch: dict) -> dict:
-    cfg = _merge(_merge(DEFAULTS, _saved()), patch)
-    write_json_atomic(CONFIG_PATH, cfg)
-    return load()
+    with write_lock:
+        cfg = _merge(_merge(DEFAULTS, _saved()), patch)
+        write_json_atomic(CONFIG_PATH, cfg)
+        return load()
 
 
 def with_key(o: dict, section: str = "openai") -> dict:

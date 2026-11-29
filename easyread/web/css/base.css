@@ -207,5 +207,10 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; line-height:
 
 kbd { font: 11px var(--mono); padding: 1px 5px; border-radius: 4px; box-shadow: inset 0 -1px 0 var(--rule-2), inset 0 0 0 1px var(--rule); color: var(--ink-2); }
 input[type=range] { accent-color: var(--accent); }
+.type-slider { display: grid; grid-template-columns: 5.2em minmax(0, 1fr) 4.2em; align-items: center; gap: 12px; margin-bottom: 12px; }
+html[lang="en"] .type-slider { grid-template-columns: 6.6em minmax(0, 1fr) 4.2em; }
+.type-slider > span { color: var(--ink-3); font-size: 12.5px; white-space: nowrap; }
+.type-slider input { width: 100%; min-width: 0; margin: 0; }
+.type-slider b { color: var(--ink-2); font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .btn.icon.lang-btn { font: 600 12.5px/1 var(--ui); letter-spacing: .02em; }  /* 顶栏的 中 / EN */

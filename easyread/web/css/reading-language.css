@@ -48,10 +48,6 @@ html[lang="en"] #settings.menu .row:not(.hintrow) { grid-template-columns: 6.6em
 #settings.menu .row > span { width: auto; white-space: nowrap; }
 #settings.menu .row > .seg { justify-self: end; }
 #settings.menu .row > select.input { justify-self: end; width: 100%; min-width: 0; height: 30px; font-size: 12.5px; text-overflow: ellipsis; }
-#settings.menu .slider { grid-template-columns: 5.2em minmax(0, 1fr) 4.2em !important; }
-html[lang="en"] #settings.menu .slider { grid-template-columns: 6.6em minmax(0, 1fr) 4.2em !important; }
-#settings.menu .slider input { width: 100%; min-width: 0; margin: 0; }
-#settings.menu .slider b { min-width: 0; white-space: nowrap; }
 #settings .view-row-narrow { display: none !important; }
 
 @media (max-width: 760px) {
