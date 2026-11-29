@@ -107,7 +107,7 @@ Your browser opens `http://127.0.0.1:8765`. The server only listens on localhost
 
 **Copy or save a figure or table.** Right-click an original or translated image in the text or sidebar to copy it or save a PNG. Right-click a table to copy its cells into a spreadsheet or save a TSV file.
 
-With PDF follow enabled, scrolling the translation brings the highlighted PDF passage level with the start of the translated paragraph when space allows.
+With PDF follow enabled, scroll either the translation or the PDF. Both panes highlight the passage at the center of the pane you scroll, and the other pane centers the matching passage.
 
 **Zoom the desktop app.** Use Ctrl with `+`, `-`, or `0` to enlarge, shrink, or reset the entire window, including the library and sidebar. On macOS, use ⌘.
 

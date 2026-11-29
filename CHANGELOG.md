@@ -12,7 +12,7 @@
 - **跨论文提问**。在「侧栏 → + → 问 AI」打开对话，从「参考范围」勾选整类或单篇论文。点击回答里的编号即可回到引用段落。阅读设置里的「问 AI」开关现在也写明了侧栏入口。[PR #183](https://github.com/Edwardxlai/easyread/pull/183) · [#195](https://github.com/Edwardxlai/easyread/issues/195)
 - **侧栏和字号**。文献库和阅读页的顶栏都能点「Aa」调字号。主页可拖动滑杆，点「恢复默认」回到 100%。点阅读页顶栏的「Aa」，即可把 PDF、笔记和问 AI 的侧栏放在左侧或右侧，也可以按名称搜索本机字体。桌面端用 Ctrl（macOS 用 ⌘）配合 `+`、`-`、`0` 缩放整个窗口。[#186](https://github.com/Edwardxlai/easyread/issues/186) · [#188](https://github.com/Edwardxlai/easyread/issues/188) · [PR #177](https://github.com/Edwardxlai/easyread/pull/177) · @Excelius-Wang
 - **复制和保存图表**。在正文或侧栏右键复制图片，或保存为 PNG。表格可直接粘贴到电子表格，也可保存为 TSV。[#188](https://github.com/Edwardxlai/easyread/issues/188)
-- **PDF 跟随阅读**。滚动译文时，原页高亮尽量与对应译段的开头齐平，方便横向对照。[#180](https://github.com/Edwardxlai/easyread/issues/180)
+- **PDF 跟随阅读**。滚动译文或 PDF 时，两侧同步高亮当前视野中央的段落，另一侧自动将对应段落居中。[#180](https://github.com/Edwardxlai/easyread/issues/180)
 - **跨页翻译**。两批译文接上时，会按 PDF 文本核对页首句子。发现漏句或两批都译了同一句，就把原句交给当前批次重试。页底标题被漏掉、下页列表被并进标题的情况也会重试。[#184](https://github.com/Edwardxlai/easyread/issues/184)
 - **公式和网页阅读**。识别「微分方程 (5.23) 和 (5.24)」这类引用，已有编号可分别跳转和预览。从 Hugging Face Spaces 分享链接导入时，会读取内嵌文章正文并保留分享链接。[PR #196](https://github.com/Edwardxlai/easyread/pull/196) · 感谢 @TWwWT1。修复导入网页的公式显示和离线 HTML 中的划线。[#187](https://github.com/Edwardxlai/easyread/issues/187) · [PR #172](https://github.com/Edwardxlai/easyread/pull/172) · @TWwWT1
 - **问 AI 回答模板**。在提问框旁切换「标准回答」「简明回答」「精读」或自己的模板。在「模板管理」中可查看当前和默认模板，打开内置模板阅读回答要求，再从副本或空白模板开始自定义，保存后跨论文复用。[#171](https://github.com/Edwardxlai/easyread/issues/171)

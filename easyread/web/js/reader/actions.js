@@ -50,7 +50,7 @@
     el.classList.add("current");
     if (opts && opts.scroll) PR.centerOn(el);  // J/K：放到屏幕中间
     if (!opts || opts.bar !== false) showBar();
-    if (PR.syncPage && PR.$(".pv-follow input").checked) PR.syncPage(true);
+    if (PR.syncPage && PR.$(".pv-follow input").checked) PR.syncPage(true, current);
   };
 
   function showBar() {
