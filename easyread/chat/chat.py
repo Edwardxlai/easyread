@@ -21,7 +21,6 @@ from uuid import uuid4
 from . import answer_styles
 from ..engines import engines, netcheck, openai_api, usage
 from ..engines import chat_tools
-from ..translate import langs
 from ..app.i18n import tr
 from ..app.log import log
 from ..translate.prompts import _block_text, _glossary_items
@@ -188,11 +187,11 @@ def prompt(ws: Workspace, messages: list[dict], anchor: str | None, quote: str, 
             if engine == "claude" else "")
     if engine in engines.CLI_ENGINES and engine != "claude":
         tool = "需要看全文或节选中省略的内容时，可以只读当前目录的 paper.json（blocks 里是译文和原文）；读者的全部标记在 reader.json 的 notes 里。\n"  # i18n-ok
-    style = {answer_styles.STE100: answer_styles.STE100_INSTRUCTIONS,
-             answer_styles.XRAY: answer_styles.XRAY_INSTRUCTIONS}.get(answer_style) or (
-             "用" + langs.reply_lang(ws.load("paper").get("meta")) + "，直接、具体，能举例就举例。\n")  # i18n-ok
     if custom_prompt:
         style = "本次按读者设定的回答要求作答：\n" + custom_prompt + "\n\n"  # i18n-ok
+    else:
+        meta = ws.load("paper").get("meta") if answer_style == answer_styles.DEFAULT else None
+        style = answer_styles.builtin_prompt(answer_style, meta)
     if evidence is not None:
         focus = _context(ws, anchor, quote, refs) if anchor or refs else ""
         return "\n\n".join(filter(None, (style, evidence, focus, convo, ask)))

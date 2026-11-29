@@ -312,7 +312,7 @@
     if (c === "manage-templates" && !st.streaming) {
       st.styleOpen = false;
       render();
-      return styles.manage(() => {
+      return styles.manage(st.answerStyle, defaultStyle, () => {
         st.answerStyle = styles.resolve(st.answerStyle);
         render();
       });

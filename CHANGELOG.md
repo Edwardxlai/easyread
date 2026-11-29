@@ -15,7 +15,7 @@
 - **PDF 跟随阅读**。滚动译文时，原页高亮尽量与对应译段的开头齐平，方便横向对照。[#180](https://github.com/Edwardxlai/easyread/issues/180)
 - **跨页翻译**。两批译文接上时，会按 PDF 文本核对页首句子。发现漏句或两批都译了同一句，就把原句交给当前批次重试。页底标题被漏掉、下页列表被并进标题的情况也会重试。[#184](https://github.com/Edwardxlai/easyread/issues/184)
 - **公式和网页阅读**。识别「微分方程 (5.23) 和 (5.24)」这类引用，已有编号可分别跳转和预览。从 Hugging Face Spaces 分享链接导入时，会读取内嵌文章正文并保留分享链接。[PR #196](https://github.com/Edwardxlai/easyread/pull/196) · 感谢 @TWwWT1。修复导入网页的公式显示和离线 HTML 中的划线。[#187](https://github.com/Edwardxlai/easyread/issues/187) · [PR #172](https://github.com/Edwardxlai/easyread/pull/172) · @TWwWT1
-- **问 AI 回答模板**。在提问框旁切换「标准回答」「简明回答」「精读」或自己的模板。打开「模板管理」可新建、编辑和删除自定义模板，保存后跨论文复用。[#171](https://github.com/Edwardxlai/easyread/issues/171)
+- **问 AI 回答模板**。在提问框旁切换「标准回答」「简明回答」「精读」或自己的模板。在「模板管理」中可查看当前和默认模板，打开内置模板阅读回答要求，再从副本或空白模板开始自定义，保存后跨论文复用。[#171](https://github.com/Edwardxlai/easyread/issues/171)
 - **笔记和问 AI**。用 Codex 向单篇论文提问时，它可以回查本机提取的论文原文。[PR #198](https://github.com/Edwardxlai/easyread/pull/198) · 感谢 @Primer-Fan。修复 Markdown 嵌套列表及分隔线的排版。[PR #178](https://github.com/Edwardxlai/easyread/pull/178) · @Excelius-Wang
 - **离线导出和本地服务**。标题含 `\pi` 等 LaTeX 命令的论文可以导出完整及手机版 HTML。本地服务同时打开多个资源时至少可容纳 64 个排队连接。[#191](https://github.com/Edwardxlai/easyread/issues/191) · [PR #194](https://github.com/Edwardxlai/easyread/pull/194) · [PR #170](https://github.com/Edwardxlai/easyread/pull/170) · @toxayu
 

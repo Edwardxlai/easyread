@@ -1,4 +1,10 @@
 {
+  "新对话默认": "Default for new chats",
+  "当前使用": "In use",
+  "返回模板列表": "Back to templates",
+  "以此新建": "Use as a starting point",
+  "{name}（副本）": "{name} (copy)",
+  "回答要求会发给模型。模型、思考强度和参考范围在提问框中选择。": "These instructions go to the model. Choose the model, reasoning effort and sources in the chat composer.",
   "回答模板": "Answer template",
   "模板管理": "Manage templates",
   "内置模板": "Built-in templates",

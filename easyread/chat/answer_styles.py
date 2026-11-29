@@ -3,6 +3,7 @@
 import re
 
 from ..app.i18n import tr
+from ..translate import langs
 
 DEFAULT = "standard"
 STE100 = "ste100"
@@ -11,6 +12,14 @@ VALUES = (DEFAULT, STE100, XRAY)
 
 # 回答方式只控制表达风格，不改变论文上下文的范围。
 WHOLE_PAPER = VALUES
+
+
+def builtin_prompt(style: str, meta: dict | None) -> str:
+    if style == STE100:
+        return STE100_INSTRUCTIONS
+    if style == XRAY:
+        return XRAY_INSTRUCTIONS
+    return "用" + langs.reply_lang(meta) + "，直接、具体，能举例就举例。\n"  # i18n-ok
 
 
 def parse(value=None) -> str:

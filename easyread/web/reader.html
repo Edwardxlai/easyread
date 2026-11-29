@@ -92,16 +92,22 @@
 <aside id="readerDock" aria-label="阅读侧栏" hidden></aside>
 <div class="dialog-backdrop" id="readerDlg"><div class="dialog" role="dialog"></div></div>
 <dialog id="chatTemplateDialog" class="confirm" aria-labelledby="chatTemplateTitle">
-  <header><h2 id="chatTemplateTitle">模板管理</h2><button type="button" class="btn icon" data-close aria-label="关闭">×</button></header>
+  <header><button type="button" class="btn icon" data-back hidden aria-label="返回模板列表"></button><h2 id="chatTemplateTitle">模板管理</h2><button type="button" class="btn icon" data-close aria-label="关闭">×</button></header>
   <div data-overview>
     <h3>内置模板</h3>
     <ul data-builtins></ul>
     <div class="template-heading"><h3>我的模板</h3><button type="button" class="btn sm" data-add>新建模板</button></div>
     <ul data-custom></ul>
   </div>
+  <section data-detail hidden>
+    <h3>回答要求</h3>
+    <div class="template-prompt" data-prompt tabindex="0"></div>
+    <div class="cf-acts"><button type="button" class="btn sm" data-copy>以此新建</button></div>
+  </section>
   <form hidden>
     <label>模板名称<input name="name" class="input" required></label>
     <label>回答要求<textarea name="prompt" class="input" rows="4" required></textarea></label>
+    <p class="hint">回答要求会发给模型。模型、思考强度和参考范围在提问框中选择。</p>
     <div class="cf-acts"><button type="button" class="btn sm" data-delete>删除</button><button type="button" class="btn sm" data-cancel>取消</button><button type="submit" class="btn sm accent">保存</button></div>
   </form>
   <p role="alert" hidden></p>
