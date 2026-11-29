@@ -156,7 +156,7 @@ test("STE selection reaches the request, stays fixed during streaming, and copie
   assert.equal(r.nodes.get("#chatAnswerStyle").value, "ste100");
   assert.equal(r.nodes.get("#chatAnswerStyle").disabled, false);
   assert.ok(r.panel.innerHTML.includes('class="cm-style">简明回答</span>'));
-  assert.ok(r.panel.innerHTML.includes('class="ch-pill on"'));
+  assert.match(r.panel.innerHTML, /<button class="[^"]*\bon\b[^"]*" data-c="style" data-style="ste100"/);
   assert.ok(!r.panel.innerHTML.includes("英文在前"));
   assert.ok(r.panel.innerHTML.includes(answer));
   await r.click("copy", { dataset: { id: "answer" } });
