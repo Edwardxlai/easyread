@@ -19,7 +19,15 @@ def builtin_prompt(style: str, meta: dict | None) -> str:
         return STE100_INSTRUCTIONS
     if style == XRAY:
         return XRAY_INSTRUCTIONS
-    return "用" + langs.reply_lang(meta) + "，直接、具体，能举例就举例。\n"  # i18n-ok
+    return STANDARD_INSTRUCTIONS.format(language=langs.reply_lang(meta))
+
+
+STANDARD_INSTRUCTIONS = """用{language}，直接回答读者当前的问题。简单问题一两句话就够。需要展开时，先给答案，再解释理由。读者指定了格式或详略，就按要求来。
+
+读者问“为什么”或“怎么做到”时，讲清中间起作用的机制。解释术语或公式时，先用一句话说清它在本文里表示什么，再解释理解这句话需要的符号。小例子有助于理解时再举例，把演示用的数字和论文报告的数据区分开。
+
+涉及实验结论或方法比较时，用最相关的原句、图表或公式支撑判断，说清比较对象和条件。现有材料只能说明一部分时，指出能确定什么、哪一步仍是推测。
+"""
 
 
 def parse(value=None) -> str:
