@@ -54,17 +54,44 @@ def render(url: str) -> str:
     return result.stdout.decode('utf-8', 'replace')
 
 
-def fetch(url: str):
-    if urlparse(url).scheme not in ('http', 'https'):
-        raise ValueError('博客导入只支持 HTTP / HTTPS 链接。')
+def _read_page(url):
     data, ctype, final = sources._get(url, 'text/html,application/xhtml+xml', 30, MAX_HTML)
     if 'html' not in ctype.lower() and not data.lstrip().lower().startswith((b'<!doctype html', b'<html')):
         raise ValueError('这个链接不是 HTML 网页。')
-    soup = BeautifulSoup(data, 'html.parser')
+    return BeautifulSoup(data, 'html.parser'), final
+
+
+def _static_space_page(soup, url):
+    parsed = urlparse(url)
+    if parsed.scheme != 'https' or parsed.netloc.lower() not in ('huggingface.co', 'www.huggingface.co'):
+        return None
+    space = re.fullmatch(r'/spaces/([\w-]+)/([\w-]+)/?', parsed.path)
+    if not space:
+        return None
+    host = '-'.join(space.groups()).lower().replace('_', '-') + '.static.hf.space'
+    for frame in soup.select('iframe[src]'):
+        target = urljoin(url, frame['src'])
+        address = urlparse(target)
+        if address.scheme == 'https' and address.netloc.lower() == host:
+            return target
+    return None
+
+
+def fetch(url: str):
+    if urlparse(url).scheme not in ('http', 'https'):
+        raise ValueError('博客导入只支持 HTTP / HTTPS 链接。')
+    soup, source = _read_page(url)
+    frame = _static_space_page(soup, source)
+    final = source
+    if frame:
+        soup, final = _read_page(frame)
     body = soup.body or soup
     if len(body.get_text(' ', strip=True)) < 160 and soup.find('script'):
         soup = BeautifulSoup(render(final), 'html.parser')
-    return freeze(soup, final)
+    html, meta, blocks = freeze(soup, final)
+    if frame:
+        meta.update(url=source, source=source)
+    return html, meta, blocks
 
 
 class Assets:
