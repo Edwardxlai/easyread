@@ -1,4 +1,6 @@
 {
+  "推荐分类": "Suggest a category",
+  "推荐分类：{name}": "Suggested category: {name}",
   "新对话默认": "Default for new chats",
   "当前使用": "In use",
   "返回模板列表": "Back to templates",

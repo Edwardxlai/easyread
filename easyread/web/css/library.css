@@ -311,6 +311,9 @@ body.resizing { cursor: col-resize; user-select: none; }
   width: min(300px, calc(100vw - 24px)); box-sizing: border-box; border: 0; font-size: 13px;
 }
 #libraryTypePanel:popover-open { opacity: 1; pointer-events: auto; transform: none; }
+.library-zoom-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.library-zoom-controls label { display: flex; align-items: center; gap: 4px; }
+.library-zoom-controls input { width: 5em; text-align: center; }
 @media (max-width: 480px) {
   .topbar .brand span { display: none; }
   .topbar .search { margin-left: 0; }

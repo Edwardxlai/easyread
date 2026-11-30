@@ -1,6 +1,6 @@
 """Claude Code / Codex CLI 能选哪些模型，给设置页的下拉框用。
 
-- Codex：读 ~/.codex/models_cache.json（Codex 自己从服务端拉的名单），只要 /model 里列出来的那些，按它的顺序；
+- Codex：设置页查询当前 CLI 的模型目录，旧 CLI 读取 ~/.codex/models_cache.json；按 CLI 的顺序列出可见项；
   默认模型是 ~/.codex/config.toml 里的 model。
 - Claude：opus / sonnet / haiku 是 Claude Code 的别名，会用它支持的最新版；
   实际是哪个版本记在 .models-seen.json（见 chat_models.remember）：每次回答时记一次；
@@ -16,6 +16,7 @@ import threading
 from pathlib import Path
 
 from ..chat import chat_models
+from . import codex_catalog
 from ..engines import engines
 from .i18n import tr
 from .log import log
@@ -29,20 +30,23 @@ def _alias_desc(alias: str) -> str:
     return {"opus": tr("最强"), "sonnet": tr("快、省"), "haiku": tr("最快最省")}.get(alias, "")
 
 
-def codex() -> dict:
+def codex(options=None, fresh=False) -> dict:
     """{"default": slug, "models": [{"id", "name", "desc"}]}；Codex 没装或没登录过就是空名单。"""
     out: list[dict] = []
     try:
         home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
-        data = json.loads((home / "models_cache.json").read_text(encoding="utf-8"))
-        ms = [m for m in data.get("models") or [] if m.get("visibility") == "list" and m.get("slug")]
+        ms = [m for m in codex_catalog.models(home, options, fresh)
+              if isinstance(m, dict) and m.get("visibility") == "list" and m.get("slug")]
         ms.sort(key=lambda m: m.get("priority", 99))
         out = [{"id": m["slug"], "name": m.get("display_name") or m["slug"], "desc": m.get("description") or "",
                 "reasoning_levels": [r["effort"] for r in m.get("supported_reasoning_levels", []) if isinstance(r, dict) and r.get("effort")],
                 "default_reasoning": m.get("default_reasoning_level") or ""} for m in ms]
     except (OSError, ValueError, AttributeError):
         pass
-    return {"default": chat_models.codex_default_model(), "models": out,
+    default = chat_models.codex_default_model()
+    if default and not any(m["id"] == default for m in out):
+        out.insert(0, {"id": default, "name": default, "desc": "", "reasoning_levels": [], "default_reasoning": ""})
+    return {"default": default, "models": out,
             "configured_reasoning": chat_models.codex_config_value("model_reasoning_effort"),
             "configured_tier": chat_models.codex_config_value("service_tier")}
 
@@ -108,8 +112,8 @@ def _probe(exe: str, version: str) -> None:
     chat_models.remember("_claude_version", version)
 
 
-def listing() -> dict:
-    catalog = {"claude": claude(), "codex": codex()}
+def listing(codex_options=None, fresh=False) -> dict:
+    catalog = {"claude": claude(), "codex": codex(codex_options, fresh)}
     for engine in engines.agent_cli.ENGINES:
         last = chat_models.actual_of("last-default:" + engine)
         if last:

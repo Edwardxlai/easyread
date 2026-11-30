@@ -35,6 +35,7 @@
       rows = options().filter(row => (row.label + " " + (row.alt || "")).toLocaleLowerCase().includes(needle));
       active = -1;
       input.removeAttribute("aria-activedescendant");
+      if (freeText && !needle) rows.unshift({create: true, label: "＋ " + PR.t("新建分类…")});
       if (!rows.length && freeText) return close();
       menu.innerHTML = rows.map((row, i) => '<button type="button" tabindex="-1" role="option" id="' + menu.id + '-' + i +
         '" data-index="' + i + '" aria-selected="' + (row.key === selected) + '"><span>' + PR.esc(row.label) +
@@ -55,11 +56,12 @@
     }
     function choose(i) {
       const row = rows[i];
-      selected = row.key;
-      input.value = row.label;
+      selected = row.create ? null : row.key;
+      input.value = row.create ? "" : row.label;
+      if (row.create) input.placeholder = PR.t("新分类名称");
       close();
       input.focus();
-      change(row.key);
+      change(selected);
     }
     input.onclick = () => {
       if (menu.hidden) { open(); input.select(); }

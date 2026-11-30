@@ -198,5 +198,5 @@ body.ch-open #chatpanel { transform: none; }
 #chatTemplateDialog [hidden] { display: none; }
 #chatTemplateDialog label { display: grid; gap: 4px; margin-top: 12px; font-size: 13px; }
 #chatTemplateDialog .input { width: 100%; box-sizing: border-box; }
-#chatTemplateDialog textarea { height: auto; resize: vertical; }
+#chatTemplateDialog textarea { height: auto; resize: none; }
 #chatTemplateDialog [role=alert] { color: var(--danger); font-size: 13px; }

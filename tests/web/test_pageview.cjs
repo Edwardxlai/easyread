@@ -187,5 +187,21 @@ test("right scrollbar moves text and highlights, respects follow, and hands cont
   r.node(".pv-follow input").checked = true;
   r.documentEvents.get("wheel")({ target: { closest: () => null } });
   r.PR.syncPage(false);
-  assert.notEqual(scroller.scroll, position, "left scrolling immediately resumes forward sync");
+  assert.equal(r.node(".pv-label").textContent, "第 1 / 2 页", "left scrolling immediately resumes forward sync");
+  assert.equal(scroller.scroll, position, "the new anchor is already inside the reading band");
+});
+
+test("scrolling within one long translation moves the matching PDF region without recentering", () => {
+  const r = reader(), scroller = r.node(".pv-scroll");
+  let top = 175;
+  r.node("b-first").getBoundingClientRect = () => ({top, bottom: top + 1000, height: 1000});
+  r.PR.state.layout.first = { page: 1, box: [0.1, 0.2, 0.9, 0.8] };
+  r.read("first"); r.PR.togglePages(true);
+  scroller.scrollTop = 100;
+  r.PR.syncPage(false);
+  const initial = scroller.scroll;
+  top -= 100;
+  r.PR.syncPage(false);
+  assert.notEqual(scroller.scroll, initial);
+  assert.ok(Math.abs(scroller.scroll.top - 160) < 0.01);
 });

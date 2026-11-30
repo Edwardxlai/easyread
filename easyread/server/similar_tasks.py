@@ -11,6 +11,13 @@ from ..chat.category_suggestions import category_name
 from ..library.store import now_iso, read_json, write_json_atomic
 
 
+def _folder_choices(body):
+    names = body.get("folders")
+    if not isinstance(names, list):
+        return []
+    return list(dict.fromkeys(name for value in names if (name := category_name(value))))[:100]
+
+
 class SimilarTasks:
     def __init__(self, lib):
         self.lib = lib
@@ -41,7 +48,7 @@ class SimilarTasks:
 
     def listing(self):
         with self.lock:
-            return [{k: v for k, v in t.items() if k != "scan"} for t in
+            return [{k: v for k, v in t.items() if k not in ("scan", "folders")} for t in
                     sorted(self.tasks.values(), key=lambda t: t["at"], reverse=True) if t["state"] != "filed"]
 
     def busy(self):
@@ -68,7 +75,8 @@ class SimilarTasks:
                 if not task or (task["focus"], task["note"], task["state"]) != (focus, note, "error"):
                     raise ValueError(tr("这条建议已处理，请刷新"))
             else:
-                task = dict(id=uuid4().hex, focus=focus, note=note, at=now_iso(), done=0, matches=[], scan=None)
+                task = dict(id=uuid4().hex, focus=focus, note=note, at=now_iso(), done=0, matches=[], scan=None,
+                            folders=_folder_choices(body))
             task = self._save(task, state="queued", error="")
             cancel = self.cancels[task["id"]] = Event()
             self.worker.submit(self._run, task, cancel)
@@ -102,7 +110,7 @@ class SimilarTasks:
                 scan = [ws.id for ws in self.lib.all() if ws.id != task["focus"]]
             checkpoint(state="running", scan=scan, total=len(scan))
             cfg, _ = chat_models.engine_cfg(config.load(), None)
-            for offset in range(task["done"], len(scan), 24):
+            for offset in range(task["done"], max(1, len(scan)), 24):
                 seed = similar_papers.catalog_card(self.lib, task["focus"])
                 if not seed:
                     raise ValueError(tr("这篇论文已不在 AI 目录中"))
@@ -110,8 +118,13 @@ class SimilarTasks:
                 cards = {pid: card for pid in batch if (card := similar_papers.catalog_card(self.lib, pid))}
                 if cancel.is_set():
                     return
-                matches = similar_papers.find_matches(cfg, seed, task["note"], cards, cancel)
-                checkpoint(done=offset + len(batch), matches=task["matches"] + matches)
+                suggested = task.get("suggested_folder", "")
+                if cards or not suggested:
+                    matches, name = similar_papers.find_matches(cfg, seed, task["note"], cards, cancel,
+                                                               task.get("folders", []), suggest=not suggested)
+                else:
+                    matches, name = [], ""
+                checkpoint(done=offset + len(batch), matches=task["matches"] + matches, suggested_folder=suggested or name)
             checkpoint(state="ready", scan=None)
         except CancelledError:
             return
@@ -124,6 +137,29 @@ class SimilarTasks:
             with self.lock:
                 if self.cancels.get(task["id"]) is cancel:
                     del self.cancels[task["id"]]
+
+    def recommend(self, body):
+        if not isinstance(body.get("id"), str):
+            raise ValueError(tr("论文选择无效"))
+        with self.lock:
+            task = self.tasks.get(body.get("id"))
+            if not task or task["state"] != "ready":
+                raise ValueError(tr("这条建议已处理，请刷新"))
+            if task.get("suggested_folder"):
+                return {"folder": task["suggested_folder"]}
+        seed = similar_papers.catalog_card(self.lib, task["focus"])
+        if not seed:
+            raise ValueError(tr("这篇论文已不在 AI 目录中"))
+        cards = {pid: card for pid in task["matches"][:12] if (card := similar_papers.catalog_card(self.lib, pid))}
+        cfg, _ = chat_models.engine_cfg(config.load(), None)
+        _, name = similar_papers.find_matches(cfg, seed, task["note"], cards, folders=_folder_choices(body), suggest=True)
+        if not name:
+            raise ValueError(tr("模型没有返回可用的分类建议"))
+        with self.lock:
+            latest = self.tasks.get(task["id"])
+            if latest and latest["state"] == "ready":
+                self._save(latest, suggested_folder=name)
+        return {"folder": name}
 
     def file(self, body):
         key, name, picked = body.get("id"), category_name(body.get("folder")), body.get("papers")

@@ -43,7 +43,6 @@
       const h = PR.blockById[PR.currentHeading()];
       PR.$(".bar-section").textContent = h ? (h.num ? h.num + " " : "") + PR.plain(PR.textFor(h.id) || h.zh) : "";
     }
-    PR.syncPage(false);
     PR.saveProgress();
   }, 120);
 
@@ -166,6 +165,14 @@
     PR.renderMargin();
     PR.renderJobState();
     onScroll();
+    PR.syncPage(false);
+    let followFrame = 0;
+    window.addEventListener("scroll", () => {
+      if (!followFrame && PR.dockVisible("pages")) followFrame = requestAnimationFrame(() => {
+        followFrame = 0;
+        PR.syncPage(false);
+      });
+    }, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", PR.debounce(() => { PR.fitWide(); PR.renderMargin(); }, 150));
     if (document.fonts) document.fonts.ready.then(() => { PR.fitWide(null, true); PR.layoutMargin(); });
