@@ -7,9 +7,8 @@
   const range = desktop?.windowZoom ? { min: 50, max: 200, step: 1 } : { min: 80, max: 150, step: 1 };
   const stored = PR.ls.get(key, 100);
   const current = Number.isFinite(stored) && stored >= range.min && stored <= range.max ? stored : 100;
-  PR.$("#libraryTypeSlider").innerHTML = PR.typeSlider("zoom", PR.t("字号"), "%", current, range);
-  const slider = panel.querySelector("input[type=range]");
-  const label = panel.querySelector("[data-rv]");
+  const slider = PR.$("#libraryTypeSlider");
+  Object.assign(slider, range);
   const number = panel.querySelector("[data-zoom-percent]");
   const steps = panel.querySelectorAll("[data-zoom-step]");
   number.min = range.min;
@@ -19,7 +18,6 @@
   function sync(percent) {
     applied = percent;
     slider.value = percent;
-    label.textContent = percent + "%";
     number.value = percent;
     for (const button of steps) {
       button.disabled = Number(button.dataset.zoomStep) < 0 ? percent <= range.min : percent >= range.max;
@@ -45,7 +43,7 @@
   } else {
     apply(current);
   }
-  slider.oninput = () => { label.textContent = slider.value + "%"; number.value = slider.value; };
+  slider.oninput = () => { number.value = slider.value; };
   slider.onchange = () => apply(slider.valueAsNumber);
   number.onchange = () => apply(number.valueAsNumber);
   number.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); number.blur(); } };

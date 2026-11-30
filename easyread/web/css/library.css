@@ -311,9 +311,16 @@ body.resizing { cursor: col-resize; user-select: none; }
   width: min(300px, calc(100vw - 24px)); box-sizing: border-box; border: 0; font-size: 13px;
 }
 #libraryTypePanel:popover-open { opacity: 1; pointer-events: auto; transform: none; }
-.library-zoom-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-.library-zoom-controls label { display: flex; align-items: center; gap: 4px; }
-.library-zoom-controls input { width: 5em; text-align: center; }
+.library-zoom-controls { display: grid; grid-template-columns: auto 24px minmax(0, 1fr) 24px auto; align-items: center; gap: 4px; margin-bottom: 12px; color: var(--ink-2); font-size: 12.5px; }
+.library-zoom-controls > label:first-child { color: var(--ink-3); margin-right: 4px; }
+.library-zoom-controls button { height: 24px; border-radius: 4px; font-size: 16px; line-height: 1; }
+.library-zoom-controls button:hover:enabled, .library-zoom-value:hover { background: var(--accent-soft); }
+.library-zoom-controls button:disabled { opacity: .4; cursor: default; }
+#libraryTypeSlider { width: 100%; min-width: 0; margin: 0; }
+.library-zoom-value { display: inline-flex; align-items: center; padding: 3px; border-radius: 4px; font-variant-numeric: tabular-nums; cursor: text; }
+.library-zoom-value:focus-within { outline: 1px solid var(--accent); }
+.library-zoom-value input { width: 3ch; padding: 0; border: 0; outline: 0; background: transparent; text-align: right; appearance: textfield; }
+.library-zoom-value input::-webkit-inner-spin-button, .library-zoom-value input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 @media (max-width: 480px) {
   .topbar .brand span { display: none; }
   .topbar .search { margin-left: 0; }
