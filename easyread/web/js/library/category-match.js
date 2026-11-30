@@ -45,13 +45,13 @@
     message();
     busy = dialog.inert = true;
     try {
-      await PR.api(endpoint + path, {method: "POST", body});
-      await done();
+      const result = await PR.api(endpoint + path, {method: "POST", body});
+      await done(result);
     } catch (err) { message(err.message); }
     finally { busy = dialog.inert = false; refresh(); }
   }
   function start(focus, hint, retry) {
-    return send("", {focus, note: hint, retry}, () => {
+    return send("", {focus, note: hint, retry, folders: L.cats()}, () => {
       dialog.close();
       PR.toast(PR.t("已开始查找，可在「智能分类」查看"));
     });
@@ -96,8 +96,24 @@
       update();
     }
     const folders = L.categoryPicker(folder, () => L.cats().map(name => ({key: name, label: name})), save, true);
-    const name = locked ? task.folder : draft.folder || "";
+    const name = locked ? task.folder : draft.folder ?? task.suggested_folder ?? "";
     folders.set(name, name);
+    if (!locked) {
+      const recommendation = document.createElement("button");
+      recommendation.type = "button";
+      recommendation.className = "linkish";
+      if (task.suggested_folder) {
+        recommendation.textContent = PR.t("推荐分类：{name}", {name: task.suggested_folder});
+        recommendation.onclick = () => { folders.set(task.suggested_folder, task.suggested_folder); save(); };
+      } else {
+        recommendation.textContent = PR.t("推荐分类");
+        recommendation.onclick = () => send("/recommend", {id: task.id, folders: L.cats()}, result => {
+          folders.set(result.folder, result.folder);
+          save();
+        });
+      }
+      folderRow.insertBefore(recommendation, folderRow.querySelector("footer"));
+    }
     folder.disabled = toggle.disabled = locked;
     list.onchange = save;
     update();

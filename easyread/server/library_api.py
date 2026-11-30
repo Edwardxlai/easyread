@@ -149,6 +149,8 @@ def post(app, path: str, body: dict):
         return app.jobs.similar.delete(body)
     if path == "/api/library/similar/file":
         return app.jobs.similar.file(body)
+    if path == "/api/library/similar/recommend":
+        return app.jobs.similar.recommend(body)
     if path == "/api/library/ask":
         from ..chat.library_search import answer
         return answer(app.lib, app.lib.passage_index, body)
@@ -171,4 +173,4 @@ def post(app, path: str, body: dict):
     return None
 
 
-POST = {"/api/library/similar", "/api/library/similar/delete", "/api/library/similar/file", "/api/library/ask", "/api/library/inspect", "/api/library/pick-folder", "/api/library/cleanup", "/api/library/move", "/api/library/reveal", "/api/shutdown"}
+POST = {"/api/library/similar", "/api/library/similar/delete", "/api/library/similar/file", "/api/library/similar/recommend", "/api/library/ask", "/api/library/inspect", "/api/library/pick-folder", "/api/library/cleanup", "/api/library/move", "/api/library/reveal", "/api/shutdown"}

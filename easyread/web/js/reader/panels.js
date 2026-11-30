@@ -66,20 +66,41 @@
       (PR.store.mode === "server" ? '<button class="linkish" data-open-settings="reading">' + PR.t("更多设置…") + "</button>" : "") + "</div>";
   };
   function syncSettings() {
-    PR.$$("#settings [data-r]").forEach((r) => { r.value = PR.prefs[r.dataset.r]; });
-    PR.$$("#settings [data-rv]").forEach((b) => { const k = b.dataset.rv; b.textContent = PR.prefs[k] + ({ fs: " px", measure: PR.t(" 字") }[k] || ""); });
+    for (const slider of PR.$$("#settings [data-r]")) {
+      const row = slider.parentElement;
+      slider.value = PR.prefs[slider.dataset.r];
+      row.querySelector("[data-rv]").value = slider.value;
+      row.querySelector('[data-step="-1"]').disabled = slider.valueAsNumber <= Number(slider.min);
+      row.querySelector('[data-step="1"]').disabled = slider.valueAsNumber >= Number(slider.max);
+    }
   }
   PR.$("#settings").addEventListener("input", (e) => {
-    const r = e.target.closest("[data-r]");
-    if (r) PR.setPref(r.dataset.r, +r.value, true);
+    if (e.target.matches("[data-r]")) e.target.parentElement.querySelector("[data-rv]").value = e.target.value;
+  });
+  PR.$("#settings").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing && e.target.matches("[data-rv]")) {
+      e.preventDefault(); e.target.blur();
+    }
   });
   PR.$("#settings").addEventListener("change", (e) => {
+    if (e.target.matches("[data-r], [data-rv]")) {
+      const slider = e.target.closest(".type-slider").querySelector("[data-r]");
+      if (!Number.isFinite(e.target.valueAsNumber)) return syncSettings();
+      slider.value = e.target.value;
+      return PR.setPref(slider.dataset.r, slider.valueAsNumber, true);
+    }
     if (e.target.matches(".reading-font") && e.detail) {
       PR.prefs.customFont = e.detail.customFont;
       PR.setPref("font", e.detail.font, true);
     }
   });
   PR.$("#settings").addEventListener("click", (e) => {
+    const step = e.target.closest("[data-step]");
+    if (step) {
+      const slider = step.parentElement.querySelector("[data-r]");
+      slider.stepUp(Number(step.dataset.step));
+      return PR.setPref(slider.dataset.r, slider.valueAsNumber, true);
+    }
     const os = e.target.closest("[data-open-settings]");
     if (os) { PR.$("#settings").classList.remove("open"); return PR.openSettings(os.dataset.openSettings); }
     if (e.target.closest("[data-reset-type]")) return PR.resetAllType();
