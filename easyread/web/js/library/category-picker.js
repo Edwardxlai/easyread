@@ -35,7 +35,7 @@
       rows = options().filter(row => (row.label + " " + (row.alt || "")).toLocaleLowerCase().includes(needle));
       active = -1;
       input.removeAttribute("aria-activedescendant");
-      if (freeText && !needle) rows.unshift({create: true, label: "＋ " + PR.t("新建分类…")});
+      if (freeText && !needle) rows.unshift({create: true, label: "+ " + PR.t("新建分类…")});
       if (!rows.length && freeText) return close();
       menu.innerHTML = rows.map((row, i) => '<button type="button" tabindex="-1" role="option" id="' + menu.id + '-' + i +
         '" data-index="' + i + '" aria-selected="' + (row.key === selected) + '"><span>' + PR.esc(row.label) +
