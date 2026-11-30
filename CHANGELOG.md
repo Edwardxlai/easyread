@@ -13,7 +13,7 @@
 ### 阅读与问 AI
 
 - **PDF 与译文对照**。开启侧栏 PDF 的「跟随」后，滚动任意一侧，两侧都会高亮正在读的段落，正文滚动时，PDF 会按段内进度连续跟随，可完整显示的高亮框会留在面板中部；遇到特别长的原文段落，则跟随正在读的部分。[#180](https://github.com/Edwardxlai/easyread/issues/180)
-- **侧栏位置、字号和缩放**。点阅读页顶栏的「Aa」可把侧栏切到左侧或右侧，也可按名称搜索本机字体。文献库的「Aa」可用加减按钮或输入百分比，拖动滑杆时松手才改变字号。桌面版用 Ctrl（macOS 用 ⌘）配合 `+`、`-`、`0` 放大、缩小或恢复整个窗口。[#186](https://github.com/Edwardxlai/easyread/issues/186) · [#188](https://github.com/Edwardxlai/easyread/issues/188) · [PR #177](https://github.com/Edwardxlai/easyread/pull/177) · @Excelius-Wang
+- **侧栏位置、字号和缩放**。点阅读页顶栏的「Aa」可把侧栏切到左侧或右侧，也可按名称搜索本机字体。论文页的字号、版心和行距，以及文献库的缩放比例，都可以用滑杆两侧的加减按钮微调，也可直接输入数值。拖动滑杆时松手才应用。桌面版用 Ctrl（macOS 用 ⌘）配合 `+`、`-`、`0` 放大、缩小或恢复整个窗口。[#186](https://github.com/Edwardxlai/easyread/issues/186) · [#188](https://github.com/Edwardxlai/easyread/issues/188) · [PR #177](https://github.com/Edwardxlai/easyread/pull/177) · @Excelius-Wang
 - **复制和保存图表**。在正文或侧栏右键点图片，可复制图片或保存为 PNG。右键点表格，可复制到电子表格或保存为 TSV。[#188](https://github.com/Edwardxlai/easyread/issues/188)
 - **跨论文提问**。从「侧栏 → + → 问 AI」打开对话，在「参考范围」中勾选整类或单篇论文。点回答中的编号可跳到对应论文的引用段落。用 Codex 向单篇论文提问时，它也可回查本机提取的论文原文。[#195](https://github.com/Edwardxlai/easyread/issues/195) · [PR #183](https://github.com/Edwardxlai/easyread/pull/183) · [PR #198](https://github.com/Edwardxlai/easyread/pull/198) · @Primer-Fan
 - **问 AI 回答模板**。在提问框旁切换「标准回答」「简明回答」「精读」或个人模板。「标准回答」会直接回答简单问题，讨论方法或实验时结合论文证据展开。在「模板管理」中可查看内置模板的回答要求，从副本或空白模板开始编写，保存后可跨论文复用。[#171](https://github.com/Edwardxlai/easyread/issues/171)

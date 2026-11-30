@@ -1,4 +1,6 @@
 {
+  "减小{setting}": "Decrease {setting}",
+  "增大{setting}": "Increase {setting}",
   "推荐分类": "Suggest a category",
   "推荐分类：{name}": "Suggested category: {name}",
   "新对话默认": "Default for new chats",

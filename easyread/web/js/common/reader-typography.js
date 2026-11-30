@@ -11,9 +11,15 @@
   };
 
   PR.typeSlider = function (key, label, unit, value, { min, max, step }) {
-    return '<label class="type-slider"><span>' + label + '</span><input type="range" data-r="' + key +
-      '" aria-label="' + label + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value +
-      '"><b aria-hidden="true" data-rv="' + key + '">' + value + unit + '</b></label>';
+    const limits = ' min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '"';
+    const button = (direction, name, disabled) => '<button type="button" data-step="' + direction +
+      '" aria-label="' + name + '"' + (disabled ? " disabled" : "") + '>' + (direction < 0 ? "−" : "+") + '</button>';
+    return '<div class="type-slider"><label for="range-' + key + '">' + label + '</label>' +
+      button(-1, PR.t("减小{setting}", {setting: label}), value <= min) +
+      '<input type="range" id="range-' + key + '" data-r="' + key + '"' + limits + '>' +
+      button(1, PR.t("增大{setting}", {setting: label}), value >= max) +
+      '<label class="type-value"><input type="number" inputmode="' + (step < 1 ? "decimal" : "numeric") +
+      '" data-rv="' + key + '" aria-label="' + label + unit + '"' + limits + '>' + unit.trim() + '</label></div>';
   };
 
   PR.readingFontField = function (prefs) {
