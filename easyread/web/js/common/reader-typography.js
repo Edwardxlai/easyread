@@ -19,7 +19,7 @@
       '<input type="range" id="range-' + key + '" data-r="' + key + '"' + limits + '>' +
       button(1, PR.t("增大{setting}", {setting: label}), value >= max) +
       '<label class="type-value"><input type="number" inputmode="' + (step < 1 ? "decimal" : "numeric") +
-      '" data-rv="' + key + '" aria-label="' + label + unit + '"' + limits + '>' + unit.trim() + '</label></div>';
+      '" data-rv="' + key + '" aria-label="' + label + unit + '"' + limits + '></label></div>';
   };
 
   PR.readingFontField = function (prefs) {
