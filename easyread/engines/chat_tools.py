@@ -2,11 +2,17 @@
 
 READ_TOOLS = "Read,Glob,Grep,WebSearch,WebFetch"
 DENIED_TOOLS = "Bash,Write,Edit,MultiEdit,NotebookEdit,Agent,Task"
-RESEARCH_PROMPT = (
+_RESEARCH_PROMPT = (
     "\n\nYou may read and search the paper files and use available web search/fetch tools "
     "when the question needs external sources. Cite source URLs for web claims and "
     "distinguish them from the paper. If a tool is unavailable, say so; never pretend "
-    "to have searched. Do not modify files or run commands."
+    "to have searched."
+)
+RESEARCH_PROMPT = _RESEARCH_PROMPT + " Do not modify files or run commands."
+CODEX_RESEARCH_PROMPT = _RESEARCH_PROMPT + (
+    " When needed to verify the original text, you may use read-only commands such as rg or jq "
+    "to inspect `paper.json` and `extract/page-*.txt` in the current paper directory. "
+    "Do not modify files or run commands for other purposes."
 )
 
 

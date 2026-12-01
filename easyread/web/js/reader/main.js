@@ -15,8 +15,7 @@
 
   /* 当前阅读的块：视口上部 30% 那条线穿过的块 */
   PR.readingLine = () => innerHeight * 0.3;
-  PR.readingBlock = function () {
-    const line = PR.readingLine();
+  PR.readingBlock = function (line = PR.readingLine()) {
     let best = null;
     for (const el of PR.$$("#paper > .blk, #paper > .paper-head")) {
       if (el.getBoundingClientRect().top <= line) best = el; else break;
@@ -43,7 +42,6 @@
       lastBlock = id;
       const h = PR.blockById[PR.currentHeading()];
       PR.$(".bar-section").textContent = h ? (h.num ? h.num + " " : "") + PR.plain(PR.textFor(h.id) || h.zh) : "";
-      PR.syncPage(false);
     }
     PR.saveProgress();
   }, 120);
@@ -160,8 +158,7 @@
     PR.ls.get("pr-seen-" + PR.paperKey, (S.discussion.entries || []).map((e) => e.id)).forEach((id) => seen.add(id));
     PR.ls.set("pr-seen-" + PR.paperKey, Array.from(seen));
     if (m.source_type === "web" && window.frameElement?.classList.contains("live-covered")) {
-      // Keep the local state and translation controls ready. Build the annotated
-      // reading view only when the tab actually needs to show it.
+      // 先准备本地阅读状态和翻译开关，等标签页需要显示批注正文时再构建阅读视图。
       await new Promise(resolve => { PR.resumeDeferredReader = resolve; });
       delete PR.resumeDeferredReader;
     }
@@ -173,6 +170,14 @@
     PR.renderMargin();
     PR.renderJobState();
     onScroll();
+    PR.syncPage(false);
+    let followFrame = 0;
+    window.addEventListener("scroll", () => {
+      if (!followFrame && PR.dockVisible("pages")) followFrame = requestAnimationFrame(() => {
+        followFrame = 0;
+        PR.syncPage(false);
+      });
+    }, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", PR.debounce(() => { PR.fitWide(); PR.renderMargin(); }, 150));
     if (document.fonts) document.fonts.ready.then(() => { PR.fitWide(null, true); PR.layoutMargin(); });

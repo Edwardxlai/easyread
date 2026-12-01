@@ -90,7 +90,8 @@
   function formHtml(s) {
     const f = s.form, sources = s.sources || [], installed = sources.filter(cli => cli.installed);
     const missing = sources.filter(cli => !cli.installed && cli.install_url);
-    const options = installed.map(cli => [cli.id, cli.name]);
+    const options = installed.map(cli => [cli.id, cli.id === "codex" && s.found?.codex?.version
+      ? cli.name + " · " + s.found.codex.version.replace(/^codex-cli\s+/i, "") : cli.name]);
     if (f.kind !== "api" && !installed.some(cli => cli.id === f.kind)) {
       options.push([f.kind, PR.cliName(f.kind) + " · " + PR.t("未检测到")]);
     }

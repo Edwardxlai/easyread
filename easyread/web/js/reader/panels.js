@@ -14,6 +14,7 @@
     return p;
   };
   PR.prefs = Object.assign({}, DEF, PR.migratePrefs(PR.ls.get("easyread-prefs", {})));
+  PR.prefs.dockSide = PR.savedDockSide(PR.prefs);
   PR.persistReaderPrefs = function () {
     const p = PR.prefs;
     PR.ls.set("easyread-prefs", Object.assign(PR.migratePrefs(PR.ls.get("easyread-prefs", {})), p));
@@ -29,6 +30,7 @@
     body.classList.toggle("font-sans", p.font === "sans");
     body.classList.toggle("mode-bi", p.mode === "bi");
     body.classList.toggle("no-margin", !p.margin);
+    body.classList.toggle("dock-left", p.dockSide === "left");
     if (PR.applyReadingLanguage) PR.applyReadingLanguage();
     PR.persistReaderPrefs();
   };
@@ -51,8 +53,7 @@
     return '<div class="seg">' + opts.map(([v, label]) => '<button data-p="' + key + '" data-v="' + v + '" class="' + (String(PR.prefs[key]) === String(v) ? "on" : "") + '">' + label + "</button>").join("") + "</div>";
   }
   function slider(key, label, unit) {
-    const { min, max, step } = PR.typeRanges[key];
-    return '<div class="row slider"><span>' + label + '</span><input type="range" data-r="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + PR.prefs[key] + '"><b data-rv="' + key + '">' + PR.prefs[key] + unit + "</b></div>";
+    return PR.typeSlider(key, label, unit, PR.prefs[key], PR.typeRanges[key]);
   }
   PR.renderSettings = function () {
     PR.$("#settings").innerHTML =
@@ -60,24 +61,46 @@
       slider("fs", PR.t("字号"), " px") + slider("measure", PR.t("版心"), PR.t(" 字")) + slider("lh", PR.t("行距"), "") +
       '<div class="row"><span>' + PR.t("字体") + "</span>" + PR.readingFontField(PR.prefs) + "</div>" +
       '<div class="row"><span>' + PR.t("边注") + "</span>" + segHtml("margin", [[true, PR.t("显示")], [false, PR.t("收起")]]) + "</div>" +
+      '<div class="row dock-position"><span>' + PR.t("侧栏位置") + "</span>" + segHtml("dockSide", [["left", PR.t("左侧")], ["right", PR.t("右侧")]]) + "</div>" +
       '<div class="row hintrow"><button class="linkish" data-reset-type>' + PR.t("恢复默认") + '</button><span class="grow"></span>' +
       (PR.store.mode === "server" ? '<button class="linkish" data-open-settings="reading">' + PR.t("更多设置…") + "</button>" : "") + "</div>";
   };
   function syncSettings() {
-    PR.$$("#settings [data-r]").forEach((r) => { r.value = PR.prefs[r.dataset.r]; });
-    PR.$$("#settings [data-rv]").forEach((b) => { const k = b.dataset.rv; b.textContent = PR.prefs[k] + ({ fs: " px", measure: PR.t(" 字") }[k] || ""); });
+    for (const slider of PR.$$("#settings [data-r]")) {
+      const row = slider.parentElement;
+      slider.value = PR.prefs[slider.dataset.r];
+      row.querySelector("[data-rv]").value = slider.value;
+      row.querySelector('[data-step="-1"]').disabled = slider.valueAsNumber <= Number(slider.min);
+      row.querySelector('[data-step="1"]').disabled = slider.valueAsNumber >= Number(slider.max);
+    }
   }
   PR.$("#settings").addEventListener("input", (e) => {
-    const r = e.target.closest("[data-r]");
-    if (r) PR.setPref(r.dataset.r, +r.value, true);
+    if (e.target.matches("[data-r]")) e.target.parentElement.querySelector("[data-rv]").value = e.target.value;
+  });
+  PR.$("#settings").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing && e.target.matches("[data-rv]")) {
+      e.preventDefault(); e.target.blur();
+    }
   });
   PR.$("#settings").addEventListener("change", (e) => {
+    if (e.target.matches("[data-r], [data-rv]")) {
+      const slider = e.target.closest(".type-slider").querySelector("[data-r]");
+      if (!Number.isFinite(e.target.valueAsNumber)) return syncSettings();
+      slider.value = e.target.value;
+      return PR.setPref(slider.dataset.r, slider.valueAsNumber, true);
+    }
     if (e.target.matches(".reading-font") && e.detail) {
       PR.prefs.customFont = e.detail.customFont;
       PR.setPref("font", e.detail.font, true);
     }
   });
   PR.$("#settings").addEventListener("click", (e) => {
+    const step = e.target.closest("[data-step]");
+    if (step) {
+      const slider = step.parentElement.querySelector("[data-r]");
+      slider.stepUp(Number(step.dataset.step));
+      return PR.setPref(slider.dataset.r, slider.valueAsNumber, true);
+    }
     const os = e.target.closest("[data-open-settings]");
     if (os) { PR.$("#settings").classList.remove("open"); return PR.openSettings(os.dataset.openSettings); }
     if (e.target.closest("[data-reset-type]")) return PR.resetAllType();

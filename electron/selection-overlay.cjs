@@ -1,4 +1,4 @@
-/* A trusted, transient child view puts the reader's toolbar above the site. */
+/* 用受信任的临时子视图把阅读器的选区工具栏显示在网页上方。 */
 const path = require("node:path");
 
 module.exports = function selectionOverlay({WebContentsView, ipcMain, getWindow}) {

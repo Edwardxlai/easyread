@@ -42,8 +42,8 @@ test("Aa, settings, shortcuts and mobile export follow the same typography limit
   PR.typeRanges.lh = { min: 1.85, max: 1.95, step: 0.05 };
   load("js/reader/panels.js");
   PR.renderSettings();
-  assert.match(node.innerHTML, /data-r="fs" min="18" max="22" step="1"/);
-  assert.match(node.innerHTML, /data-r="lh" min="1.85" max="1.95" step="0.05"/);
+  assert.match(node.innerHTML, /data-r="fs"[^>]* min="18" max="22" step="1"/);
+  assert.match(node.innerHTML, /data-r="lh"[^>]* min="1.85" max="1.95" step="0.05"/);
   PR.setPref = (key, value) => { PR.prefs[key] = value; };
   PR.bumpFont(10);
   assert.equal(PR.prefs.fs, 22);

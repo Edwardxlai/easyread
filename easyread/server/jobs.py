@@ -18,6 +18,7 @@ from ..library.library import Library
 from ..app.log import log
 from ..library.store import DataReadError, Workspace, now_iso
 from .paper_workers import worker_count
+from .similar_tasks import SimilarTasks
 
 
 def engine_for(cfg: dict, model: str | None) -> dict:
@@ -35,6 +36,7 @@ def engine_for(cfg: dict, model: str | None) -> dict:
 class Jobs:
     def __init__(self, lib: Library):
         self.lib = lib
+        self.similar = SimilarTasks(lib)
         self.bulk: queue.Queue[str] = queue.Queue()
         self.small: queue.Queue[dict] = queue.Queue()
         self.cancels: dict[str, threading.Event] = {}
@@ -313,7 +315,7 @@ class Jobs:
 
     def busy(self) -> bool:
         """还有整篇翻译或小任务没做完（关页自动退出时要等它们）。"""
-        if self.cancels or not self.bulk.empty() or not self.small.empty():
+        if self.cancels or not self.bulk.empty() or not self.small.empty() or self.similar.busy():
             return True
         with self.lock:
             return any(j["state"] in ("queued", "running") for j in self.recent)

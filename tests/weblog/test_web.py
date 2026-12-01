@@ -100,14 +100,26 @@ class WebTest(unittest.TestCase):
 
     def test_space_import_uses_only_its_hosted_article(self):
         outer = 'https://huggingface.co/spaces/nanotron/ultrascale-playbook'
-        inner = 'https://nanotron-ultrascale-playbook.static.hf.space/index.html'
-        wrapper = f'<html><body><iframe src="https://unrelated.example/"></iframe><iframe src="{inner}"></iframe></body></html>'
-        with patch.object(snapshot.sources, '_get', side_effect=[(wrapper.encode(), 'text/html', outer),
-                              (HTML.encode(), 'text/html', inner)]) as request:
-            _, meta, blocks = snapshot.fetch(outer, interactive=True)
-        self.assertEqual([c.args[0] for c in request.call_args_list], [outer, inner])
-        self.assertEqual((meta['url'], meta['live_url'], meta['interactive']), (outer, inner, True))
-        self.assertTrue(any(b['en'].startswith(TEXT) for b in blocks))
+        for host, interactive in [('static.hf.space', False), ('static.hf.space', True), ('hf.space', True)]:
+            with self.subTest(host=host, interactive=interactive):
+                inner = f'https://nanotron-ultrascale-playbook.{host}/index.html'
+                wrapper = f'<iframe src="https://other-space.hf.space/"></iframe><iframe src="{inner}"></iframe>'
+                with patch.object(snapshot.sources, '_get', side_effect=[(wrapper.encode(), 'text/html', outer),
+                                  (HTML.encode(), 'text/html', inner)]) as request:
+                    _, meta, blocks = snapshot.fetch(outer, interactive=interactive)
+                self.assertEqual([c.args[0] for c in request.call_args_list], [outer, inner])
+                self.assertEqual((meta['url'], meta['source'], meta['live_url']), (outer, outer, inner))
+                if interactive:
+                    self.assertTrue(meta['interactive'])
+                self.assertTrue(any(b['en'].startswith(TEXT) for b in blocks))
+
+    def test_space_frame_redirect_must_belong_to_the_same_space(self):
+        outer = 'https://huggingface.co/spaces/demo/my_page'
+        wrapper = b'<iframe src="https://demo-my-page.hf.space/"></iframe>'
+        with patch.object(snapshot.sources, '_get', side_effect=[(wrapper, 'text/html', outer),
+                          (HTML.encode(), 'text/html', 'https://other-page.static.hf.space/')]):
+            with self.assertRaises(ValueError):
+                snapshot.fetch(outer, interactive=True)
 
     def test_translation_is_atomic_retryable_and_keeps_dom(self):
         ws = self.imported()

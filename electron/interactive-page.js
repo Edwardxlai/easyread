@@ -1,9 +1,8 @@
-/* Private preload for the remote page. It receives saved text, with no exposed bridge. */
+/* 远程网页的隔离预加载脚本接收已保存的文本，不向网页暴露桌面接口。 */
 (() => {
   'use strict';
   const { ipcRenderer } = require('electron');
-  // Distill lays out the prose and embedded figures as sibling grid items. Let
-  // Chromium skip offscreen items without rebuilding the site's live document.
+  // Distill 将正文和插图排成同级网格项。让 Chromium 跳过屏外项的布局，保留原网页结构。
   const articleStyle = new CSSStyleSheet();
   articleStyle.replaceSync(`@media screen {
     :where(d-article > :is(p, pre, figure, div, ul, ol, aside, table, d-code):not([data-easyread-in-view])) {
@@ -15,7 +14,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     const figures = document.querySelectorAll('d-article > :is(figure,div,aside,table)');
     if (!figures.length) return;
-    // Restore the site's own containing block before a figure or an anchored popup is used.
+    // 图表接近视口时恢复网页原有的定位容器，使图表和弹窗能按原位置显示。
     const near = new IntersectionObserver(entries => {
       for (const {target, isIntersecting} of entries) if (isIntersecting) {
         target.setAttribute('data-easyread-in-view', '');
@@ -185,9 +184,9 @@
     setTimeout(paint, 120);
   }
 
-  // Supplemental labels use viewport observation in the guest preload.
+  // 补充标签由网页的预加载脚本按视口位置收集。
 
-  // A range in the live document is stored in the same paragraph coordinates as the reader.
+  // 互动网页的选区沿用阅读器的段落坐标，便于保存和恢复批注。
   const runIndex = new Map(), control = 'input,textarea,select,button,[contenteditable]:not([contenteditable="false"]),[role="slider"],canvas';
   let savedMarks = [], painted = [], markTimer, hadSelection = false, startedOnControl = false;
   const markNames = ['yellow','green','blue','pink'];
@@ -211,7 +210,7 @@
     const rows = runIndex.get(raw);
     let row = rows?.length === 1 ? rows[0] : null;
     if (!row && rows?.length) {
-      // Duplicate runs (short links in particular) can belong to different paragraphs.
+      // 不同段落可能包含相同的文本片段，短链接尤其常见。
       const root = node.parentElement.closest("p,li,figcaption,td,h1,h2,h3,h4") || node.parentElement;
       const match = new Set();
       const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -383,7 +382,7 @@
       const group = runIndex.get(key) || [];
       group.push(row); runIndex.set(key, group);
     }
-    // Both article runs and saved widget labels share the same dictionary.
+    // 正文片段和已保存的控件标签共用译文词典。
     const values = new Map(), conflicts = new Set();
     for (const [source, translation] of pairs) {
       const key = norm(source), value = translation.trim();

@@ -4,7 +4,7 @@ const {finished} = require('node:stream/promises');
 
 async function readingDocument(file, source) {
   const bytes = await fs.readFile(file);
-  // Preserve the original encoding, including its BOM. Other encodings use the raw archive.
+  // 保留 UTF-8 原文及其字节序标记。其他编码直接使用原始缓存。
   let html;
   try { html = new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(bytes); }
   catch { return null; }
@@ -27,8 +27,7 @@ async function readingDocument(file, source) {
     let hint = '';
     if (tagName === 'img') {
       if (!attr.has('decoding')) hint = ' decoding="async"';
-      // Keep the initial illustrations eager. Chromium requests later images as
-      // they approach the viewport, and preserves explicit author choices.
+      // 前两张插图照常加载。后续图片临近视口时再请求，优先采用网页指定的加载方式。
       if (++images > 2 && !attr.has('loading')) hint += ' loading="lazy"';
     }
     if (tagName === 'iframe' && !attr.has('loading') && !attr.has('srcdoc') &&

@@ -133,7 +133,7 @@ function register({ app, ipcMain, WebContentsView, session, trustedWindow, backe
         entry.jobVersion = result.version;
       }
       send(entry);
-    } catch { /* Keep the last saved translation while the backend reconnects. */ }
+    } catch { /* 等待后端重新连接时，保留上次保存的译文。 */ }
     finally { entry.refreshing = false; }
   }
 
@@ -152,13 +152,13 @@ function register({ app, ipcMain, WebContentsView, session, trustedWindow, backe
       const url = webUrl(paper?.meta?.live_url || paper?.meta?.interactive_url || paper?.meta?.url);
       if (paper?.meta?.source_type !== 'web' || !url) throw new Error('This article needs a public HTTPS URL');
       const initialUrl = url.href;
-      url.hash = ''; // Network manifests use the document URL, without its scroll anchor.
+      url.hash = ''; // 资源清单按文档地址索引，忽略页内定位锚点。
       entry.url = url;
       entry.pairs = translations(paper);
       entry.runs = selectionRuns(paper);
       entry.supplemental = Object.keys(paper.web_visible?.[paper.meta?.target || 'zh'] || {});
       entry.paperVersion = version;
-      // Keep the browser cache across restarts, isolated by the site's origin.
+      // 按站点来源隔离浏览器缓存，重启后仍可复用。
       const index = await archive.read(entry.dir, url.href);
       if (entries.get(id) !== entry) return;
       entry.hasArchive = !!index;
@@ -193,7 +193,7 @@ function register({ app, ipcMain, WebContentsView, session, trustedWindow, backe
       Object.assign(entry, { view, contents });
       view.setVisible(false);
       window.contentView.addChildView(view);
-      // Let responsive sites perform their first layout at their actual reading width.
+      // 让响应式网页在首次排版时就使用实际阅读宽度。
       show();
       if (id === active) toolbar.warm(window);
       const samePage = raw => {

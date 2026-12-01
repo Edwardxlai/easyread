@@ -24,6 +24,7 @@
 </head>
 <body>
 <header class="topbar">
+  <button class="btn icon" id="librarySidebarBtn" aria-controls="side" aria-expanded="false" aria-label="文献库侧栏" title="文献库侧栏"></button>
   <a class="brand" href="/"><svg class="mark" aria-hidden="true" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="8" fill="#2d6173"/><path d="M16 10.5C13.6 8.8 10.4 8.3 7 8.6v14.2c3.4-.3 6.6.2 9 1.9 2.4-1.7 5.6-2.2 9-1.9V8.6c-3.4-.3-6.6.2-9 1.9z" fill="#f6f3ec"/><path d="M16 10.5v14.2" stroke="#2d6173" stroke-width="1.2"/><path d="M9.4 13.4h4M9.4 16.4h4M9.4 19.4h2.6" stroke="#9fb7bf" stroke-width="1.6" stroke-linecap="round"/><path d="M18.6 13.4h4M18.6 16.4h4M18.6 19.4h2.6" stroke="#e0a84f" stroke-width="1.6" stroke-linecap="round"/></svg><span>Easy<b>Read</b></span></a>
   <label class="search">
     <span class="si"></span>
@@ -33,13 +34,25 @@
   <span class="grow"></span>
   <button class="engine-chip" id="engineChip"></button>
   <button class="btn accent" id="importBtn"></button>
+  <button class="btn" id="libraryFontBtn" title="主页字号" aria-label="主页字号" popovertarget="libraryTypePanel">Aa</button>
   <button class="btn icon lang-btn" id="langBtn"></button>
   <button class="btn icon help-btn" id="helpBtn"></button>
   <button class="btn icon" id="settingsBtn" title="设置"></button>
 </header>
+<div id="libraryTypePanel" class="menu" popover role="dialog" aria-label="主页字号">
+  <div class="type-slider">
+    <label for="libraryTypeSlider">字号</label>
+    <button type="button" data-zoom-step="-5" aria-label="字号变小">−</button>
+    <input id="libraryTypeSlider" type="range">
+    <button type="button" data-zoom-step="5" aria-label="字号变大">+</button>
+    <label class="type-value"><input type="number" inputmode="numeric" aria-label="主页字号" data-zoom-percent></label>
+  </div>
+  <button class="linkish" type="button" data-reset-type>恢复默认</button>
+</div>
 
 <div class="lib">
   <nav class="side" id="side"></nav>
+  <button type="button" id="librarySideBackdrop" hidden aria-label="收起侧栏" tabindex="-1"></button>
   <main class="main">
     <div class="list-head">
       <h1 id="viewTitle">全部论文</h1>
@@ -48,6 +61,7 @@
       <button class="btn sm line danger" id="stopAllBtn" hidden></button>
       <button class="btn sm line" id="pickBtn" disabled></button>
       <button class="btn sm line" id="categoryQueueBtn" hidden>分类建议</button>
+      <button class="btn sm line" id="smartCategoryBtn">智能分类</button>
       <div class="batch-bar" id="batchBar"></div>
       <label class="sort">排序
         <select id="sort" class="input">
@@ -71,22 +85,22 @@
   <div class="review-list"></div><p class="hint" role="status"></p>
 </dialog>
 <dialog class="lib-ai-dialog" id="categoryMatch" aria-labelledby="categoryMatchTitle">
-  <header><h2 id="categoryMatchTitle">智能分类</h2><button type="button" class="btn" data-close>关闭</button></header>
-  <fieldset data-setup>
-    <label for="categoryTarget">目标分类</label>
-    <select id="categoryTarget" class="input"></select>
-    <label for="categoryRule">归类标准</label>
-    <textarea id="categoryRule" class="input" rows="3" maxlength="2000" placeholder="例如：只收录本文实际报告了英德翻译实验结果的论文"></textarea>
-    <details><summary>选择待分析论文</summary>
-      <label class="directory-all"><input type="checkbox" data-all>全选</label>
-      <div class="directory-list" data-scope></div>
-    </details>
-    <p class="hint">使用你的默认问答模型逐篇分析。长文按原文节选判断。</p>
-  </fieldset>
-  <p role="status" class="hint"></p>
-  <div class="review-list" data-results></div>
-  <footer><button type="button" class="btn accent" data-run></button>
-    <button type="button" class="btn accent" data-apply hidden>加入当前分类</button></footer>
+  <header><h2 id="categoryMatchTitle">智能分类</h2><button type="button" class="btn icon" data-close aria-label="关闭"></button></header>
+  <form data-setup>
+    <label for="similarSeed">主论文</label>
+    <div class="match-picker">
+      <input id="similarSeed" class="input" placeholder="输入论文标题" autocomplete="off">
+      <button type="button" tabindex="-1" aria-label="选择主论文"></button>
+    </div>
+    <label for="similarNote">备注（选填）</label>
+    <input id="similarNote" class="input" maxlength="2000" placeholder="研究主题">
+    <footer><button type="submit" class="btn accent" data-start>查找</button></footer>
+  </form>
+  <section class="match-history" hidden>
+    <h3>最近查找</h3>
+    <div data-results></div>
+  </section>
+  <p class="hint" data-error role="alert" hidden></p>
 </dialog>
 <div class="dialog-backdrop" id="importDlg"><div class="dialog" role="dialog" aria-label="导入论文"></div></div>
 <div class="dialog-backdrop" id="bulkDlg"><div class="dialog" role="dialog" aria-label="成批导入"></div></div>
@@ -114,6 +128,7 @@
 <script src="/web/js/common/lang-toggle.js"></script>
 <script src="/web/js/library/app.js"></script>
 <script src="/web/js/library/category-review.js"></script>
+<script src="/web/js/library/category-picker.js"></script>
 <script src="/web/js/library/category-match.js"></script>
 <script src="/web/js/common/cite.js"></script>
 <script src="/web/js/common/cite-zotero.js"></script>
@@ -131,6 +146,8 @@
 <script src="/web/js/library/import.js"></script>
 <script src="/web/js/common/pick-folder.js"></script>
 <script src="/web/js/library/bulk-import.js"></script>
+<script src="/web/js/library/project-folders.js"></script>
+<script src="/web/js/library/font-size.js"></script>
 <script src="/web/js/common/settings-models.js"></script>
 <script src="/web/js/common/settings-api.js"></script>
 <script src="/web/js/common/settings-custom-apis.js"></script>

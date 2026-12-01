@@ -1,4 +1,4 @@
-/* Private to the guest's isolated world. Only rendered, non-editable labels become translation inputs. */
+/* 在网页的隔离环境中运行，只收集已显示且不可编辑的标签供翻译。 */
 (() => {
   const { ipcRenderer } = require("electron");
   const skip =
@@ -125,7 +125,7 @@
     }
     if (el.shadowRoot) watch(el.shadowRoot);
     if (!el.matches(captioned)) {
-      // Labels can also be direct children of custom elements, legends and fieldsets.
+      // 标签文字也可能直接位于自定义元素、legend 或 fieldset 中。
       if (
         !attrs.some((attr) => el.hasAttribute(attr)) &&
         !Array.from(el.childNodes).some((n) => n.nodeType === 3 && useful(clean(n.data)))
@@ -153,7 +153,7 @@
             if (!root) break;
             added.delete(root);
             if (!root.isConnected || (root.nodeType === 1 && blocked(root))) continue;
-            // A NodeIterator retains its place even if the site replaces the current node.
+            // 即使网页替换了当前节点，NodeIterator 也能从原来的位置继续遍历。
             walk = root.ownerDocument.createNodeIterator(root, NodeFilter.SHOW_ELEMENT);
           }
           const el = walk.nextNode();

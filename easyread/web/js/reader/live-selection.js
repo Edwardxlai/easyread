@@ -1,4 +1,4 @@
-/* Connect the isolated article's text ranges to the ordinary reader commands. */
+/* 把隔离网页中的文本选区交给阅读器已有的划线、笔记和问答命令。 */
 (function (PR) {
   "use strict";
   const bridge = window.easyreadDesktop && window.parent !== window && window.parent.easyreadInteractive;

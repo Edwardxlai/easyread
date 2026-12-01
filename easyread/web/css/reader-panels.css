@@ -120,8 +120,8 @@ body.pv-open .blk.pv-pair::before { background: rgba(214, 160, 40, .8); opacity:
 #settings .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; }
 #settings .row:last-child { margin-bottom: 0; }
 #settings .row > span { color: var(--ink-3); font-size: 12.5px; flex: none; width: 34px; }
-#settings .slider input { flex: 1; min-width: 0; }
-#settings .slider b { font-weight: 500; min-width: 3.6em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 12.5px; }
+#settings .dock-position > span { width: auto; }
+@media (max-width: 760px) { #settings .dock-position { display: none; } }
 #settings .hintrow .grow { flex: 1; }
 #settings .hintrow { justify-content: flex-start; gap: 4px; color: var(--ink-3); font-size: 12px; border-top: 1px solid var(--rule); padding-top: 10px; }
 
@@ -196,6 +196,4 @@ body.pv-open .blk.pv-pair::before { background: rgba(214, 160, 40, .8); opacity:
 .cite-unmatched { color: var(--ink-2); }
 .cite-unmatched > div { font: 12px var(--ui); margin-top: 3px; }
 .cite-unmatched .linkish { font-size: inherit; }
-.citation-import-ref { max-height: 9em; overflow: auto; line-height: 1.6; color: var(--ink-2); overflow-wrap: anywhere; }
 .citation-import .field { display: grid; gap: 6px; }
-.citation-import-status { margin: 12px 0 0; }

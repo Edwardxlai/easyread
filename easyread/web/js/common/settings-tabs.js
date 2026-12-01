@@ -9,6 +9,7 @@
     if (!s.type) {
       const saved = PR.ls.get("easyread-prefs", {}) || {};
       s.type = Object.assign({}, PR.TYPE_DEFAULTS);
+      s.type.dockSide = PR.savedDockSide(saved);
       for (const key of [...Object.keys(PR.TYPE_DEFAULTS), "mode", "lead", "biOrder"]) {
         if (key in saved) s.type[key] = saved[key];
       }
@@ -19,6 +20,7 @@
       sel("fs", PR.t("字号"), PR.typeValues("fs").map(v => [v, PR.t("{n} px", { n: v })])) + sel("measure", PR.t("版心（每行字数）"), PR.typeValues("measure").map(v => [v, PR.t("{n} 字", { n: v })])) +
       sel("lh", PR.t("行距"), PR.typeValues("lh").map(v => [v, v])) + '<label class="field"><span>' + PR.t("字体") + "</span>" + PR.readingFontField(t) + "</label>" +
       sel("view", PR.t("默认阅读模式"), [["translation", PR.t("译文")], ["original", PR.t("原文")], ["both", PR.t("双语")]]) + sel("margin", PR.t("边注"), [["true", PR.t("显示")], ["false", PR.t("收起")]]) +
+      sel("dockSide", PR.t("侧栏位置"), [["left", PR.t("左侧")], ["right", PR.t("右侧")]]) +
       '</div><div class="keys-foot" style="margin-top:4px"><button class="btn sm" data-type-reset>' + PR.t("恢复默认排版") + "</button></div>";
   }
   T.reading = {

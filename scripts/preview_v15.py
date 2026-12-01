@@ -143,7 +143,7 @@ def main():
             if path in {"/api/config/test", "/api/models/list"}:
                 self._body()
                 return self._json(200, {"ok": True, "models": [MODEL], "message": "本地模拟响应"})
-            if path in {"/api/config", "/api/chat/models", "/api/prefs"} or re.fullmatch(
+            if path in {"/api/config", "/api/chat/models", "/api/chat/templates", "/api/prefs"} or re.fullmatch(
                 rf"/api/p/{PAPER}/(?:ops|item|discussion_del|chat(?:/(?:pin|rename|delete))?|chat-export)", path
             ):
                 return super()._post()

@@ -76,9 +76,11 @@ class ChatClaudeLeanTest(unittest.TestCase):
 class OtherPathsLeanTest(unittest.TestCase):
     def test_codex_chat_answer_and_retranslate_use_lean_cfg(self):
         seen = []
+        sent_prompts = []
 
         def run(cfg, prompt, cwd, images=None, cancel=None, meter=None):
             seen.append(cfg)
+            sent_prompts.append(prompt)
             return '{"zh": "新译文"}'
 
         cfg = {"engine": "codex", "codex": {"model": "m"}}
@@ -89,6 +91,10 @@ class OtherPathsLeanTest(unittest.TestCase):
         self.assertTrue(seen[-1]["codex"]["_chat"])
         self.assertNotIn("_chat", cfg["codex"])
         self.assertNotIn("lean", cfg["codex"])
+        self.assertIn("read-only commands", sent_prompts[-1])
+        self.assertIn("`paper.json`", sent_prompts[-1])
+        self.assertIn("`extract/page-*.txt`", sent_prompts[-1])
+        self.assertNotIn("Do not modify files or run commands.", sent_prompts[-1])
 
         ws = mock.MagicMock()
         ws.load.return_value = {"notes": {"n1": {"anchor": "p1", "body": "?"}}}

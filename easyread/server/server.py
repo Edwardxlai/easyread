@@ -19,7 +19,7 @@ from ..app import cli_models, config, i18n, open_link, prefs, updates
 from ..engines import detect, engines, usage
 from ..translate import langs
 from ..library import citations, trash
-from . import settings_api, library_api, jobs_api, paper_api, wsock
+from . import citation_import, settings_api, library_api, jobs_api, paper_api, wsock
 from .babeldoc_api import BabelDocJobs
 from ..app.log import log, tail
 from ..bulk import api as bulk_api
@@ -112,13 +112,18 @@ class Handler(BaseHTTPRequestHandler):
         return self.rfile.read(n) if n else b""
 
     def _import_result(self, ws, fresh, translate_after, scope, read=False, model="", target="", translation_extra="", citation=None, interactive=False):
-        # A failed first preparation still leaves a library entry. Re-importing
-        # that PDF must retry preparation instead of silently skipping it.
+        # PDF 首次准备失败后仍会留在文献库里，再次导入时需要重试。
         paper = ws.load("paper") or {}
-        active = (ws.load("job") or {}).get("state") in ("queued", "running")
-        language = paper.get("translation") or {}
-        queued = (fresh or (not paper.get("meta", {}).get("pages") and not active) or
-                  (interactive and translate_after and not read and not active and bool(language.get("en_pages"))))
+        job = ws.load("job") or {}
+        active = job.get("state") in ("queued", "running")
+        queued = fresh or (not paper.get("meta", {}).get("pages") and not active)
+        translation = None
+        if citation and translate_after:
+            translation = citation_import.translation_state(paper, job)
+            queued = translation == "queued"
+        elif interactive and translate_after and not read and not active:
+            # 已导入的互动网页可能只保存了原文，勾选翻译时仍需排队。
+            queued = queued or bool((paper.get("translation") or {}).get("en_pages"))
         if queued:
             if translate_after and not read:
                 langs.remember(ws, target)  # 导入框里选的译文语言
@@ -126,6 +131,8 @@ class Handler(BaseHTTPRequestHandler):
                 scope = "all"
             self.app.jobs.enqueue(ws, translate_after=translate_after, scope=scope, read=read, model=model, translation_extra=translation_extra)
         result = {"id": ws.id, "new": fresh, "queued": queued}
+        if translation:
+            result["translation"] = translation
         if citation:
             try:
                 citations.link_reference(self.app.lib, citation[0], citation[1], citation[2], ws.id)
@@ -178,7 +185,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, bulk_api.get(app, path))
         if path == "/api/library":
             cfg = config.load()
-            return self._json(200, {"items": lib.list(), "token": app.token, "jobs": app.jobs.small_status(),
+            return self._json(200, {"items": lib.list(), "projects": app.folder_watch.projects(), "token": app.token, "jobs": app.jobs.small_status(),
                                     "library_status": app.location.status, "other_device": app.location.marker.other_device(),
                                     "engine": cfg.get("engine"), "engine_label": cli_models.engine_label(cfg),
                                     "first_run": config.is_first_run(), "version": __version__, "trash": len(trash.items(lib.root))})
@@ -190,8 +197,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"config": config.public(config.load()), "presets": config.PRESETS, "groups": config.PRESET_GROUPS})
         if path == "/api/engines":
             cfg = config.load()
-            found = detect.detect(cfg, fresh=parse_qs(url.query).get("fresh") == ["1"])
-            return self._json(200, {"found": found, "sources": detect.cli_sources(found), "ready": detect.ready(cfg, found), "engine": cfg.get("engine"), "models": cli_models.listing()})
+            query = parse_qs(url.query)
+            fresh = query.get("fresh") == ["1"]
+            found = detect.detect(cfg, fresh=fresh)
+            options = cfg["codex"] if fresh or query.get("catalog") == ["1"] else None
+            return self._json(200, {"found": found, "sources": detect.cli_sources(found), "ready": detect.ready(cfg, found), "engine": cfg.get("engine"), "models": cli_models.listing(options, fresh)})
         if path == "/api/fonts":
             from ..app import fonts
             return self._json(200, {"fonts": fonts.list_families(fresh=parse_qs(url.query).get("fresh") == ["1"])})
@@ -245,6 +255,9 @@ class Handler(BaseHTTPRequestHandler):
                                         "figure_images_enabled": (config.load().get("figure_images") or {}).get("enabled") is True})
             if action == "chat":
                 return self._json(200, {"threads": chat_store.threads(ws), **chat_models.listing(config.load()), "limits": usage.latest()})
+            if action == "answer-templates":
+                meta = (ws.load("paper") or {}).get("meta")
+                return self._json(200, {key: answer_styles.builtin_prompt(key, meta) for key in answer_styles.VALUES})
             if action == "log":
                 return self._json(200, {"text": tail(ws.root / "job.log", 300)})
             if action == "export":
@@ -361,15 +374,7 @@ class Handler(BaseHTTPRequestHandler):
             if not ws:
                 return self._json(404, {"error": tr("没有这篇论文")})
             if parts[4] in ("citation-import", "citation-import-pdf"):
-                if parts[4] == "citation-import":
-                    body = json.loads(self._body() or b"{}")
-                    data, name, meta = lib.fetch(body.get("ref", ""))
-                    ref_id, fingerprint = str(body.get("ref_id", "")), str(body.get("fingerprint", ""))
-                else:
-                    data, name, meta = self._body(), q.get("name", "paper.pdf"), None
-                    ref_id, fingerprint = q.get("ref_id", ""), q.get("fingerprint", "")
-                imported, fresh = lib.create_from_pdf(data, name, meta)
-                return self._import_result(imported, fresh, False, None, citation=(ws, ref_id, fingerprint))
+                return citation_import.handle(self, ws, parts[4], q)
             body = json.loads(self._body() or b"{}")
             if parts[4] == "babeldoc" and len(parts) == 5:
                 return self._json(200, app.babeldoc.start(ws, model=str(body.get("model") or ""),

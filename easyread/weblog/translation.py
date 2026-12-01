@@ -7,7 +7,7 @@ from ..engines import engines
 from ..translate import instructions, langs
 
 
-# Inline links and emphasis can leave an English article in a text run by itself.
+# 行内链接或强调标记可能把英语冠词单独分成一个文本片段。
 _ARTICLES = {'a', 'an', 'the', 'A', 'An', 'The'}
 
 
@@ -16,7 +16,7 @@ def _valid_run(source, translated):
 
 
 def translate_visible(ws, body):
-    """Translate a bounded, reader-requested batch of visible DOM text."""
+    """按阅读器请求分批翻译可见的网页文本，限制每批大小。"""
     from ..app import config
 
     texts = body.get('texts')

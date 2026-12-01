@@ -1,6 +1,7 @@
 """成批导入的接口：找 Zotero 数据目录；看一眼有多少、开始 / 停止、查进度（Zotero 和文件夹共用）。"""
 from __future__ import annotations
 
+from ..app.i18n import tr
 from ..zotero import locate
 from .runner import Migration
 
@@ -26,6 +27,11 @@ def post(app, path: str, body: dict):
         if source == "folder":
             result["watch"] = app.folder_watch.options(result["path"])
         return result
+    if path == "/api/library/project-folder":
+        if type(body.get("enabled")) is not bool:
+            raise ValueError(tr("请选择是否启用项目文件夹"))
+        project = app.folder_watch.configure_project(where, body["enabled"])
+        return {"id": project}
     if path == "/api/migrate/watch":
         app.folder_watch.configure(where, body.get("enabled") is True, body.get("link") is True,
                                    body.get("keep_filename") is True)
@@ -40,4 +46,4 @@ def post(app, path: str, body: dict):
 
 
 GET = {"/api/zotero/detect", "/api/migrate/status"}
-POST = {"/api/migrate/watch", "/api/migrate/scan", "/api/migrate/start", "/api/migrate/stop"}
+POST = {"/api/library/project-folder", "/api/migrate/watch", "/api/migrate/scan", "/api/migrate/start", "/api/migrate/stop"}

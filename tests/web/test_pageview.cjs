@@ -28,6 +28,7 @@ function reader(mode = "server") {
     });
     return nodes.get(selector);
   }
+  node("#bar").getBoundingClientRect = () => ({ top: 0, bottom: 50 });
   let reading = "head", selected = null;
   const visibleTabs = new Set();
   const PR = {
@@ -69,7 +70,7 @@ test("scrolling follows the reading position after another block was selected", 
 
 test("turning off follow retains the manually selected original page", () => {
   const r = reader();
-  r.select("second"); r.PR.togglePages(true);
+  r.PR.togglePages(true); r.PR.syncPage(true, "second");
   r.node(".pv-follow input").checked = false;
   r.read("first"); r.PR.syncPage(false);
   assert.equal(r.node(".pv-page img").src, "/p/paper/pages/two.webp?w=1000");
@@ -91,6 +92,16 @@ test("reenabling follow immediately resumes at the viewport instead of a stale s
 });
 
 const crossing = () => ({ page: 1, box: [0.08, 0.10, 0.92, 0.90], boxes: [[0.08, 0.60, 0.48, 0.90], [0.52, 0.10, 0.92, 0.30]] });
+
+test("following the text picks the paragraph halfway below the toolbar and centers its PDF region", () => {
+  const r = reader();
+  r.PR.state.layout.first = crossing();
+  r.PR.readingBlock = line => line === 425 ? "first" : "second";
+  r.node(".pv-scroll").getBoundingClientRect = () => ({top: 48});
+  r.select("second"); r.PR.togglePages(true);
+  assert.equal(r.node(".pv-label").textContent, "第 1 / 2 页");
+  assert.equal(r.node(".pv-scroll").scroll.top, 480);
+});
 
 test("server and offline readers draw separate regions and scroll to the first column", () => {
   for (const mode of ["server", "static"]) {
@@ -166,6 +177,7 @@ test("right scrollbar moves text and highlights, respects follow, and hands cont
   assert.equal(r.scrolls.length, 1, "native scrollbar must work without pointerdown");
   assert.equal(r.node(".pv-hl").children.length, 1);
   assert.equal(r.scrolls[0].behavior, "instant");
+  assert.equal(r.scrolls[0].top, 75, "translation paragraph midpoint lands halfway below the toolbar");
   const position = scroller.scroll;
   r.read("first"); r.PR.syncPage(false);
   assert.equal(scroller.scroll, position, "reverse sync must not pull the panel back");
@@ -175,5 +187,39 @@ test("right scrollbar moves text and highlights, respects follow, and hands cont
   r.node(".pv-follow input").checked = true;
   r.documentEvents.get("wheel")({ target: { closest: () => null } });
   r.PR.syncPage(false);
-  assert.notEqual(scroller.scroll, position, "left scrolling immediately resumes forward sync");
+  assert.equal(r.node(".pv-label").textContent, "第 1 / 2 页", "left scrolling immediately resumes forward sync");
+  assert.notEqual(scroller.scroll, position, "reframe the highlighted passage after manual PDF navigation");
+});
+
+test("scrolling within one long translation moves the matching PDF region without recentering", () => {
+  const r = reader(), scroller = r.node(".pv-scroll");
+  let top = 175;
+  r.node("b-first").getBoundingClientRect = () => ({top, bottom: top + 1000, height: 1000});
+  r.PR.state.layout.first = { page: 1, box: [0.1, 0.2, 0.9, 0.8] };
+  r.read("first"); r.PR.togglePages(true);
+  scroller.scrollTop = 100;
+  r.PR.syncPage(false);
+  const initial = scroller.scroll.top;
+  top -= 100;
+  r.PR.syncPage(false);
+  assert.ok(scroller.scroll.top > initial);
+  const readingY = 18 + 0.2 * 1000 + 0.35 * 600 - scroller.scroll.top;
+  assert.ok(readingY > 0.4 * scroller.clientHeight && readingY < 0.6 * scroller.clientHeight);
+});
+
+test("entering a short PDF region from either direction keeps the whole highlight in view", () => {
+  const r = reader(), scroller = r.node(".pv-scroll");
+  const block = r.node("b-second");
+  r.PR.state.layout.second = {page: 2, box: [0.1, 0.7, 0.9, 0.8]};
+  r.PR.togglePages(true); r.read("second");
+  for (const [previousScroll, fraction] of [[100, 0.08], [1800, 0.92]]) {
+    scroller.scrollTop = previousScroll;
+    const top = 425 - fraction * 800;
+    block.getBoundingClientRect = () => ({top, bottom: top + 800, height: 800});
+    r.PR.syncPage(false);
+    const highlightTop = 18 + 1018 + 700 - scroller.scroll.top;
+    assert.ok(highlightTop > scroller.clientHeight * 0.1);
+    assert.ok(highlightTop + 100 < scroller.clientHeight * 0.9);
+    assert.ok(Math.abs(highlightTop + 50 - scroller.clientHeight / 2) <= 25);
+  }
 });

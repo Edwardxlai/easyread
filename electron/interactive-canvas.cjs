@@ -1,4 +1,4 @@
-/* Keep 2D chart hit targets and drawing state intact. The page-world hook has no desktop capabilities. */
+/* 翻译 2D 图表文字时保留点击区域和绘图状态。注入网页的代码无法调用桌面接口。 */
 (() => {
   const { contextBridge } = require("electron");
   contextBridge.executeInMainWorld({

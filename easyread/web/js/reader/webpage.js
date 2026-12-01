@@ -399,12 +399,12 @@
       }
       if (!PR.syncInlineWeb?.() && nativeMode) PR.loadWebSnapshot();
       const originalReadingBlock = PR.readingBlock;
-      PR.readingBlock = () => {
-        if (!nativeMode || !loaded) return originalReadingBlock();
+      PR.readingBlock = (line = PR.readingLine()) => {
+        if (!nativeMode || !loaded) return originalReadingBlock(line);
         let found = "head";
         for (const b of S.paper.blocks || []) {
           const host = hosts.get(b.id), r = host && PR.webRect(host);
-          if (r?.height && r.top <= PR.readingLine()) found = b.id;
+          if (r?.height && r.top <= line) found = b.id;
         }
         return found;
       };

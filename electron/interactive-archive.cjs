@@ -85,7 +85,7 @@ async function collect(entry) {
   if (failed) throw failed.reason;
   if (!files[url.href]?.blob || !/html/i.test(files[url.href].headers['content-type'] || '')) throw new Error('无法保存网页正文');
   if (entry.abort.signal.aborted) throw new Error('Page closed');
-  // A later visit may exercise different lazy controls on the same document revision.
+  // 再次打开同一版本的网页时，读者可能触发上次没有加载的控件。
   const previous = await read(dir, url.href);
   if (previous?.files[url.href]?.blob === files[url.href].blob) {
     for (const [key, item] of Object.entries(previous.files)) {
@@ -118,8 +118,7 @@ function save(entry) {
 }
 
 function prepareMedia(index) {
-  // Media elements seek against the original URL. Serve public CDN aliases at
-  // that address so Chromium receives the actual 206 status and byte range.
+  // 媒体拖动进度条时仍请求原始地址，因此需在该地址返回 CDN 资源及对应的 206 字节范围。
   for (const [source, item] of Object.entries(index.files)) {
     const target = item.redirect && index.files[item.redirect];
     if (!target?.blob) continue;

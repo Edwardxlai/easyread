@@ -17,7 +17,7 @@ function webUrl(value) {
     const host = url.hostname.toLowerCase().replace(/\.$/, '');
     if (url.protocol === 'https:' && !url.username && !url.password && !url.port &&
         host.includes('.') && !isIP(host) && !/\.(local|localhost|internal|test|onion)$/.test(host)) return url;
-  } catch { /* Invalid URL. */ }
+  } catch { /* 地址无法解析。 */ }
   return null;
 }
 
@@ -31,8 +31,8 @@ function isolateSession(session, source, offline = false) {
           const addresses = endpoints.map(endpoint => endpoint.address);
           if (!addresses.length) return false;
           if (addresses.every(publicAddress)) return true;
-          // A system proxy may return synthetic DNS records. Accept its IPv4
-          // benchmark range only when Chromium will use a local proxy exclusively.
+          // 系统代理有时会合成 DNS 记录。仅当 Chromium 的所有连接都经过本地代理时，
+          // 才接受这类记录使用的 IPv4 基准测试网段。
           const fake = /^198\.(18|19)\./;
           if (!addresses.some(address => fake.test(address)) ||
               !addresses.every(address => publicAddress(address) || fake.test(address) || /^fdfe:dcba:9876:/i.test(address))) return false;
@@ -59,7 +59,7 @@ function isolateSession(session, source, offline = false) {
       url.hash = '';
       const redirect = offline.files[url.href]?.redirect;
       if (redirect && webUrl(redirect) && offline.files[redirect]) return done({redirectURL:redirect});
-      return done({cancel:false}); // The local HTTPS handler supplies all response bodies.
+      return done({cancel:false}); // 响应内容由本地 HTTPS 处理程序提供。
     }
     canResolve(url).then(allowed => done({ cancel: !allowed }));
   });

@@ -49,7 +49,7 @@ async function reader(threads = [], options = {}) {
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/common/markup.js"), "utf8"), ctx);
   }
   vm.runInNewContext(source("chat-effort"), { window: { PR } });
-  vm.runInNewContext(source("chat-images") + "\n" + source("chat-documents") + "\n" + source("chat-sources") + "\n" + source("chat"), {
+  vm.runInNewContext(source("chat-answer-styles") + "\n" + source("chat-images") + "\n" + source("chat-documents") + "\n" + source("chat-sources") + "\n" + source("chat"), {
     window: { PR, addEventListener() {} },
     document: { addEventListener(name, fn) { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(fn); } },
     navigator: { clipboard: { async writeText(text) { copied.push(text); } } },
@@ -121,15 +121,15 @@ test("the answer-style button opens a menu and every mode reaches the request", 
   for (const [value, label] of modes) {
     await r.setStyle(value);
     assert.equal(r.nodes.get("#chatAnswerStyle").value, value);
-    assert.ok(r.panel.innerHTML.includes(">" + label + "</button>"), "按钮上应显示 " + label);
+    assert.ok(r.panel.innerHTML.includes("<span>" + label + "</span>"), "按钮上应显示 " + label);
   }
   // 菜单里三档都在，选中的那档打勾
   await r.click("style");
   assert.equal(r.nodes.get("#chatAnswerStyle").value, "standard");
   for (const [value, label] of modes) {
-    assert.ok(r.panel.innerHTML.includes('data-c="style-pick" data-s="' + value + '"'), "菜单里应有 " + label);
+    assert.ok(r.panel.innerHTML.includes('data-s="' + value + '"'), "菜单里应有 " + label);
   }
-  assert.ok(/class="ch-pill( on)?" data-c="style" data-style="standard"/.test(r.panel.innerHTML));
+  assert.ok(r.panel.innerHTML.includes('aria-pressed="true" data-s="standard"'));
   await r.setStyle("xray");
   r.nodes.get("#chatInput").value = "这个设计为什么长这样";
   const sending = r.click("send");
@@ -156,7 +156,7 @@ test("STE selection reaches the request, stays fixed during streaming, and copie
   assert.equal(r.nodes.get("#chatAnswerStyle").value, "ste100");
   assert.equal(r.nodes.get("#chatAnswerStyle").disabled, false);
   assert.ok(r.panel.innerHTML.includes('class="cm-style">简明回答</span>'));
-  assert.ok(r.panel.innerHTML.includes('class="ch-pill on"'));
+  assert.match(r.panel.innerHTML, /<button class="[^"]*\bon\b[^"]*" data-c="style" data-style="ste100"/);
   assert.ok(!r.panel.innerHTML.includes("英文在前"));
   assert.ok(r.panel.innerHTML.includes(answer));
   await r.click("copy", { dataset: { id: "answer" } });

@@ -6,7 +6,7 @@ function subscribe(channel, callback) {
   return () => ipcRenderer.removeListener(channel, listener);
 }
 
-// Only the trusted desktop tab shell uses this bridge. The guest has a different preload.
+  // 只有受信任的桌面标签页外壳使用此接口，互动网页使用独立的预加载脚本。
 contextBridge.exposeInMainWorld("easyreadInteractive", {
   open: (id, mode) => ipcRenderer.invoke("easyread:interactive-open", id, mode),
   archive: id => ipcRenderer.invoke("easyread:interactive-archive", id),
@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld("easyreadInteractive", {
 contextBridge.exposeInMainWorld("easyreadDesktop", {
   isElectron: true,
   platform: process.platform,
+  windowZoom: (percent) => ipcRenderer.invoke("easyread:window-zoom", percent),
   pickFolder: () => ipcRenderer.invoke("easyread:pick-folder"),
   saveExport: (payload) => ipcRenderer.invoke("easyread:save-export", payload),
   exportDirectory: () => ipcRenderer.invoke("easyread:export-directory"),

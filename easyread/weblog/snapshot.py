@@ -57,26 +57,31 @@ def render(url: str) -> str:
     return result.stdout.decode('utf-8', 'replace')
 
 
-def _load_html(url):
+def _read_page(url):
     data, ctype, final = sources._get(url, 'text/html,application/xhtml+xml', 30, MAX_HTML)
     if 'html' not in ctype.lower() and not data.lstrip().lower().startswith((b'<!doctype html', b'<html')):
         raise ValueError('这个链接不是 HTML 网页。')
     return BeautifulSoup(data, 'html.parser'), final
 
 
-def _space_host(url):
+def _space_slug(url):
     parsed = urlparse(url)
-    return (parsed.scheme == 'https' and not parsed.username and not parsed.password
-            and bool(re.fullmatch(r'[\w-]+(?:\.static)?\.hf\.space', parsed.hostname or '')))
+    match = re.fullmatch(r'([\w-]+)(?:\.static)?\.hf\.space', parsed.netloc.lower())
+    return match.group(1) if parsed.scheme == 'https' and match else None
 
 
 def _space_frame(soup, url):
     parsed = urlparse(url)
-    if parsed.hostname not in ('huggingface.co', 'www.huggingface.co') or not re.fullmatch(r'/spaces/[^/]+/[^/]+/?', parsed.path):
+    if parsed.scheme != 'https' or parsed.netloc.lower() not in ('huggingface.co', 'www.huggingface.co'):
         return None
-    for frame in soup.find_all('iframe', src=True):
+    space = re.fullmatch(r'/spaces/([\w-]+)/([\w-]+)/?', parsed.path)
+    if not space:
+        return None
+    # 分享页可能包含多个内嵌页面，只取与当前 Space 的作者和项目名相符的正文。
+    slug = '-'.join(space.groups()).lower().replace('_', '-')
+    for frame in soup.select('iframe[src]'):
         target = urljoin(url, frame['src'])
-        if _space_host(target):
+        if _space_slug(target) == slug:
             return target
     return None
 
@@ -115,12 +120,12 @@ def fetch(url: str, *, interactive=False):
         raise ValueError('博客导入只支持 HTTP / HTTPS 链接。')
     if interactive and urlparse(url).scheme != 'https':
         raise ValueError('交互网页需要公开的 HTTPS 链接。')
-    soup, original = _load_html(url)
+    soup, original = _read_page(url)
     final = original
     target = _space_frame(soup, original)
     if target:
-        soup, final = _load_html(target)
-        if not _space_host(final):
+        soup, final = _read_page(target)
+        if _space_slug(final) != _space_slug(target):
             raise ValueError('无法识别 Hugging Face Space 的正文地址。')
     if interactive and urlparse(final).scheme != 'https':
         raise ValueError('交互网页需要公开的 HTTPS 链接。')
