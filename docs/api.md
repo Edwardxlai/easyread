@@ -69,4 +69,6 @@ easyread://open?id=<论文 id>
 
 `GET /api/library` 的每个项目文件夹在 `papers` 中列出已收录的论文 ID。`scan.state` 为 `scanning`（等待读取或确认文件已写完）、`ready`（本轮扫描完成）或 `error`（读取失败，`scan.message` 给出原因）。后续扫描成功会清除错误。
 
-项目测试页通过 `POST /api/library/project-folder` 提交绝对路径 `path`、布尔值 `enabled`、可选的项目标识 `workspace` 和布尔值 `auto_translate`。同一项目可以更换或解除目录关联。开启自动翻译时，已存在的 PDF 只收录，之后新增且写入完整的 PDF 进入常规翻译队列。`GET /api/library` 的 `projects` 返回项目标识和开关状态。
+文献库通过 `POST /api/library/project-folder` 提交绝对路径 `path`、布尔值 `enabled`、可选的项目标识 `workspace` 和布尔值 `auto_translate`。同一项目可以更换或解除目录关联。开启自动翻译时，已存在的 PDF 只收录，之后新增且写入完整的 PDF 进入常规翻译队列。`GET /api/library` 的 `projects` 返回项目标识和开关状态。
+
+传入可选的 `category`（自建分类的完整路径）即可为该分类关联目录。分类绑定使用 `category`，已有独立项目可使用 `workspace`。项目的 `category` 随 `GET /api/library` 返回。分类改名、移动或删除时，`POST /api/library/project-category` 接收 `source` 和 `target`，按整棵子树更新监听，删除时传 `target: null`。

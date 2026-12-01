@@ -18,6 +18,7 @@
   /* 全部自建分类，按树的顺序：设置里记下的顺序 + 论文上已有但没记下的（旧版的标签、导入带来的），祖先自动补上 */
   L.cats = function () {
     const out = L.side.cats.slice();
+    (L.projects || []).forEach(p => { if (p.category && !out.includes(p.category)) out.push(p.category); });
     L.items.forEach((i) => (i.tags || []).forEach((t) => { if (!out.includes(t)) out.push(t); }));
     return T.ordered(out);
   };
@@ -49,11 +50,12 @@
   };
 
   /* 改名和移动是一回事：from 这棵子树整体换成 to（完整路径） */
-  L.renameCat = function (from, to) {
+  L.renameCat = async function (from, to) {
     to = T.clean(to);
     if (!to || to === from) return L.render();
     if (T.under(to, from)) { PR.toast(PR.t("不能把分类放进它自己的子分类里")); return L.render(); }
     if (L.cats().includes(to)) { PR.toast(PR.t("已经有叫“{name}”的分类", { name: PR.esc(T.label(to)) })); return L.render(); }
+    if (L.hasFolderUnder?.(from) && !(await L.moveFolderCategories(from, to))) return;
     const mv = (c) => T.move(c, from, to);
     const mvKey = (k) => (k.startsWith("c:") ? "c:" + mv(k.slice(2)) : k);
     L.side.cats = L.cats().map(mv);
@@ -72,6 +74,7 @@
     const subs = L.cats().filter((c) => c !== name && T.under(c, name)).length;
     const body = (subs ? PR.t("它下面的 {n} 个子分类也会一起删掉。", { n: subs }) : "") + (n ? PR.t("里面的 {n} 篇论文不会删，只是不再属于这个分类。", { n }) : "");
     if (!(await PR.confirm({ title: PR.t("删除分类“{name}”？", { name: T.label(name) }), body, ok: PR.t("删除"), danger: true, at }))) return;
+    if (L.hasFolderUnder?.(name) && !(await L.moveFolderCategories(name, null))) return;
     const gone = (c) => T.under(c, name);
     const goneKey = (k) => k.startsWith("c:") && gone(k.slice(2));
     L.side.cats = L.cats().filter((c) => !gone(c));

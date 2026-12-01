@@ -118,7 +118,8 @@
   function schedule() {
     clearTimeout(pollT);
     const busy = L.items.some((i) => i.job && ["queued", "running"].includes(i.job.state));
-    pollT = setTimeout(() => L.load(), busy || L.view.startsWith("project-") ? 2500 : 15000);
+    const watched = L.view.startsWith("project-") || (L.tag && L.projects?.some(p => p.category === L.tag));
+    pollT = setTimeout(() => L.load(), busy || watched ? 2500 : 15000);
   }
 
   function filtered() {
@@ -176,7 +177,8 @@
     const list = filtered();
     const view = L.VIEWS.find((v) => v[0] === L.view) || L.VIEWS[0];
     PR.$("#viewTitle").textContent = L.tag ? PR.catTree.label(L.tag) : L.view === "all" ? PR.t("全部论文") : view[1];
-    const project = L.projects?.find(p => L.view === "project-" + p.id);
+    const project = L.projects?.find(p => L.tag ? p.category === L.tag : L.view === "project-" + p.id);
+    L.renderProjectOptions?.(project);
     const scan = project?.scan;
     const pending = scan?.state === "scanning";
     PR.$("#count").textContent = !list.length && !L.q && (pending || scan?.state === "error") ? "" : PR.t("{n} 篇", { n: list.length });
@@ -237,7 +239,15 @@
   };
 
   function restoreReturn() {
+    const requested = new URLSearchParams(location.search).get("project");
+    const project = requested && L.projects?.find(p => p.id === requested || p.workspace === requested);
     const state = PR.libraryNav.restore();
+    if (!state && project) {
+      L.view = project.category ? "all" : "project-" + project.id;
+      L.tag = project.category || null;
+      L.render();
+      return;
+    }
     if (!state) return;
     L.view = L.VIEWS.some((v) => v[0] === state.view) ? state.view : "all";
     L.tag = state.tag && L.cats().includes(state.tag) ? state.tag : null;

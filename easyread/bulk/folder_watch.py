@@ -44,26 +44,33 @@ class FolderWatch:
         with self.lock:
             return [{"id": entry["project"], "path": entry["path"],
                      "name": Path(entry["path"]).name or entry["path"],
-                     "workspace": entry.get("workspace"), "auto_translate": entry.get("auto_translate", False),
+                     "workspace": entry.get("workspace"), "category": entry.get("category"),
+                     "auto_translate": entry.get("auto_translate", False),
                      "papers": sorted(set(entry["members"].values())),
                      "scan": self.project_scans.get(key, {"state": "scanning"})}
                     for key, entry in self._roots().items() if "project" in entry]
 
-    def configure_project(self, path, enabled, workspace=None, auto_translate=None):
+    def configure_project(self, path, enabled, workspace=None, auto_translate=None, category=None):
         if workspace is not None and (not isinstance(workspace, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", workspace)):
             raise ValueError("Invalid workspace id")
         if auto_translate is not None and type(auto_translate) is not bool:
             raise ValueError("auto_translate must be a boolean")
+        if category is not None and (not isinstance(category, str) or not category.strip() or workspace):
+            raise ValueError("Invalid category")
         root = Path(path).expanduser()
         if not root.is_absolute():
             raise ValueError(tr("找不到这个文件夹：{path}", path=path))
         root = root.resolve()
         library = self.app.lib.root.resolve()
         key = "project:workspace:" + workspace if workspace else "project:" + os.path.normcase(str(root))
+        if category:
+            key = "project:category:" + category
         ident = sha256_bytes(os.fsencode(key))[:24]
         with self.lock:
             roots = self._roots().copy()
             old = roots.get(key)
+            if old:
+                ident = old["project"]
             same = old is not None and Path(old["path"]) == root
             if enabled:
                 if not root.is_dir() and not (same and auto_translate is False):
@@ -74,6 +81,8 @@ class FolderWatch:
                                                 "link": False, "keep_filename": False}
                 if workspace:
                     entry["workspace"] = workspace
+                if category:
+                    entry["category"] = category
                 if auto_translate is not None and auto_translate != entry.get("auto_translate", False):
                     entry["auto_translate"] = auto_translate
                     # Snapshot the files already present when the user turns the switch on.
@@ -90,6 +99,29 @@ class FolderWatch:
                 self.project_scans.pop(key, None)
                 self._save(roots)
         return ident
+
+    def move_categories(self, source, target):
+        if not isinstance(source, str) or not source or not (target is None or isinstance(target, str) and target):
+            raise ValueError("Invalid category")
+        with self.lock:
+            roots = self._roots().copy()
+            changed = {}
+            for key, entry in self._roots().items():
+                name = entry.get("category", "")
+                if name != source and not name.startswith(source + "/"):
+                    continue
+                roots.pop(key)
+                if target:
+                    new_name = target + name[len(source):]
+                    changed["project:category:" + new_name] = {**entry, "category": new_name}
+            if roots != self._roots():
+                if changed.keys() & roots.keys():
+                    raise ValueError(tr("已经有叫“{name}”的分类", name=target))
+                removed = self._roots().keys() - roots.keys()
+                self._save({**roots, **changed})
+                for key in removed:
+                    self.previous.pop(key, None)
+                    self.project_scans.pop(key, None)
 
     def options(self, path):
         with self.lock:
@@ -217,8 +249,10 @@ class FolderWatch:
             ws, _ = lib.import_pdf_path(source, link=True, keep_filename=watch["keep_filename"])
         else:
             ws, _ = lib.create_from_pdf(data, source.name, keep_filename=watch["keep_filename"])
+        category = watch.get("category")
         if "project" not in watch:
             category = cat_path(root.name or str(root.anchor).rstrip("/\\\\:"), *source.parent.relative_to(root).parts)
+        if category:
 
             def add_category(item):
                 item["tags"] = list(dict.fromkeys([*(item.get("tags") or []), category]))

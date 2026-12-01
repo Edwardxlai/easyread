@@ -1,4 +1,9 @@
 {
+  "管理文件夹": "Manage folder",
+  "关联本机文件夹": "Link local folder",
+  "新 PDF 自动翻译": "Auto-translate new PDFs",
+  "开启后放入文件夹的 PDF 会自动翻译，已有文件只收录。": "PDFs added after you enable this are translated automatically. Existing files are only imported.",
+  "更换文件夹": "Change folder",
   "减小{setting}": "Decrease {setting}",
   "增大{setting}": "Increase {setting}",
   "推荐分类": "Suggest a category",

@@ -23,6 +23,11 @@
 .side .project-more { position: absolute; top: 3px; right: 4px; width: 26px; height: 26px; padding: 0; justify-content: center; opacity: 0; }
 .project-row:hover .project-more, .project-row:focus-within .project-more { opacity: 1; }
 .side .srow[data-project] .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#projectOptions:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 0 28px 12px; font-size: .8125rem; }
+#projectOptions .project-path { min-width: 0; max-width: 35em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); direction: rtl; text-align: left; }
+.project-auto { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-2); cursor: pointer; }
+.project-auto input { margin: 0; accent-color: var(--accent); }
+@media (max-width: 640px) { #projectOptions:not([hidden]) { padding-inline: 16px; } }
 #librarySidebarBtn { display: none; }
 @media (hover: none) { .side .project-more { opacity: 1; } }
 @media (max-width: 1100px) {
