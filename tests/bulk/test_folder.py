@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from easyread.bulk import folder, runner
+from easyread.bulk.folder_watch import FolderWatch
 from easyread.library.library import Library
 from tests.zotero.fake_zotero import pdf_bytes
 
@@ -28,6 +29,40 @@ class FolderTest(unittest.TestCase):
     def test_missing_folder(self):
         with self.assertRaises(ValueError):
             folder.read(str(self.root / "nope"))
+
+    def test_project_scan_distinguishes_pending_error_and_empty(self):
+        app = MagicMock()
+        app.lib = Library(self.root / "library")
+        with patch("easyread.bulk.folder_watch.config.HOME", self.root):
+            watch = FolderWatch(app)
+        project = self.root / "Attention"
+        project.mkdir()
+        source = project / "attention.pdf"
+        source.write_bytes(b"%PDF unfinished")
+        watch.configure_project(str(project), True)
+        key, = watch._roots()
+
+        def state():
+            return watch.projects()[0]["scan"]["state"]
+
+        self.assertEqual(state(), "scanning")
+        watch._scan(key)
+        self.assertEqual(state(), "scanning")
+        watch._scan(key)
+        self.assertEqual(state(), "error")
+        self.assertIn(source.name, watch.projects()[0]["scan"]["message"])
+        data = pdf_bytes("Attention")
+        existing, _ = app.lib.create_from_pdf(data, source.name)
+        source.write_bytes(data)
+        watch._scan(key)
+        self.assertEqual(state(), "scanning")
+        watch._scan(key)
+        self.assertEqual(state(), "ready")
+        self.assertEqual(watch.projects()[0]["papers"], [existing.id])
+        source.unlink()
+        watch._scan(key)
+        self.assertEqual(state(), "ready")
+        self.assertEqual(watch.projects()[0]["papers"], [])
 
     def test_import_same_pdf_twice_gets_both_categories(self):
         (self.root / "lib").mkdir()

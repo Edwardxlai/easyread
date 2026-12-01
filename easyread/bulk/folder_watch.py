@@ -24,6 +24,7 @@ class FolderWatch:
         self.lock = threading.RLock()
         self.stop = threading.Event()
         self.previous = {}
+        self.project_scans = {}
         self.thread = None
         self.roots = None
 
@@ -41,8 +42,9 @@ class FolderWatch:
         with self.lock:
             return [{"id": entry["project"], "path": entry["path"],
                      "name": Path(entry["path"]).name or entry["path"],
-                     "papers": sorted(set(entry["members"].values()))}
-                    for entry in self._roots().values() if "project" in entry]
+                     "papers": sorted(set(entry["members"].values())),
+                     "scan": self.project_scans.get(key, {"state": "scanning"})}
+                    for key, entry in self._roots().items() if "project" in entry]
 
     def configure_project(self, path, enabled):
         root = Path(path).expanduser()
@@ -66,6 +68,7 @@ class FolderWatch:
             elif key in roots:
                 roots.pop(key)
                 self.previous.pop(key, None)
+                self.project_scans.pop(key, None)
                 self._save(roots)
         return ident
 
@@ -132,7 +135,13 @@ class FolderWatch:
         if not watch:
             return
         root = Path(watch["path"])
-        _, found = folder_files.walk(root)
+        try:
+            _, found = folder_files.walk(root)
+        except (OSError, ValueError) as exc:
+            with self.lock:
+                if "project" in watch and self._roots().get(key) is watch:
+                    self.project_scans[key] = {"state": "error", "message": str(exc)}
+            raise
         with self.lock:
             if self._roots().get(key) is not watch:
                 return
@@ -141,10 +150,15 @@ class FolderWatch:
             done = {p: stamp for p, stamp in watch["done"].items() if p in found}
         project = "project" in watch
         members = {name: pid for name, pid in watch.get("members", {}).items() if name in done}
+        scan = {"state": "ready"}
         for name, stamp in found.items():
             if self.stop.is_set():
                 break
-            if done.get(name) == stamp or previous.get(name) != stamp:
+            if done.get(name) == stamp:
+                continue
+            if previous.get(name) != stamp:
+                if scan["state"] != "error":
+                    scan = {"state": "scanning"}
                 continue
             with self.lock:
                 if self._roots().get(key) is not watch:
@@ -155,11 +169,17 @@ class FolderWatch:
                     pid = self._import(root, source, data, watch)
                     if project:
                         members[name] = pid
-                except (OSError, ValueError):
+                except (OSError, ValueError) as exc:
+                    if scan["state"] != "error":
+                        scan = {"state": "error", "message": f"{name} — {exc}"}
                     continue  # Incomplete or inaccessible PDFs are retried.
                 done[name] = stamp
         with self.lock:
-            if self._roots().get(key) is watch and done != watch["done"]:
+            if self._roots().get(key) is not watch:
+                return
+            if project:
+                self.project_scans[key] = scan
+            if done != watch["done"]:
                 updated = {**watch, "done": done}
                 if project:
                     updated["members"] = members

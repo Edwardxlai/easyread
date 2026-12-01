@@ -60,7 +60,8 @@
 .empty-state .btn { margin-top: 18px; }
 
 /* 详情 */
-.detail { border-left: 1px solid var(--rule); background: var(--surface); overflow-y: auto; overflow-x: hidden; }
+.detail { background: var(--surface); overflow-y: auto; overflow-x: hidden; }
+.lib.has-detail .detail { border-left: 1px solid var(--rule); }
 .detail-inner { padding: 22px 24px 50px; width: 400px; }
 .detail .cover { display: flex; gap: 16px; }
 .detail .cover .thumb { width: 92px; height: 120px; flex: none; }
@@ -230,7 +231,7 @@
 
 /* 侧栏（sidebar.js）：置顶 / 分类 / 最近阅读 */
 .side h3 { display: flex; align-items: center; justify-content: space-between; }
-.side .h-add { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--ink-3); }
+.side .h-add { width: 22px; height: 22px; padding: 0; border-radius: 6px; display: grid; place-items: center; color: var(--ink-3); }
 .side .h-add:hover { background: var(--accent-soft-2); color: var(--ink); }
 .side .sgroup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 .side { overflow-x: hidden; }
