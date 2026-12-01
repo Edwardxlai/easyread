@@ -2,17 +2,7 @@
 import json
 
 from ..pdf import sources
-
-
-def translation_state(paper, job):
-    if job.get("state") in ("queued", "running", "confirm"):
-        return "active" if job.get("type") == "translate" else "busy"
-    pages = (paper.get("meta") or {}).get("pages") or []
-    progress = paper.get("translation") or {}
-    translated = set(progress.get("done_pages", [])) - set(progress.get("en_pages", []))
-    if pages and all(page["n"] in translated for page in pages):
-        return "complete"
-    return "queued"
+from ..library.paperdata import translation_state
 
 
 def handle(handler, ws, action, query):

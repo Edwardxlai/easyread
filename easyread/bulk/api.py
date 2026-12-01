@@ -30,7 +30,7 @@ def post(app, path: str, body: dict):
     if path == "/api/library/project-folder":
         if type(body.get("enabled")) is not bool:
             raise ValueError(tr("请选择是否启用项目文件夹"))
-        project = app.folder_watch.configure_project(where, body["enabled"])
+        project = app.folder_watch.configure_project(where, body["enabled"], body.get("workspace"), body.get("auto_translate"))
         return {"id": project}
     if path == "/api/migrate/watch":
         app.folder_watch.configure(where, body.get("enabled") is True, body.get("link") is True,

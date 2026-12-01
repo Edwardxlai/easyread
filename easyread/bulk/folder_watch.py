@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from ..app import config
 from ..app.i18n import tr
 from ..app.log import log
 from ..library.library import sha256_bytes
+from ..library.paperdata import translation_state
 from ..library.store import read_json, write_json_atomic
 from . import folder_files
 from .runner import cat_path
@@ -42,30 +44,47 @@ class FolderWatch:
         with self.lock:
             return [{"id": entry["project"], "path": entry["path"],
                      "name": Path(entry["path"]).name or entry["path"],
+                     "workspace": entry.get("workspace"), "auto_translate": entry.get("auto_translate", False),
                      "papers": sorted(set(entry["members"].values())),
                      "scan": self.project_scans.get(key, {"state": "scanning"})}
                     for key, entry in self._roots().items() if "project" in entry]
 
-    def configure_project(self, path, enabled):
+    def configure_project(self, path, enabled, workspace=None, auto_translate=None):
+        if workspace is not None and (not isinstance(workspace, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", workspace)):
+            raise ValueError("Invalid workspace id")
+        if auto_translate is not None and type(auto_translate) is not bool:
+            raise ValueError("auto_translate must be a boolean")
         root = Path(path).expanduser()
         if not root.is_absolute():
             raise ValueError(tr("找不到这个文件夹：{path}", path=path))
         root = root.resolve()
         library = self.app.lib.root.resolve()
-        key = "project:" + os.path.normcase(str(root))
+        key = "project:workspace:" + workspace if workspace else "project:" + os.path.normcase(str(root))
         ident = sha256_bytes(os.fsencode(key))[:24]
         with self.lock:
             roots = self._roots().copy()
+            old = roots.get(key)
+            same = old is not None and Path(old["path"]) == root
             if enabled:
-                if not root.is_dir():
+                if not root.is_dir() and not (same and auto_translate is False):
                     raise ValueError(tr("找不到这个文件夹：{path}", path=path))
                 if root.is_relative_to(library) or library.is_relative_to(root):
                     raise ValueError(tr("项目文件夹与文献库目录不能互相包含"))
-                if key not in roots:
-                    roots[key] = {"project": ident, "path": str(root), "done": {}, "members": {},
-                                  "link": False, "keep_filename": False}
+                entry = dict(old) if same else {"project": ident, "path": str(root), "done": {}, "members": {},
+                                                "link": False, "keep_filename": False}
+                if workspace:
+                    entry["workspace"] = workspace
+                if auto_translate is not None and auto_translate != entry.get("auto_translate", False):
+                    entry["auto_translate"] = auto_translate
+                    # Snapshot the files already present when the user turns the switch on.
+                    entry["translate_baseline"] = folder_files.walk(root)[1] if auto_translate else {}
+                if entry != old:
+                    roots[key] = entry
                     self._save(roots)
-            elif key in roots:
+                    if not same:
+                        self.previous.pop(key, None)
+                        self.project_scans.pop(key, None)
+            elif same:
                 roots.pop(key)
                 self.previous.pop(key, None)
                 self.project_scans.pop(key, None)
@@ -149,7 +168,8 @@ class FolderWatch:
             self.previous[key] = found
             done = {p: stamp for p, stamp in watch["done"].items() if p in found}
         project = "project" in watch
-        members = {name: pid for name, pid in watch.get("members", {}).items() if name in done}
+        members = {name: pid for name, pid in watch.get("members", {}).items() if name in found}
+        baseline = {name: stamp for name, stamp in watch.get("translate_baseline", {}).items() if name in found}
         scan = {"state": "ready"}
         for name, stamp in found.items():
             if self.stop.is_set():
@@ -166,9 +186,14 @@ class FolderWatch:
                 try:
                     source = folder_files.checked_path(root, root / name)
                     data = folder_files.read_stable(source, stamp)
-                    pid = self._import(root, source, data, watch)
+                    translate = watch.get("auto_translate", False) and baseline.get(name) != stamp
+                    pid, settled = self._import(root, source, data, watch, translate)
                     if project:
                         members[name] = pid
+                    if not settled:
+                        if scan["state"] != "error":
+                            scan = {"state": "scanning"}
+                        continue
                 except (OSError, ValueError) as exc:
                     if scan["state"] != "error":
                         scan = {"state": "error", "message": f"{name} — {exc}"}
@@ -179,13 +204,14 @@ class FolderWatch:
                 return
             if project:
                 self.project_scans[key] = scan
-            if done != watch["done"]:
+            if done != watch["done"] or (project and (members != watch["members"] or baseline != watch.get("translate_baseline", {}))):
                 updated = {**watch, "done": done}
                 if project:
                     updated["members"] = members
+                    updated["translate_baseline"] = baseline
                 self._save({**self._roots(), key: updated})
 
-    def _import(self, root, source, data, watch):
+    def _import(self, root, source, data, watch, translate=False):
         lib = self.app.lib
         if watch["link"]:
             ws, _ = lib.import_pdf_path(source, link=True, keep_filename=watch["keep_filename"])
@@ -199,8 +225,14 @@ class FolderWatch:
                 return item
 
             ws.update("item", add_category)
-        prepared = (ws.load("paper") or {}).get("meta", {}).get("pages")
-        active = (ws.load("job") or {}).get("state") in ("queued", "running")
-        if not prepared and not active:
+        paper = ws.load("paper") or {}
+        job = ws.load("job") or {}
+        if translate:
+            state = translation_state(paper, job)
+            if state == "busy" and job.get("state") != "confirm":
+                return ws.id, False
+            if state == "queued":
+                self.app.jobs.enqueue(ws, translate_after=True)
+        elif not paper.get("meta", {}).get("pages") and job.get("state") not in ("queued", "running", "confirm"):
             self.app.jobs.enqueue(ws, translate_after=False)
-        return ws.id
+        return ws.id, True
