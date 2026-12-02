@@ -22,6 +22,28 @@ def _compact(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum())
 
 
+def _after_heading(source: str, blocks: list[dict]) -> str:
+    """Separate a leading heading only when its full printed text matches.
+
+    Numbers live outside `en`; matching whole source lines also handles wrapped
+    titles without guessing from numbering that could belong to a list instead.
+    """
+    for block in blocks:
+        if block.get("type") != "heading" or not block.get("en"):
+            continue
+        title = _compact(f"{block.get('num') or ''} {block_english(block)}")
+        prefix, end = "", 0
+        for line in source.splitlines(keepends=True):
+            prefix += _compact(line)
+            end += len(line)
+            if prefix == title:
+                source = source[end:].lstrip()
+                break
+            if not title.startswith(prefix):
+                break
+    return source
+
+
 def _opening(source: str):
     """Use complete prose sentences. Stop before a heading, caption, equation or list."""
     lines = []
@@ -94,18 +116,21 @@ def check(ws, batch: list[int], blocks: list[dict]) -> None:
         left = _compact(" ".join(block_english(b) for b in previous))
         right = _compact(" ".join(block_english(b) for b in by_page[page]))
         printed_left, printed_right = _compact(left_src), _compact(right_src)
+        opening_src = _after_heading(right_src, by_page[page])
+        after_heading = opening_src != right_src
         # Verify the preceding text is actual body prose. Running headers and
         # pages ending in bibliography entries, figures or tables are ambiguous.
         last = next((b for b in reversed(previous) if not b.get("role")), {})
         tail = printed_left[-24:]
-        standalone = left_src.endswith((".", "!", "?")) and right_src[0].isupper()
-        if previous:
-            if last.get("type") != "para" or len(tail) < 12 or tail not in _compact(block_english(last)):
+        standalone = after_heading or (left_src.endswith((".", "!", "?")) and right_src[0].isupper())
+        if not after_heading:
+            if previous:
+                if last.get("type") != "para" or len(tail) < 12 or tail not in _compact(block_english(last)):
+                    continue
+            elif not (page in batch and right and right[:24] in printed_right):
                 continue
-        elif not (page in batch and right and right[:24] in printed_right):
-            continue
         instructions = []
-        phrases = dict.fromkeys(_opening(right_src), standalone)
+        phrases = dict.fromkeys(_opening(opening_src), standalone)
         phrases.update(dict.fromkeys(_before_heading(right_src), True))
         for phrase, new_paragraph in phrases.items():
             if not previous and not new_paragraph:
