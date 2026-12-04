@@ -1,11 +1,9 @@
-/* 文献库左侧栏，学 Claude / ChatGPT 的侧栏：
-   - 置顶：单篇论文和分类都能置顶，放最上面。
-   - 分类：“全部”固定；在读 / 未读 / 已读 / 星标是内置分类，可以隐藏；自己建的分类可以改名、删除，可以建子分类、移到别的分类下、折叠。
-     分类的增删改在 categories.js，层级的规则在 cat-tree.js；分类树（展开后列出里面的论文）在 sidebar-tree.js。
-     点“＋”新建；右键或“⋯”打开菜单；把论文拖到分类上就放进去（拖到在读 / 未读 / 已读是改状态，拖到星标是加星标）。一篇论文可以在好几个分类里（存在论文的 tags 里）。
-   - 最近阅读：默认 5 篇，展开最多 10 篇；显示短标题。置顶了的论文、分类只出现在“置顶”里，不在下面重复。
-   - 侧栏右边缘可以拖动调宽度。
-   侧栏的设置（自建分类的顺序、隐藏、置顶）存在 prefs.json 的 library 里。 */
+/* 文献库左侧栏：
+   - 置顶：单篇论文、视图和文件夹都能置顶，放最上面。
+   - 状态筛选：“全部”固定；在读 / 未读 / 已读 / 星标可在设置里控制显隐，悬停不堆“⋯”。
+   - 文件夹：单层扁平结构（不支持子文件夹），统一承载文件夹归档与本地同步目录。支持鼠标直接上下拖拽调序；
+     点“＋”打开新建面板（可选关联本机文件夹、加入后自动翻译）；把论文拖到文件夹上即归入。
+   - 最近阅读：默认 5 篇，展开最多 10 篇。 */
 (function (PR) {
   "use strict";
   const L = PR.lib;
@@ -16,41 +14,41 @@
     ["done", PR.t("已读"), "check", (i) => i.status === "done"],
     ["starred", PR.t("星标"), "star", (i) => i.starred],
   ];
-  const AUTO = [  // 有内容时才出现，不用管理
+  const AUTO = [
     ["questions", PR.t("有待回答的问题"), "question", (i) => i.open_questions > 0],
-    ["translating", PR.t("翻译中"), "sparkle", (i) => i.job && ["queued", "running"].includes(i.job.state) && i.job.type !== "prepare"],  // 只准备原页（导入不翻译、Zotero 迁移）不算
+    ["translating", PR.t("翻译中"), "sparkle", (i) => i.job && ["queued", "running"].includes(i.job.state) && i.job.type !== "prepare"],
   ];
   L.VIEWS = BUILTIN.concat(AUTO);
   const RECENT_SHORT = 5, RECENT_MAX = 10;
-  const ui = { adding: false, addUnder: "", renaming: null, recentOpen: false };
+  const ui = { adding: false, renaming: null, recentOpen: false };
   const T = PR.catTree;
   const isPinned = L.isPinned;
 
   /* ---------- 画面 ---------- */
   const count = (fn) => L.items.filter(fn).length;
   const more = '<span class="more" data-more title="' + PR.t("更多") + '">' + PR.icon("more", "sm") + "</span>";
-  /* “分类”这一组的行（内置分类和自建分类树）左边都留箭头槽，图标对齐；置顶、最近阅读不留 */
+  /* 内置筛选行不画折叠空槽、悬停也不出“⋯”，保持导航清爽；仅在置顶区保留“⋯”方便取消置顶 */
   function viewRow(v, pinnedRow) {
     const [k, label, icon, fn] = v;
-    return '<div class="srow' + (pinnedRow ? "" : " tree") + (L.view === k && !L.tag ? " on" : "") + '" data-view="' + k + '"' + (pinnedRow ? " data-pinrow" : "") + ">" + (pinnedRow ? "" : PR.foldSlot(false)) + PR.icon(icon, "sm") + "<span class=\"t\">" + label +
-      '</span><span class="n">' + count(fn) + "</span>" + (k === "all" && !pinnedRow ? "" : more) + "</div>";
+    return '<div class="srow' + (L.view === k && !L.tag ? " on" : "") + '" data-view="' + k + '"' + (pinnedRow ? " data-pinrow" : "") + ">" +
+      PR.icon(icon, "sm") + '<span class="t">' + label + '</span><span class="n">' + count(fn) + "</span>" + (pinnedRow ? more : "") + "</div>";
   }
-  const lvl = (d) => (d ? ' style="--lvl:' + d + '"' : "");
   function catRow(c, pinnedRow, kids, open) {
-    const d = pinnedRow ? 0 : T.depth(c);
     const slot = pinnedRow ? "" : PR.foldSlot(kids, open), tree = pinnedRow ? "" : " tree";
-    if (ui.renaming === c && !pinnedRow) return '<div class="srow tree editing"' + lvl(d) + ">" + slot + PR.icon("folder", "sm") + '<input class="side-input" data-rename="' + PR.esc(c) + '" value="' + PR.esc(T.leaf(c)) + '" maxlength="' + T.MAX_NAME + '"></div>';
-    return '<div class="srow' + tree + (L.tag === c ? " on" : "") + '" data-cat="' + PR.esc(c) + '"' + (pinnedRow ? " data-pinrow" : "") + lvl(d) + ' title="' + PR.esc(T.label(c)) + '">' + slot + PR.icon("folder", "sm") +
-      '<span class="t">' + PR.esc(pinnedRow ? T.label(c) : T.leaf(c)) + '</span><span class="n">' + count((i) => L.inCat(i, c)) + "</span>" + more + "</div>";
+    if (ui.renaming === c && !pinnedRow) return '<div class="srow tree editing">' + slot + PR.icon("folder", "sm") + '<input class="side-input" data-rename="' + PR.esc(c) + '" value="' + PR.esc(c) + '" maxlength="' + T.MAX_NAME + '"></div>';
+    const info = L.folderInfo?.(c);
+    const hasPath = Boolean(info?.path), hasAuto = Boolean(info?.auto_translate);
+    const fIcon = hasPath ? '<span class="f-linked">' + PR.icon("folder", "sm") + "</span>" : PR.icon("folder", "sm");
+    const badge = hasAuto ? '<span class="f-badge">' + PR.icon("sparkle", "sm") + "</span>" : "";
+    const tip = [c, hasPath ? info.path : "", hasAuto ? PR.t("加入后自动翻译") : ""].filter(Boolean).join(" · ");
+    return '<div class="srow' + tree + (L.tag === c ? " on" : "") + '" data-cat="' + PR.esc(c) + '"' + (pinnedRow ? " data-pinrow" : ' draggable="true"') + ' title="' + PR.esc(tip) + '">' +
+      slot + fIcon + '<span class="t">' + PR.esc(c) + "</span>" + badge + '<span class="n">' + count((i) => L.inCat(i, c)) + "</span>" + more + "</div>";
   }
-  const addRow = (d) => '<div class="srow tree editing"' + lvl(d) + ">" + PR.foldSlot(false) + PR.icon("folder", "sm") + '<input class="side-input" data-new placeholder="' + (ui.addUnder ? PR.t("子分类名，回车") : PR.t("分类名，回车")) + '" maxlength="' + T.MAX_PATH + '"></div>';
-  /* 自建分类的树（sidebar-tree.js）：隐藏的分类连同子分类都不画；置顶的只出现在“置顶”里 */
+  const addRow = () => '<div class="srow tree editing">' + PR.foldSlot(false) + PR.icon("folder", "sm") + '<input class="side-input" data-new placeholder="' + PR.t("文件夹名，回车") + '" maxlength="' + T.MAX_NAME + '"></div>';
   const catTree = (cats) => PR.sideTreeHtml(cats, {
-    catRow: (c, kids, open) => catRow(c, false, kids, open), addRow,
+    catRow: (c, kids, open) => catRow(c, false, kids, open),
     skip: (c) => isPinned("c:" + c) || L.side.hidden.includes("c:" + c),
-    addUnder: ui.adding ? ui.addUnder : null,
   });
-  /* 侧栏放短标题（PR.titles 里定：翻译时起的短标题，或主标题冒号前那半句） */
   const shortTitle = (i) => PR.titles(i).short;
   function paperRow(i, pinnedRow) {
     const title = PR.titles(i).main;
@@ -60,8 +58,10 @@
 
   PR.renderSide = function () {
     const box = PR.$("#side");
-    if (box.contains(document.activeElement) && document.activeElement.matches(".side-input")) return;  // 正在输入分类名
+    if (box.contains(document.activeElement) && document.activeElement.matches(".side-input")) return;
     const cats = L.cats();
+    const extraProjects = L.projectSidebar?.() || "";
+    const hasFolders = Boolean(cats.length || extraProjects);
     const pinned = L.side.pinned.map((key) => {
       const [t, v] = [key.slice(0, 1), key.slice(2)];
       if (t === "p") { const it = L.byId(v); return it ? paperRow(it, true) : ""; }
@@ -69,72 +69,72 @@
       const view = L.VIEWS.find((x) => x[0] === v);
       return view ? viewRow(view, true) : "";
     }).join("");
-    let h = pinned ? '<h3>' + PR.t("置顶") + '</h3><div class="sgroup">' + pinned + "</div>" : "";
-    h += '<h3>' + PR.t("分类") + '<button class="h-add" data-add title="' + PR.t("新建分类") + '">' + PR.icon("plus", "sm") + "</button></h3><div class=\"sgroup\" data-drop-zone>" +
+    let h = pinned ? "<h3>" + PR.t("置顶") + '</h3><div class="sgroup">' + pinned + "</div>" : "";
+    h += '<div class="sgroup side-views" data-drop-zone>' +
       BUILTIN.filter(([k]) => k === "all" || (!L.side.hidden.includes(k) && !isPinned("v:" + k))).map((v) => viewRow(v)).join("") +
-      AUTO.filter(([k, , , fn]) => count(fn) && !L.side.hidden.includes(k)).map((v) => viewRow(v)).join("") +
-      catTree(cats) + (L.projectSidebar?.() || "") +
-      (ui.adding && !ui.addUnder ? addRow(0) : "") +
-      (!ui.adding ? '<button class="srow tree hint-row" data-add>' + PR.foldSlot(false) + PR.icon("plus", "sm") + '<span class="t">' + (cats.length ? PR.t("新建分类") : PR.t("新建分类，把论文拖进来")) + "</span></button>" : "") +
-      (!ui.adding ? '<button class="srow tree hint-row" data-category-match' + (L.loadStatus === "ready" && L.items.length ? "" : " disabled") + ">" + PR.foldSlot(false) + PR.icon("sparkle", "sm") + '<span class="t">' + L.smartCategoryLabel() + "</span></button>" : "") + "</div>";
+      AUTO.filter(([k, , , fn]) => count(fn) && !L.side.hidden.includes(k)).map((v) => viewRow(v)).join("") + "</div>";
+    h += "<h3>" + PR.t("文件夹") + '<button class="h-add" data-add title="' + PR.t("新建文件夹") + '">' + PR.icon("plus", "sm") + '</button></h3><div class="sgroup" data-drop-zone>' +
+      catTree(cats) + extraProjects +
+      (ui.adding ? addRow() : "") +
+      (!ui.adding ? '<button class="srow tree hint-row' + (hasFolders ? " new-drop-row" : "") + '" data-add>' + PR.foldSlot(false) + PR.icon("plus", "sm") + '<span class="t">' + (hasFolders ? PR.t("拖到这里新建文件夹") : PR.t("新建文件夹，把论文拖进来")) + "</span></button>" : "") + "</div>";
     const recent = L.items.filter((i) => i.last_opened && !isPinned("p:" + i.id)).sort((a, b) => String(b.last_opened).localeCompare(String(a.last_opened)));
     if (recent.length) {
       const shown = recent.slice(0, ui.recentOpen ? RECENT_MAX : RECENT_SHORT);
-      h += '<h3>' + PR.t("最近阅读") + '</h3><div class="sgroup">' + shown.map((i) => paperRow(i)).join("") +
+      h += "<h3>" + PR.t("最近阅读") + '</h3><div class="sgroup">' + shown.map((i) => paperRow(i)).join("") +
         (recent.length > RECENT_SHORT ? '<button class="srow toggle-more" data-recent>' + (ui.recentOpen ? PR.t("收起") : PR.t("展开更多（{n}）", { n: Math.min(recent.length, RECENT_MAX) - RECENT_SHORT })) + "</button>" : "") + "</div>";
     }
     if (L.trashCount) h += '<div class="sgroup side-trash"><button class="srow" data-trash>' + PR.icon("trash", "sm") + '<span class="t">' + PR.t("回收站") + '</span><span class="n">' + L.trashCount + "</span></button></div>";
     box.innerHTML = h;
     const inp = PR.$(".side-input", box);
-    if (inp) { inp.focus(); inp.select(); }
+    if (inp) { inp.focus?.(); inp.select?.(); }
   };
 
   /* ---------- 菜单 ---------- */
-  const startAdd = (under, paper) => { ui.adding = paper || true; ui.addUnder = under || ""; L.render(); };
-  /* 移到…：放到哪个分类下面（不能是自己或自己的子分类，也不用是现在的父分类），或者移到最外层 */
-  const moveTargets = (c) => L.cats().filter((x) => !T.under(x, c) && x !== T.parent(c));
-  function moveMenu(c, where) {
-    PR.menu(where, (T.parent(c) ? [{ label: PR.t("移到最外层"), icon: "folder", fn: () => L.moveCatTo(c, "") }, "-"] : [])
-      .concat(moveTargets(c).map((x) => ({ label: "　".repeat(T.depth(x)) + T.leaf(x), icon: "folder", fn: () => L.moveCatTo(c, x) }))));
+  function startAdd(paper, anchor) {
+    if (L.openFolderDialog) return L.openFolderDialog({ mode: "create", paperId: paper || null, anchor });
+    ui.adding = paper || true; L.render();
   }
   function rowMenu(row, where) {
     if (row.dataset.view) {
       const k = row.dataset.view, key = "v:" + k;
+      if (k === "all" && !row.hasAttribute("data-pinrow")) return;
       const items = [{ label: isPinned(key) ? PR.t("取消置顶") : PR.t("置顶"), icon: "pin", fn: () => L.togglePin(key) }];
-      if (k !== "all") items.push({ label: PR.t("在侧栏隐藏"), icon: "x", fn: () => { L.setHidden(k, true); PR.toast(PR.t("已隐藏“{name}”，可以在 设置 → 侧边栏 里再打开", { name: row.textContent.trim().replace(/\d+$/, "") })); } });
+      if (k !== "all" && PR.openSettings) items.push({ label: PR.t("侧边栏设置…"), icon: "gear", fn: () => PR.openSettings("library") });
       return PR.menu(where, items);
     }
     if (row.dataset.cat) {
       const c = row.dataset.cat, key = "c:" + c;
-      const sibs = T.children(L.cats(), T.parent(c)), i = sibs.indexOf(c);
-      return PR.menu(where, [
+      const info = L.folderInfo?.(c);
+      const hasPapers = L.items.some((paper) => L.inCat(paper, c));
+      const items = [
         { label: isPinned(key) ? PR.t("取消置顶") : PR.t("置顶"), icon: "pin", fn: () => L.togglePin(key) },
-        { label: PR.t("新建子分类"), icon: "plus", fn: () => startAdd(c) },
-        { label: PR.t("改名"), icon: "edit", fn: () => { ui.renaming = c; L.render(); } },
-        { label: PR.t("移到…"), icon: "folder", disabled: !T.parent(c) && !moveTargets(c).length, fn: () => moveMenu(c, where) },
-        { label: PR.t("上移"), disabled: i <= 0, fn: () => L.moveCat(c, -1) },
-        { label: PR.t("下移"), disabled: i < 0 || i >= sibs.length - 1, fn: () => L.moveCat(c, 1) },
-        { label: PR.t("在侧栏隐藏"), icon: "x", fn: () => { L.setHidden("c:" + c, true); PR.toast(PR.t("已隐藏“{name}”，可以在 设置 → 侧边栏 里再打开", { name: PR.esc(T.label(c)) })); } },
+      ];
+      if (L.openFolderDialog) {
+        items.push(
+          { label: info?.path ? PR.t("文件夹设置…") : PR.t("关联本机文件夹…"), icon: "folder", fn: () => L.openFolderDialog({ mode: "edit", category: c, anchor: row }) },
+          { label: PR.t("加入后自动翻译"), icon: "sparkle", kbd: info?.auto_translate ? "✓" : "", fn: () => L.toggleFolderTranslate(c) }
+        );
+      }
+      items.push(
+        { label: PR.t("重命名"), icon: "edit", fn: () => { ui.renaming = c; L.render(); } },
         "-",
-        { label: PR.t("批量操作这个分类的论文"), icon: "check", fn: () => { L.tag = c; L.view = "all"; L.startPick(L.filtered().map((paper) => paper.id)); } },
-        { label: PR.t("导出这个分类的引用"), icon: "copy", fn: () => PR.openCiteExport(L.items.filter((paper) => L.inCat(paper, c)), T.leaf(c)) },
-        { label: PR.t("删除分类"), icon: "trash", fn: () => L.deleteCat(c) },
-      ]);
+        { label: PR.t("导出引用"), icon: "copy", disabled: !hasPapers, fn: () => PR.openCiteExport(L.items.filter((paper) => L.inCat(paper, c)), c) },
+        { label: PR.t("删除文件夹"), icon: "trash", danger: true, fn: () => L.deleteCat(c) }
+      );
+      return PR.menu(where, items);
     }
     if (row.dataset.paper) {
       const id = row.dataset.paper, key = "p:" + id;
       return PR.menu(where, [
-        { label: PR.t("打开阅读"), icon: "book", fn: () => L.openReader(id) },
         { label: isPinned(key) ? PR.t("取消置顶") : PR.t("置顶"), icon: "pin", fn: () => L.togglePin(key) },
         { label: PR.t("查看详情"), icon: "note", fn: () => L.select(id) },
       ]);
     }
   }
-  /* 论文行（列表里、详情里）用的“放进分类”菜单项：子分类缩进 */
-  L.catMenuItems = function (id) {
+  L.catMenuItems = function (id, where) {
     const it = L.byId(id);
-    return L.cats().map((c) => ({ label: "　".repeat(T.depth(c)) + T.leaf(c), icon: "folder", kbd: (it.tags || []).includes(c) ? "✓" : "", fn: () => L.toggleInCat(id, c) }))
-      .concat({ label: PR.t("新建分类并放进去…"), icon: "plus", fn: () => startAdd("", id) });
+    return L.cats().map((c) => ({ label: c, icon: "folder", kbd: (it.tags || []).includes(c) ? "✓" : "", fn: () => L.toggleInCat(id, c) }))
+      .concat({ label: PR.t("新建文件夹并放进去…"), icon: "plus", fn: () => startAdd(id, where) });
   };
 
   /* ---------- 事件 ---------- */
@@ -143,39 +143,38 @@
     if (e.target.closest(".side-input")) return;
     const m = e.target.closest("[data-more]");
     const row = e.target.closest(".srow");
-    if (row && (row.dataset.leaf || row.dataset.allIn)) return;  // 树里的论文行、“还有 N 篇”归 sidebar-tree.js
+    if (row && (row.dataset.leaf || row.dataset.allIn)) return;
     if (m && row) { e.preventDefault(); e.stopPropagation(); return rowMenu(row, m); }
     if (e.target.closest("[data-fold]") && row) return L.toggleFold(row.dataset.cat);
-    if (e.target.closest("[data-add]")) return startAdd("");
-    if (e.target.closest("[data-category-match]")) return L.openCategoryMatch();
+    const addBtn = e.target.closest("[data-add]");
+    if (addBtn) return startAdd(null, addBtn);
     if (e.target.closest("[data-recent]")) { ui.recentOpen = !ui.recentOpen; return L.render(); }
     if (!row) return;
     if (row.dataset.view) { L.view = row.dataset.view; L.tag = null; L.render(); }
     else if (row.dataset.cat) {
       L.tag = L.tag === row.dataset.cat ? null : row.dataset.cat; L.view = "all";
-      // 双击（第二下）：筛选回到双击前，切换折叠。第一下已经重画了侧栏，dblclick 落不到原来的行上，所以按 click 的 detail 认
       if (e.detail === 2 && row.querySelector("[data-fold]")) return L.toggleFold(row.dataset.cat);
       L.render();
     }
-    // 论文行是链接，直接打开
   });
   side.addEventListener("contextmenu", (e) => {
     const row = e.target.closest(".srow[data-view], .srow[data-cat], .srow[data-paper]");
     if (!row) return;
+    if (row.dataset.view === "all" && !row.hasAttribute("data-pinrow")) return;
     e.preventDefault();
     rowMenu(row, { x: e.clientX, y: e.clientY });
   });
   function commitInput(inp, cancel) {
     if (inp.dataset.done) return;
     inp.dataset.done = "1";
-    inp.blur();  // 输入框还有焦点时侧栏不重画（见 renderSide），先让它失焦，回车后新分类才会马上出现
+    inp.blur();
     const val = inp.value;
-    const forPaper = ui.adding === true ? null : ui.adding, under = ui.addUnder;
-    if (inp.dataset.new !== undefined) { ui.adding = false; ui.addUnder = ""; if (!cancel) L.addCat(val, forPaper, under); else L.render(); }
-    else {  // 改名只改这一级的名字，父分类不变
-      const from = inp.dataset.rename, parent = T.parent(from);
+    const forPaper = ui.adding === true ? null : ui.adding;
+    if (inp.dataset.new !== undefined) { ui.adding = false; if (!cancel) L.addCat(val, forPaper); else L.render(); }
+    else {
+      const from = inp.dataset.rename;
       ui.renaming = null;
-      if (!cancel && val.trim()) L.renameCat(from, (parent ? parent + T.SEP : "") + val.replace(/\//g, " ")); else L.render();
+      if (!cancel && val.trim()) L.renameCat(from, val); else L.render();
     }
   }
   side.addEventListener("keydown", (e) => {
@@ -202,27 +201,84 @@
   });
   grip.addEventListener("dblclick", () => { setW(248); PR.ls.set("easyread-side-w", 248); });
 
-  /* 把论文从列表拖到侧栏的分类上 */
-  let dragId = null;
-  document.addEventListener("dragstart", (e) => { const r = e.target.closest && e.target.closest(".row[data-id], .srow[data-leaf]"); if (r) { dragId = r.dataset.id || r.dataset.leaf; e.dataTransfer.setData("text/plain", dragId); e.dataTransfer.effectAllowed = "copy"; side.classList.add("dragging"); } });
-  document.addEventListener("dragend", () => { dragId = null; side.classList.remove("dragging"); PR.$$(".srow.drop", side).forEach((x) => x.classList.remove("drop")); });
-  /* 能放的地方：自建分类、在读 / 未读 / 已读（改状态）、星标、“新建分类” */
-  const STATUS = { reading: PR.t("在读"), unread: PR.t("未读"), done: PR.t("已读") };
-  const dropTarget = (e) => dragId && e.target.closest(".srow[data-cat], .srow[data-view='starred'], .srow[data-view='reading'], .srow[data-view='unread'], .srow[data-view='done'], .srow[data-add]");
-  side.addEventListener("dragover", (e) => {
-    const row = dropTarget(e);
-    PR.$$(".srow.drop", side).forEach((x) => x !== row && x.classList.remove("drop"));
-    if (!row) return;
-    e.preventDefault(); row.classList.add("drop");
+  /* 拖拽：支持（1）鼠标上下拖动文件夹排序（不建子文件夹）；（2）把论文拖进文件夹或状态 */
+  let dragId = null, dragCat = null;
+  function clearDropClasses() {
+    PR.$$(".srow.drop, .srow.drop-before, .srow.drop-after", side).forEach((x) => {
+      x.classList.remove("drop", "drop-before", "drop-after");
+      delete x.dataset.dropWhere;
+    });
+  }
+  document.addEventListener("dragstart", (e) => {
+    const catEl = e.target.closest && e.target.closest(".srow[data-cat]:not([data-pinrow]):not(.editing)");
+    if (catEl) {
+      dragCat = catEl.dataset.cat; dragId = null;
+      e.dataTransfer.setData("text/plain", "cat:" + dragCat);
+      e.dataTransfer.effectAllowed = "move";
+      side.classList.add("dragging-cat");
+      catEl.classList.add("is-dragging");
+      return;
+    }
+    const r = e.target.closest && e.target.closest(".row[data-id], .srow[data-leaf]");
+    if (r) {
+      dragId = r.dataset.id || r.dataset.leaf; dragCat = null;
+      e.dataTransfer.setData("text/plain", dragId);
+      e.dataTransfer.effectAllowed = "copy";
+      side.classList.add("dragging");
+    }
   });
-  side.addEventListener("drop", (e) => {
-    const row = dropTarget(e);
+  document.addEventListener("dragend", () => {
+    dragId = null; dragCat = null;
+    side.classList.remove("dragging", "dragging-cat");
+    PR.$$(".srow.is-dragging", side).forEach((x) => x.classList.remove("is-dragging"));
+    clearDropClasses();
+  });
+
+  const STATUS = { reading: PR.t("在读"), unread: PR.t("未读"), done: PR.t("已读") };
+  const paperDropTarget = (e) => dragId && e.target.closest(".srow[data-cat], .srow[data-view='starred'], .srow[data-view='reading'], .srow[data-view='unread'], .srow[data-view='done'], [data-add]");
+  function catDropWhere(e, row) {
+    const rect = row.getBoundingClientRect();
+    return (e.clientY - rect.top) < rect.height / 2 ? "before" : "after";
+  }
+  side.addEventListener("dragover", (e) => {
+    if (dragCat) {
+      const row = e.target.closest(".srow[data-cat]:not([data-pinrow])");
+      clearDropClasses();
+      if (!row || row.dataset.cat === dragCat) return;
+      const where = catDropWhere(e, row);
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      row.dataset.dropWhere = where;
+      row.classList.add(where === "before" ? "drop-before" : "drop-after");
+      return;
+    }
+    const row = paperDropTarget(e);
+    PR.$$(".srow.drop, .h-add.drop", side).forEach((x) => x !== row && x.classList.remove("drop"));
     if (!row) return;
     e.preventDefault();
-    if (row.dataset.add !== undefined) { side.classList.remove("dragging"); return startAdd("", L.picking && L.picked.has(dragId) ? Array.from(L.picked) : dragId); }  // 拖到“新建分类”：建一个，把这篇放进去
-    side.classList.remove("dragging"); row.classList.remove("drop");
-    // 多选时拖的是勾着的一篇，就把勾着的全部一起放过去
-    const its = (L.picking && L.picked.has(dragId) ? Array.from(L.picked) : [dragId]).map(L.byId).filter(Boolean);
+    row.classList.add("drop");
+  });
+  side.addEventListener("drop", (e) => {
+    if (dragCat) {
+      const row = e.target.closest(".srow[data-cat]:not([data-pinrow])");
+      const where = row && (row.dataset.dropWhere || catDropWhere(e, row));
+      const moving = dragCat;
+      dragCat = null;
+      side.classList.remove("dragging-cat");
+      clearDropClasses();
+      if (!row || !where || row.dataset.cat === moving) return;
+      e.preventDefault();
+      L.placeCat(moving, row.dataset.cat, where);
+      return;
+    }
+    const row = paperDropTarget(e);
+    if (!row) return;
+    e.preventDefault();
+    const pickedIds = L.picking && L.picked.has(dragId) ? Array.from(L.picked) : [dragId];
+    side.classList.remove("dragging");
+    row.classList.remove("drop");
+    if (row.dataset.add !== undefined) return startAdd(pickedIds.length > 1 ? pickedIds : dragId, row);
+    const its = pickedIds.map(L.byId).filter(Boolean);
     const v = row.dataset.view, c = row.dataset.cat, n = its.length;
     if (v === "starred") { L.patchMany(its.filter((i) => !i.starred).map((i) => [i.id, { starred: true }])); PR.toast(n > 1 ? PR.t("{n} 篇已加星标", { n }) : PR.t("已加星标")); }
     else if (STATUS[v]) { L.patchMany(its.filter((i) => i.status !== v).map((i) => [i.id, { status: v }])); PR.toast(n > 1 ? PR.t("{n} 篇已标为{status}", { n, status: STATUS[v] }) : PR.t("已标为{status}", { status: STATUS[v] })); }

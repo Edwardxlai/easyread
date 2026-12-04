@@ -57,6 +57,7 @@
     <div class="list-head">
       <h1 id="viewTitle">全部论文</h1>
       <span class="count" id="count"></span>
+      <button class="folder-pill" id="folderStatusBtn" type="button" hidden></button>
       <span class="grow"></span>
       <button class="btn sm line danger" id="stopAllBtn" hidden></button>
       <button class="btn sm line" id="pickBtn" disabled></button>
@@ -71,11 +72,6 @@
           <option value="title">标题</option>
         </select>
       </label>
-    </div>
-    <div id="projectOptions" hidden>
-      <button class="btn sm line" type="button" data-folder-link></button>
-      <span class="project-path"></span>
-      <label class="project-auto"><input type="checkbox" data-folder-translate><span></span></label>
     </div>
     <div id="list" class="list" role="listbox" tabindex="0"></div>
   </main>

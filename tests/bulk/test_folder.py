@@ -77,6 +77,22 @@ class FolderTest(unittest.TestCase):
         self.assertIn(["论文", "论文/NLP"], tags)  # 两个文件夹里是同一个 PDF：一篇论文，两个分类
         self.assertEqual(saved["library"]["cats"], ["论文", "论文/CV", "论文/CV/YOLO", "论文/NLP"])
 
+    def test_folder_auto_translate_works_without_local_path_and_on_join(self):
+        app = MagicMock()
+        app.lib = Library(self.root / "lib2")
+        with patch("easyread.bulk.folder_watch.config.HOME", self.root), \
+                patch("easyread.bulk.folder_watch.config.load", return_value={"engine": "codex"}):
+            watch = FolderWatch(app)
+            watch.configure_project("", False, auto_translate=True, category="精读")
+            self.assertEqual(len(watch.projects()), 1)
+            self.assertEqual(watch.projects()[0]["path"], "")
+            self.assertTrue(watch.projects()[0]["auto_translate"])
+            ws, _ = app.lib.create_from_pdf(pdf_bytes("hello"), "hello.pdf")
+            self.assertTrue(watch.maybe_translate_joined(ws, {"精读"}))
+            app.jobs.enqueue.assert_called_once_with(ws, translate_after=True, scope=None)
+            watch.configure_project("", False, auto_translate=False, category="精读")
+            self.assertEqual(watch.projects(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

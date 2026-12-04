@@ -71,4 +71,4 @@ easyread://open?id=<论文 id>
 
 文献库通过 `POST /api/library/project-folder` 提交绝对路径 `path`、布尔值 `enabled`、可选的项目标识 `workspace` 和布尔值 `auto_translate`。同一项目可以更换或解除目录关联。开启自动翻译时，已存在的 PDF 只收录，之后新增且写入完整的 PDF 进入常规翻译队列。`GET /api/library` 的 `projects` 返回项目标识和开关状态。
 
-传入可选的 `category`（自建分类的完整路径）即可为该分类关联目录。分类绑定使用 `category`，已有独立项目可使用 `workspace`。项目的 `category` 随 `GET /api/library` 返回。分类改名、移动或删除时，`POST /api/library/project-category` 接收 `source` 和 `target`，按整棵子树更新监听，删除时传 `target: null`。
+传入可选的 `category`（文件夹名称）即可为该文件夹保存本地关联路径或独立开启 `auto_translate`（无本地路径时 `enabled: false, path: ""` 仅保存自动翻译规则）。当论文通过条目更新、智能归类或当前文件夹内导入新加入开启了 `auto_translate` 的文件夹时，未翻译的论文也会自动进入常规翻译队列。文件夹改名或删除时，`POST /api/library/project-category` 接收 `source` 和 `target` 更新规则，删除时传 `target: null`。

@@ -111,13 +111,17 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError(tr("文件太大"))
         return self.rfile.read(n) if n else b""
 
-    def _import_result(self, ws, fresh, translate_after, scope, read=False, model="", target="", translation_extra="", citation=None):
+    def _import_result(self, ws, fresh, translate_after, scope, read=False, model="", target="", translation_extra="", citation=None, category=""):
+        fw = getattr(self.app, "folder_watch", None)
+        added_cat, translate_after = fw.apply_import_category(ws, category, translate_after, read) if fw else (False, translate_after)
         # A failed first preparation still leaves a library entry. Re-importing
         # that PDF must retry preparation instead of silently skipping it.
         paper = ws.load("paper") or {}
         job = ws.load("job") or {}
         active = job.get("state") in ("queued", "running")
         queued = fresh or (not paper.get("meta", {}).get("pages") and not active)
+        if not queued and added_cat and translate_after and not read and fw and fw.maybe_translate_joined(ws, [category]):
+            return self._json(200, {"id": ws.id, "new": fresh, "queued": True})
         translation = None
         if citation and translate_after:
             translation = citation_import.translation_state(paper, job)
@@ -346,12 +350,14 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("这篇文献正在生成 PDF，不能重复上传")
             ws, fresh = lib.create_from_pdf(data, q.get("name", "paper.pdf"), keep_filename=q.get("keep_filename") == "1")
             return self._import_result(ws, fresh, q.get("translate", "1") == "1", q.get("scope"),
-                                       read=q.get("read") == "1", model=q.get("model", ""), target=q.get("target", ""), translation_extra=q.get("translation_extra", ""))
+                                       read=q.get("read") == "1", model=q.get("model", ""), target=q.get("target", ""),
+                                       translation_extra=q.get("translation_extra", ""), category=q.get("category", "") if q.get("babeldoc") != "1" else "")
         if path in ("/api/import-url", "/api/import-arxiv"):
             body = json.loads(self._body() or b"{}")
             ws, fresh = lib.import_reference(body.get("ref", ""), body.get("kind", "auto"))
             return self._import_result(ws, fresh, bool(body.get("translate", True)), body.get("scope"),
-                                       read=bool(body.get("read")), model=str(body.get("model") or ""), target=str(body.get("target") or ""), translation_extra=body.get("translation_extra", ""))
+                                       read=bool(body.get("read")), model=str(body.get("model") or ""), target=str(body.get("target") or ""),
+                                       translation_extra=body.get("translation_extra", ""), category=str(body.get("category") or ""))
         if path in settings_api.POST:  # 设置页：保存配置、模型名单、试一下、取模型列表
             return self._json(200, settings_api.POST[path](json.loads(self._body() or b"{}")))
         if path == "/api/prefs":

@@ -42,13 +42,53 @@ class FolderWatch:
 
     def projects(self):
         with self.lock:
-            return [{"id": entry["project"], "path": entry["path"],
-                     "name": Path(entry["path"]).name or entry["path"],
-                     "workspace": entry.get("workspace"), "category": entry.get("category"),
-                     "auto_translate": entry.get("auto_translate", False),
-                     "papers": sorted(set(entry["members"].values())),
-                     "scan": self.project_scans.get(key, {"state": "scanning"})}
-                    for key, entry in self._roots().items() if "project" in entry]
+            out = []
+            for key, entry in self._roots().items():
+                if "project" not in entry:
+                    continue
+                raw_path = entry.get("path") or ""
+                out.append({
+                    "id": entry["project"],
+                    "path": raw_path,
+                    "name": (Path(raw_path).name or raw_path) if raw_path else (entry.get("category") or ""),
+                    "workspace": entry.get("workspace"),
+                    "category": entry.get("category"),
+                    "auto_translate": entry.get("auto_translate", False),
+                    "papers": sorted(set(entry.get("members", {}).values())),
+                    "scan": self.project_scans.get(key, {"state": "scanning"}) if raw_path else {"state": "ready"},
+                })
+            return out
+
+    def should_auto_translate(self, categories) -> bool:
+        cats = {c.strip() for c in (categories or []) if isinstance(c, str) and c.strip()}
+        if not cats:
+            return False
+        with self.lock:
+            return any(
+                entry.get("category") in cats and entry.get("auto_translate", False)
+                for entry in self._roots().values()
+            )
+
+    def maybe_translate_joined(self, ws, categories) -> bool:
+        if not self.should_auto_translate(categories) or config.load().get("engine") == "none":
+            return False
+        paper = ws.load("paper") or {}
+        job = ws.load("job") or {}
+        if translation_state(paper, job) != "queued":
+            return False
+        scope = "all" if (paper.get("meta") or {}).get("source_type") == "web" else None
+        self.app.jobs.enqueue(ws, translate_after=True, scope=scope)
+        return True
+
+    def apply_import_category(self, ws, category: str, translate_after: bool, read: bool) -> tuple[bool, bool]:
+        cat = str(category or "").strip()[:120]
+        if not cat:
+            return False, translate_after
+        before = set((ws.load("item") or {}).get("tags") or [])
+        ws.patch_item({"add_category": cat})
+        if not translate_after and not read and self.should_auto_translate([cat]) and config.load().get("engine") != "none":
+            translate_after = True
+        return cat not in before, translate_after
 
     def configure_project(self, path, enabled, workspace=None, auto_translate=None, category=None):
         if workspace is not None and (not isinstance(workspace, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", workspace)):
@@ -57,6 +97,28 @@ class FolderWatch:
             raise ValueError("auto_translate must be a boolean")
         if category is not None and (not isinstance(category, str) or not category.strip() or workspace):
             raise ValueError("Invalid category")
+        raw_path = str(path or "").strip()
+        if category and (not enabled or not raw_path):
+            if enabled and not raw_path and auto_translate is None:
+                raise ValueError(tr("找不到这个文件夹：{path}", path=path))
+            key = "project:category:" + category
+            ident = sha256_bytes(os.fsencode(key))[:24]
+            with self.lock:
+                roots = self._roots().copy()
+                old = roots.get(key)
+                if old:
+                    ident = old["project"]
+                keep_auto = auto_translate if auto_translate is not None else False
+                self.previous.pop(key, None)
+                self.project_scans.pop(key, None)
+                if keep_auto:
+                    roots[key] = {"project": ident, "path": "", "category": category, "auto_translate": True,
+                                  "done": {}, "members": {}, "link": False, "keep_filename": False}
+                else:
+                    roots.pop(key, None)
+                if roots != self._roots():
+                    self._save(roots)
+            return ident
         root = Path(path).expanduser()
         if not root.is_absolute():
             raise ValueError(tr("找不到这个文件夹：{path}", path=path))
@@ -71,7 +133,7 @@ class FolderWatch:
             old = roots.get(key)
             if old:
                 ident = old["project"]
-            same = old is not None and Path(old["path"]) == root
+            same = old is not None and bool(old.get("path")) and Path(old["path"]) == root
             if enabled:
                 if not root.is_dir() and not (same and auto_translate is False):
                     raise ValueError(tr("找不到这个文件夹：{path}", path=path))
@@ -86,7 +148,7 @@ class FolderWatch:
                 if auto_translate is not None and auto_translate != entry.get("auto_translate", False):
                     entry["auto_translate"] = auto_translate
                     # Snapshot the files already present when the user turns the switch on.
-                    entry["translate_baseline"] = folder_files.walk(root)[1] if auto_translate else {}
+                    entry["translate_baseline"] = folder_files.walk(root)[1] if auto_translate and root.is_dir() else {}
                 if entry != old:
                     roots[key] = entry
                     self._save(roots)
@@ -108,12 +170,11 @@ class FolderWatch:
             changed = {}
             for key, entry in self._roots().items():
                 name = entry.get("category", "")
-                if name != source and not name.startswith(source + "/"):
+                if name != source:
                     continue
                 roots.pop(key)
                 if target:
-                    new_name = target + name[len(source):]
-                    changed["project:category:" + new_name] = {**entry, "category": new_name}
+                    changed["project:category:" + target] = {**entry, "category": target}
             if roots != self._roots():
                 if changed.keys() & roots.keys():
                     raise ValueError(tr("已经有叫“{name}”的分类", name=target))
@@ -183,7 +244,7 @@ class FolderWatch:
     def _scan(self, key):
         with self.lock:
             watch = self._roots().get(key)
-        if not watch:
+        if not watch or not watch.get("path"):
             return
         root = Path(watch["path"])
         try:
