@@ -79,9 +79,9 @@ def missing_continuation(ws: Workspace, batch: list[int], blocks: list[dict]) ->
     return None
 
 
-def displaced_heading(ws: Workspace, batch: list[int], blocks: list[dict]) -> int | None:
+def displaced_heading(ws: Workspace, batch: list[int], blocks: list[dict], *, opening=None) -> int | None:
     """A section ends a page, followed by a prose introduction and two separate items."""
-    for n in sorted(set(batch) | {p + 1 for p in batch}):
+    for n in ([opening] if opening is not None else sorted(set(batch) | {p + 1 for p in batch})):
         if n < 2:
             continue
         previous = _source(ws, n - 1).strip()

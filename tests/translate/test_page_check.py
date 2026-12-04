@@ -1,12 +1,13 @@
 """一批几页里模型整页漏掉一页（#55）：漏的页不算译完，单独再译一次。  python -m unittest tests.translate.test_page_check"""
 import json
+import re
 import shutil
 import threading
 import unittest
 from unittest import mock
 
 from easyread.engines import engines
-from easyread.translate import page_check, translate
+from easyread.translate import page_boundary, page_check, translate
 from tests.translate.test_translate import make_ws
 
 PAGE2 = ("Install the filter cartridge before turning on the water supply. Rotate the housing clockwise until it locks, "
@@ -92,7 +93,8 @@ class RetryMissingPageTest(unittest.TestCase):
 
         def run(cfg, prompt, cwd, images=None, cancel=None, meter=None):
             calls.append(prompt)
-            return json.dumps({"blocks": replies[len(calls) - 1]})
+            reply = replies[len(calls) - 1]
+            return json.dumps(reply if isinstance(reply, dict) else {"blocks": reply})
         with mock.patch.object(engines, "run", side_effect=run):
             failed = translate.translate_pages(self.ws, self.cfg, [1, 2], threading.Event(), lambda *a: None)
         return failed, calls, self.ws.load("paper")["translation"]["done_pages"]
@@ -123,10 +125,10 @@ class RetryMissingPageTest(unittest.TestCase):
         self.assertEqual(page_check.displaced_heading(self.ws, [1], [block(1)]), 1)
         listing = {"type": "list", "page": 2, "items": [{"en": item} for item in items]}
         self.assertEqual(page_check.displaced_heading(self.ws, [1], [heading]), 1)
-        good = [block(1, "Let us begin."), heading, block(2, intro), listing]
-        failed, calls, done = self.run_pages([[block(1), fused], good])
-        self.assertEqual((failed, len(calls), sorted(done)), ({}, 2, [1, 2]))
-        self.assertEqual([b["type"] for b in self.ws.load("paper")["blocks"]], ["para", "heading", "para", "list"])
+        failed, calls, done = self.run_pages([[block(1), fused]])
+        self.assertEqual((failed, len(calls), sorted(done)), ({}, 1, [1, 2]))
+        self.assertEqual(self.ws.load("paper")["blocks"][1]["en"], fused["en"])
+        self.assertTrue(self.ws.load("discussion")["entries"])
 
     def test_skipped_page_opening_before_heading(self):
         end = "Readers can find the correct volume because"
@@ -145,11 +147,17 @@ class RetryMissingPageTest(unittest.TestCase):
         failed, calls, done = self.run_pages([bad, bad])
         self.assertEqual(len(calls), 2)
         self.assertTrue(failed)
-        self.assertEqual(done, [])
-        complete = [block(1, end + " " + opening), heading]
-        failed, calls, done = self.run_pages([bad, complete])
-        self.assertEqual((failed, len(calls), sorted(done)), ({}, 2, [1, 2]))
+        self.assertEqual(done, [1, 2])
+        self.assertEqual(list(failed), [2])
+        self.assertEqual(self.ws.load("paper")["translation"]["boundary_pending"], [2])
+        with mock.patch.object(engines, "run", return_value='{"zh":"完整的一句。"}') as repair:
+            failed = translate.translate_pages(self.ws, self.cfg, [], threading.Event(), lambda *a: None, repair_only=[2])
+        self.assertEqual(failed, {})
+        self.assertEqual(repair.call_count, 1)
+        self.assertIn(end + " " + opening, repair.call_args.args[1])
+        self.assertNotIn(title, repair.call_args.args[1])
         self.assertIn(opening, self.ws.load("paper")["blocks"][0]["en"])
+        self.assertEqual(self.ws.load("paper")["translation"]["boundary_pending"], [])
 
     def test_parallel_boundary_repairs_the_last_batch_in_either_commit_order(self):
         tail = "We stopped at the old railway station to collect"
@@ -159,11 +167,12 @@ class RetryMissingPageTest(unittest.TestCase):
             (self.ws.root / "extract" / f"page-{page:03}.txt").write_text(text, encoding="utf-8")
         self.cfg.update(batch_pages=1, concurrency=2)
         for first in (1, 2):
-            for duplicate in (False, True):
-                with self.subTest(first=first, duplicate=duplicate):
+            for left, right in ((True, False), (False, False), (True, True), (False, True)):
+                with self.subTest(first=first, left=left, right=right):
                     self.ws.update("paper", lambda p: p.update(blocks=[], translation={"done_pages": []}))
                     committed = threading.Event()
                     calls = {1: [], 2: []}
+                    repairs = []
                     original_merge = translate.merge_blocks
 
                     def merge(ws, data, **kwargs):
@@ -173,30 +182,36 @@ class RetryMissingPageTest(unittest.TestCase):
                         return result
 
                     def run(cfg, prompt, *args):
+                        if "待译原文：" in prompt:
+                            self.assertEqual(sorted(self.ws.load("paper")["translation"]["done_pages"]), [1, 2])
+                            self.assertIn(tail + " " + seam, prompt)
+                            self.assertNotIn(next_para, prompt)
+                            self.assertFalse(args[1])
+                            repairs.append(prompt)
+                            return json.dumps({"zh": "我们在车站采集了站台上的样本。"})
                         page = int(prompt.split("这次只处理第 ")[1].split(" ")[0])
                         calls[page].append(prompt)
                         if page != first:
                             self.assertTrue(committed.wait(3))
-                        retry = len(calls[page]) == 2
-                        include = not duplicate if retry else duplicate
-                        source = tail if page == 1 else next_para
-                        if include:
-                            source = tail + " " + seam if page == 1 else seam + " " + next_para
-                        item = block(page, source)
-                        item["zh"] = ("车站" if page == 1 else "标签") + ("站台上的样本" if include else "")
+                        if page == 1:
+                            item = block(1, tail + " " + seam if left else tail)
+                            item["zh"] = "我们在车站采集了站台上的样本。" if left else "我们在车站采集"
+                        else:
+                            item = block(2, seam + " ‖ " + next_para if right else next_para)
+                            item["zh"] = "站台上的样本。‖标签已记录。" if right else "标签已记录。"
                         return json.dumps({"blocks": [item]})
 
                     with mock.patch.object(translate, "merge_blocks", merge), mock.patch.object(engines, "run", run):
                         failed = translate.translate_pages(self.ws, self.cfg, [1, 2], threading.Event(), lambda *a: None)
                     self.assertEqual(failed, {})
-                    self.assertEqual(len(calls[first]), 1)
-                    self.assertEqual(len(calls[3 - first]), 2)
-                    hint = "相邻已保存的页面已包含这段，本批略过" if duplicate else "本批在原文和译文中完整保留一次"
-                    self.assertIn(f"「{seam}」：{hint}", calls[3 - first][-1])
+                    self.assertEqual([len(calls[i]) for i in (1, 2)], [1, 1])
+                    self.assertEqual(len(repairs), int(not left and not right))
                     paper = self.ws.load("paper")
                     self.assertEqual(sorted(paper["translation"]["done_pages"]), [1, 2])
                     self.assertEqual(" ".join(b["en"] for b in paper["blocks"]), " ".join([tail, seam, next_para]))
                     self.assertEqual(sum(b["zh"].count("站台上的样本") for b in paper["blocks"]), 1)
+                    self.assertEqual(paper["blocks"][1]["en"], next_para)
+                    self.assertEqual(paper["blocks"][1]["zh"], "标签已记录。")
 
     def test_standalone_opening_is_kept_on_its_page(self):
         first = "The previous experiment ended before the weekend."
@@ -205,9 +220,45 @@ class RetryMissingPageTest(unittest.TestCase):
         for page, text in [(1, first), (2, opening + "\n\n" + later)]:
             (self.ws.root / "extract" / f"page-{page:03}.txt").write_text(text, encoding="utf-8")
         failed, calls, done = self.run_pages([[block(1, first), block(2, later)],
-                                              [block(1, first), block(2, opening + " " + later)]])
+                                              {"zh": "第二个实验测量了温度的影响。"}])
         self.assertEqual((failed, len(calls), sorted(done)), ({}, 2, [1, 2]))
         self.assertIn(opening, calls[1])
+        self.assertNotIn(later, calls[1])
+        self.assertEqual([b["en"] for b in self.ws.load("paper")["blocks"]], [first, opening, later])
+
+    def test_first_worker_went_one_sentence_too_far_in_same_paragraph(self):
+        left, seam = "We stored the samples", "overnight."
+        extra, later = "The sample labels were recorded.", "Temperature was measured after transport."
+        (self.ws.root / "extract/page-001.txt").write_text(left, encoding="utf-8")
+        (self.ws.root / "extract/page-002.txt").write_text(" ".join([seam, extra, later]), encoding="utf-8")
+        self.cfg["batch_pages"] = 1
+        ahead = {**block(1, f"{left} {seam} ‖ {extra}"), "zh": "样品放了一夜。‖记录了标签。"}
+        failed, calls, _ = self.run_pages([[ahead], [block(2, later)]])
+        self.assertEqual((failed, len(calls)), ({}, 2))
+        result = self.ws.load("paper")["blocks"]
+        self.assertEqual([(b["page"], b["en"]) for b in result], [(1, left + " " + seam), (2, extra), (2, later)])
+        self.assertEqual(result[1]["zh"], "记录了标签。")
+
+    def test_confirmed_sentences_are_checkpointed_individually(self):
+        left = "We collected the samples"
+        end = "before sunset."
+        first = "All labels were recorded before departure."
+        second = "We also measured the temperature at the station."
+        later = "Their final destination was the central laboratory."
+        (self.ws.root / "extract/page-001.txt").write_text(left, encoding="utf-8")
+        (self.ws.root / "extract/page-002.txt").write_text("\n".join([end, first, second, later]), encoding="utf-8")
+        failed, calls, done = self.run_pages([[block(1, left + " " + end), block(2, later)], {"zh": "记录了标签。"}, {}])
+        self.assertEqual((list(failed), done), ([2], [1, 2]))
+        self.assertIn(first, calls[1])
+        self.assertNotIn(second, calls[1])
+        self.assertIn(second, calls[2])
+        self.assertEqual([b["en"] for b in self.ws.load("paper")["blocks"]], [left + " " + end, first, later])
+        with mock.patch.object(engines, "run", return_value='{"zh":"测量了温度。"}') as run:
+            self.assertEqual(translate.translate_pages(self.ws, self.cfg, [], threading.Event(), lambda *a: None, repair_only=[2]), {})
+        self.assertEqual(run.call_count, 1)
+        self.assertIn(second, run.call_args.args[1])
+        self.assertNotIn(first, run.call_args.args[1])
+        self.assertEqual([b["en"] for b in self.ws.load("paper")["blocks"]], [left + " " + end, first, second, later])
 
     def test_a_sentence_printed_on_both_pages_can_appear_twice(self):
         source = "These conditions apply throughout the following experiment."
@@ -215,6 +266,46 @@ class RetryMissingPageTest(unittest.TestCase):
             (self.ws.root / "extract" / f"page-{page:03}.txt").write_text(source, encoding="utf-8")
         failed, calls, done = self.run_pages([[block(1, source), block(2, source)]])
         self.assertEqual((failed, len(calls), sorted(done)), ({}, 1, [1, 2]))
+
+    def test_28_pages_survive_a_quota_error_repairing_page_15(self):
+        ws = make_ws(28)
+        self.addCleanup(shutil.rmtree, ws.root, ignore_errors=True)
+        pages = list(range(1, 29))
+        texts = {n: f"Experiment {n} recorded measurements for this group." for n in pages}
+        texts[14] = "We kept the prepared samples"
+        tail = "overnight."
+        for page, source in texts.items():
+            printed = tail + " " + source if page == 15 else source
+            (ws.root / "extract" / f"page-{page:03d}.txt").write_text(printed, encoding="utf-8")
+        seen, repairs = [], []
+        def run(cfg, prompt, cwd, images, cancel, meter):
+            batch = re.search(r"这次只处理第 ([\d, ]+) 页", prompt)
+            if batch:
+                batch_pages = list(map(int, batch[1].split(",")))
+                seen.extend(batch_pages)
+                return json.dumps({"blocks": [block(n, texts[n]) for n in batch_pages]})
+            self.assertEqual(ws.load("paper")["translation"]["done_pages"], pages)
+            self.assertIn(texts[14] + " " + tail, prompt)
+            self.assertNotIn(texts[15], prompt)
+            self.assertFalse(images)
+            repairs.append(prompt)
+            if len(repairs) == 1:
+                raise engines.EngineError("usage limit")
+            return json.dumps({"zh": "我们将制备好的样品留置过夜。"})
+        with mock.patch.object(engines, "run", run):
+            failed = translate.translate_pages(ws, dict(self.cfg, concurrency=4), pages, threading.Event(), lambda *a: None)
+            self.assertEqual(failed, {15: "usage limit"})
+            saved = ws.load("paper")
+            self.assertEqual(saved["translation"]["boundary_pending"], [15])
+            self.assertEqual(sorted(seen), pages)
+            self.assertEqual(translate.translate_pages(ws, self.cfg, [], threading.Event(), lambda *a: None, repair_only=[15]), {})
+        final = ws.load("paper")
+        self.assertEqual(len(repairs), 2)
+        self.assertEqual(len(seen), 28)
+        self.assertEqual(final["translation"]["boundary_pending"], [])
+        self.assertEqual(final["blocks"][:13] + final["blocks"][14:], saved["blocks"][:13] + saved["blocks"][14:])
+        self.assertEqual(final["blocks"][13]["en"], texts[14] + " " + tail)
+        self.assertEqual(final["blocks"][13]["zh"], "我们将制备好的样品留置过夜。")
 
     def test_second_paragraph_before_the_heading_missing_after_a_correct_continuation(self):
         tail = "The previous experiment was repeated because"
@@ -228,13 +319,14 @@ class RetryMissingPageTest(unittest.TestCase):
         complete_first = block(1, tail + " " + continuation)
         # The second page arrives first: retry the omitted independent paragraph
         # on that page without asking for the continuation expected from page 1.
-        with self.assertRaises(translate.page_boundary.BoundaryMismatch) as caught:
-            translate.page_boundary.check(self.ws, [2], [heading])
+        with self.assertRaises(page_boundary.BoundaryMismatch) as caught:
+            page_boundary.check(self.ws, [2], [heading])
         self.assertIn(paragraph, caught.exception.correction)
         self.assertNotIn(continuation, caught.exception.correction)
         failed, calls, done = self.run_pages([[complete_first, heading],
-                                              [complete_first, block(2, paragraph), heading]])
+                                              {"zh": "晨班火车抵达前采集了新样本。"}])
         self.assertEqual((failed, len(calls), sorted(done)), ({}, 2, [1, 2]))
+        self.assertEqual([b["en"] for b in self.ws.load("paper")["blocks"]], [complete_first["en"], paragraph, title])
 
 
 if __name__ == "__main__":

@@ -396,7 +396,7 @@ class BoundaryContract(unittest.TestCase):
         with self.assertRaises(page_boundary.BoundaryMismatch):
             self.check([heading, block(7, LATER)])
 
-    def test_single_and_two_page_batches_save_only_complete_results(self):
+    def test_single_and_two_page_batches_preserve_body_when_sentence_repair_fails(self):
         for pages in ([7], [7, 8]):
             for complete in (False, True):
                 with self.subTest(pages=pages, complete=complete):
@@ -413,14 +413,14 @@ class BoundaryContract(unittest.TestCase):
                             {"engine": "openai", "batch_pages": 2, "concurrency": 1, "openai": {"vision": False}},
                             pages, threading.Event(), lambda *args: None)
                     paper = self.ws.load("paper")
-                    self.assertEqual(sorted(failed), [] if complete else pages)
+                    self.assertEqual(sorted(failed), [] if complete else [7])
                     self.assertEqual(engine.call_count, 1 if complete else 2)
-                    self.assertEqual(sorted(paper["translation"]["done_pages"]), [6, *pages] if complete else [6])
-                    self.assertEqual({b["page"] for b in paper["blocks"]}, {6, *pages} if complete else {6})
+                    self.assertEqual(sorted(paper["translation"]["done_pages"]), [6, *pages])
+                    self.assertEqual({b["page"] for b in paper["blocks"]}, {6, *pages})
                     if not complete:
                         retry = engine.call_args.args[1]
-                        self.assertIn(f"「{BODY}」", retry)
-                        self.assertNotIn(f"「E. {TITLE}", retry)
+                        self.assertIn(BODY, retry)
+                        self.assertNotIn(TITLE, retry)
 
     def test_parallel_heading_body_is_owned_by_its_page_in_either_commit_order(self):
         left = "The preceding experiment was completed because"

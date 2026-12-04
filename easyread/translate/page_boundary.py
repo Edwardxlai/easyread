@@ -1,7 +1,8 @@
-"""Check the source text at a page break before the second batch is committed."""
+"""Compare the printed page opening with the source text saved on both sides."""
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass
 import html
 import re
 
@@ -113,7 +114,7 @@ def _after_heading(source, blocks):
     return _after_printed_blocks(source, blocks)[0]
 
 
-def _opening(source: str, start=0, end=None, boundaries=frozenset(), listed=False):
+def _opening(source: str, start=0, end=None, boundaries=frozenset(), listed=False, short_tail=False):
     """Use complete prose sentences. Stop before a heading, caption, equation or list."""
     lines = []
     length = 0
@@ -131,7 +132,7 @@ def _opening(source: str, start=0, end=None, boundaries=frozenset(), listed=Fals
             break
         if not line[0].isalpha() or re.match(r"(?:Fig(?:ure)?\.?|Table|Algorithm)\s+(?:\d|[IVXLCDM]+\b)", line, re.I):
             break
-        if len(line.split()) < 5 and not line.endswith((".", "!", "?", ":", ",", "-")):
+        if len(line.split()) < 5 and not line.endswith((".", "!", "?", ":", ",", "-")) and not short_tail:
             break
         lines.append(line)
         length += len(line)
@@ -142,7 +143,7 @@ def _opening(source: str, start=0, end=None, boundaries=frozenset(), listed=Fals
     for end in [*sentences.split_en(text), len(text)]:
         phrase = text[start:end].strip()
         start = end
-        if (phrase.rstrip('"”’)]').endswith((".", "!", "?")) and len(phrase.split()) >= 5
+        if (phrase.rstrip('"”’)]').endswith((".", "!", "?")) and (len(phrase.split()) >= 5 or short_tail)
                 and len(phrase) <= 600 and not re.search(r"[\[\]{}=$\\|]", phrase)):
             yield phrase
 
@@ -160,10 +161,58 @@ def _before_heading(source: str, blocks: list[dict], boundaries=frozenset(), lis
         yield from _opening(source, paragraph.end(), heading.start(), boundaries, listed)
 
 
-def check(ws, batch: list[int], blocks: list[dict], references=()) -> None:
+def _until_next_block(source, phrase, blocks, boundaries):
+    """Recover immediately following sentences only within a gap bounded by saved text."""
+    match = re.search(r"\s+".join(map(re.escape, phrase.split())), source)
+    if not match:
+        return
+    start = match.end()
+    ends = []
+    for b in blocks:
+        # An earlier repair may have filled only the first sentence of this
+        # gap before interruption. Its insertion is not the end of the gap.
+        if b.get("id", "").startswith("boundary-"):
+            continue
+        words = _comparison_text(b).split()[:8]
+        if not words:
+            continue
+        anchor = re.search(r"\s+".join(map(re.escape, words)), source[start:start + 1200])
+        if anchor:
+            ends.append(start + anchor.start())
+    if not ends:
+        return
+    end = min(ends)
+    if any(start <= offset < end for offset in boundaries):
+        return
+    gap = " ".join(source[start:end].split())
+    if not gap or not gap[0].isupper() or re.search(r"[\[\]{}=$\\|]|(?:Figure|Table|Algorithm)\s+\d+\s*:", gap):
+        return
+    begin = 0
+    for cut in [*sentences.split_en(gap), len(gap)]:
+        sentence = gap[begin:cut].strip()
+        if not (sentence and sentence[0].isupper() and sentence.rstrip('"”’)]').endswith((".", "!", "?"))
+                and 2 <= len(sentence.split()) and len(sentence) <= 600):
+            return
+        yield sentence
+        begin = cut
+
+
+@dataclass(frozen=True)
+class Finding:
+    page: int
+    phrase: str
+    independent: bool
+    copies: int
+    printed: str
+    left_source: str
+    already_saved: bool
+
+
+def findings(ws, batch, blocks, references=(), *, only_page=None, paper=None, ownership=False):
     neighbors = {p + d for p in batch for d in (-1, 1)} - set(batch)
     by_page = defaultdict(list)
-    paper = ws.load("paper")
+    if paper is None:
+        paper = ws.load("paper")
     for block in paper.get("blocks", []):
         if block.get("page") in neighbors:
             by_page[block["page"]].append(block)
@@ -176,7 +225,7 @@ def check(ws, batch: list[int], blocks: list[dict], references=()) -> None:
 
     source, glyphs = page_furniture.source_reader(ws.root / "extract")
 
-    for page in sorted(set(batch) | {p + 1 for p in batch}):
+    for page in ([only_page] if only_page is not None else sorted(set(batch) | {p + 1 for p in batch})):
         if page <= 1:
             continue
         if page not in by_page:
@@ -212,7 +261,7 @@ def check(ws, batch: list[int], blocks: list[dict], references=()) -> None:
         after_heading = prefix_kind == "heading"
         # Verify the preceding text is actual body prose. Running headers and
         # pages ending in bibliography entries, figures or tables are ambiguous.
-        last = next((b for b in reversed(previous) if not b.get("role")), {})
+        last = next((b for b in reversed(previous) if b.get("role") in (None, "", "abstract")), {})
         tail = printed_left[-24:]
         standalone = after_heading or (left_src.endswith((".", "!", "?")) and opening_src[:1].isupper())
         if not after_heading:
@@ -221,10 +270,15 @@ def check(ws, batch: list[int], blocks: list[dict], references=()) -> None:
                     continue
             elif not (page in batch and right and right[:24] in printed_right):
                 continue
-        instructions = []
         listed = any(b.get("type") == "list" for b in by_page[page])
-        phrases = dict.fromkeys(_opening(right_src, len(right_src) - len(opening_src),
-                                         boundaries=boundaries, listed=listed), standalone)
+        short_tail = bool(previous and not standalone and opening_src[:1].islower()
+                          and not left_src.rstrip().endswith((".", "!", "?", ":")))
+        phrases = {s: standalone or i > 0 for i, s in enumerate(_opening(
+            right_src, len(right_src) - len(opening_src), boundaries=boundaries, listed=listed, short_tail=short_tail))}
+        if ownership and phrases and not standalone:
+            last_phrase = next(reversed(phrases))
+            if _compact(last_phrase) not in right:
+                phrases.update(dict.fromkeys(_until_next_block(right_src, last_phrase, by_page[page], boundaries), True))
         phrases.update(dict.fromkeys(_before_heading(right_src, by_page[page], boundaries, listed), True))
         for phrase, new_paragraph in phrases.items():
             if not previous and not new_paragraph:
@@ -233,7 +287,9 @@ def check(ws, batch: list[int], blocks: list[dict], references=()) -> None:
             if printed_right.count(key) != 1 or key in printed_left:
                 continue
             copies = (left + right).count(key)
-            if copies == 1:
+            move_tail = short_tail and not new_paragraph and key in right and key not in left
+            move_next = new_paragraph and page in paper.get("translation", {}).get("boundary_starts", []) and key in left
+            if copies == 1 and not (ownership and (move_tail or move_next)):
                 continue
             # A complete new paragraph beginning on the next page belongs there.
             # Never ask a retry of the previous page to invent a new block for it.
@@ -242,7 +298,14 @@ def check(ws, batch: list[int], blocks: list[dict], references=()) -> None:
             saved = (left if page - 1 not in batch else "") + (right if page not in batch else "")
             if key in saved and key not in (right if page in batch else left):
                 continue  # Both duplicates are in stored data outside this batch.
-            action = "相邻已保存的页面已包含这段，本批略过" if key in saved else "本批在原文和译文中完整保留一次"
-            instructions.append(f"第 {page} 页页首「{phrase}」：{action}。其他正文照常保留。")
-        if instructions:
-            raise BoundaryMismatch(page, instructions)
+            yield Finding(page, phrase, new_paragraph, copies, right_src, left_src, key in saved)
+
+
+def check(ws, batch, blocks, references=()):
+    """Strict diagnostic for offline comparisons. A finding alone never rejects a model response."""
+    issues = list(findings(ws, batch, blocks, references))
+    if issues:
+        hints = [f"第 {f.page} 页页首「{f.phrase}」：" +
+                 ("相邻已保存的页面已包含这段，本批略过" if f.already_saved else "本批在原文和译文中完整保留一次")
+                 for f in issues if f.page == issues[0].page]
+        raise BoundaryMismatch(issues[0].page, hints)

@@ -53,6 +53,8 @@
 
 Settings auto-detect what's installed; "Test one sentence" tells you right away whether an engine works. If a translation finishes with some pages missing, select the paper in the library. The Translation panel groups failed pages by reason, such as a network error or an exhausted quota. You can retry just those pages in one click.
 
+When a sentence crosses a batch boundary, the first batch finishes it and the second starts at the next sentence, even in the same paragraph. EasyRead saves both pages before checking the boundary. A confirmed omission requests just the missing sentence. If quota runs out during this step, select **Retry boundary sentences only** when it resets. Ambiguous layouts can leave a note beside the text for comparison with the PDF.
+
 Papers are translated one at a time by default, with parallel batches still available within each paper. In Settings → Models → Translation, choose 1–4 concurrent papers and restart EasyRead to apply. Paper concurrency multiplies batch concurrency, increasing memory use and the risk of model rate limits; keeping the default of one paper is recommended. See the [configuration notes](paper-concurrency.md).
 
 ## Install

@@ -9,7 +9,7 @@ def enqueue(jobs, ws, body: dict) -> dict:
     last = ws.load("job") or {}
     pending = last.get("state") == "confirm"
     extra = instructions.validate(body.get("translation_extra", last.get("translation_extra", "")
-                                            if pending or body.get("failed") else ""))
+                                            if pending or body.get("failed") or body.get("boundaries") else ""))
     explicit = body.get("pages") is not None
     pages = paperdata.parse_pages(body["pages"]) if explicit else None
     cap_check = False
@@ -26,8 +26,13 @@ def enqueue(jobs, ws, body: dict) -> dict:
             if selected is not None:
                 pages = [n for n in pages if n in selected]
                 cap_check = False  # 用户已选择更小的明确范围。
-    if body.get("failed"):
-        pages = sorted(int(k) for k in (last.get("failed") or {})) or None
+    sentence_pages = []
+    if body.get("boundaries"):
+        pages = sentence_pages = sorted((ws.load("paper").get("translation") or {}).get("boundary_pending", []))
+        read, model, target = bool(last.get("read")), last.get("model") or "", last.get("target") or ""
+    elif body.get("failed"):
+        pages = sorted(int(k) for k in (last.get("failed") or {}))
+        sentence_pages = last.get("boundary_failed") or []
         read, model, target = bool(last.get("read")), last.get("model") or "", last.get("target") or ""
     elif body.get("en"):
         read = False
@@ -35,5 +40,6 @@ def enqueue(jobs, ws, body: dict) -> dict:
             pages = sorted(set((ws.load("paper").get("translation") or {}).get("en_pages", [])))
             cap_check = True  # 系统生成的页计划仍需确认；用户亲自填 pages 才豁免。
     jobs.enqueue(ws, pages=pages, translate_after=True, scope=scope, read=read, model=model,
-                 confirmed=body.get("confirmed") is True, target=target, cap_check=cap_check, translation_extra=extra)
+                 confirmed=body.get("confirmed") is True, target=target, cap_check=cap_check, translation_extra=extra,
+                 **({"sentence_pages": sentence_pages} if sentence_pages else {}))
     return {"ok": True}

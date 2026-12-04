@@ -218,7 +218,7 @@ class SkipHeadTest(unittest.TestCase):
             {"id": "p4-8", "type": "para", "page": 4, "en": "$^1$https://example.org/data/."})
         ctx = prompts._context(self.ws, [5, 6])
         self.assertIn("p4-7", ctx)  # 脚注排在最后也不拿它当上一段
-        self.assertIn("不要再输出这段续文", ctx)
+        self.assertIn("只跳过确实已经输出的跨页句", ctx)
         add({"id": "p4-9", "type": "para", "page": 4, "en": "Then the eval will need to contain at least"})
         ctx = prompts._context(self.ws, [5, 6])
         self.assertIn("停在了半句", ctx)  # 上一批没补完：续文要由这批译
