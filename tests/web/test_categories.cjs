@@ -3,47 +3,169 @@ const { test } = require("node:test");
 const { page } = require("../helpers/library_page.cjs");
 
 const papers = () => [
-  { id: "p1", title_zh: "甲", tags: ["ML/Transformer"], added: "2026-01-01", status: "unread" },
+  { id: "p1", title_zh: "甲", tags: ["水温观测"], added: "2026-01-01", status: "unread" },
   { id: "p2", title_zh: "乙", tags: ["ML"], added: "2026-01-02", status: "unread" },
   { id: "p3", title_zh: "丙", tags: ["MLOps"], added: "2026-01-03", status: "unread" },
 ];
-const boot = async () => { const p = page().library(papers(), ["ML/Transformer", "MLOps"]); await p.boot(); return p; };
+const boot = async () => { const p = page().library(papers(), ["水温观测", "ML", "MLOps"]); await p.boot(); return p; };
 const tags = (p, id) => Array.from(p.PR.lib.byId(id).tags);
 
-test("a parent category lists papers in its sub-categories too", async () => {
+test("folders filter exact members without subfolder hierarchy", async () => {
   const p = await boot(), L = p.PR.lib;
-  assert.deepEqual(Array.from(L.cats()), ["ML", "ML/Transformer", "MLOps"]);
+  assert.deepEqual(Array.from(L.cats()), ["水温观测", "ML", "MLOps"]);
   L.tag = "ML";
-  assert.deepEqual(L.filtered().map((i) => i.id).sort(), ["p1", "p2"]);
-  L.tag = "ML/Transformer";
-  assert.deepEqual(L.filtered().map((i) => i.id), ["p1"]);
+  assert.deepEqual(L.filtered().map((i) => i.id), ["p2"]);
 });
 
-test("renaming a parent carries its sub-categories and papers along", async () => {
+test("renaming a folder updates pinned state, active selection, and paper tags", async () => {
   const p = await boot(), L = p.PR.lib;
-  L.side.pinned = ["c:ML/Transformer"];
-  L.tag = "ML/Transformer";
-  L.renameCat("ML", "Deep");
-  assert.deepEqual(tags(p, "p1"), ["Deep/Transformer"]);
+  L.side.pinned = ["c:ML"];
+  L.tag = "ML";
+  await L.renameCat("ML", "Deep");
   assert.deepEqual(tags(p, "p2"), ["Deep"]);
   assert.deepEqual(tags(p, "p3"), ["MLOps"]);
-  assert.deepEqual(Array.from(L.side.pinned), ["c:Deep/Transformer"]);
-  assert.equal(L.tag, "Deep/Transformer");
+  assert.deepEqual(Array.from(L.side.pinned), ["c:Deep"]);
+  assert.equal(L.tag, "Deep");
 });
 
-test("moving a category under another keeps its leaf name; cannot move into itself", async () => {
+test("adding a folder flattens slashes instead of creating subfolders", async () => {
   const p = await boot(), L = p.PR.lib;
-  p.PR.toast = (msg) => { p.toasted = msg; };
-  L.moveCatTo("MLOps", "ML");
-  assert.deepEqual(tags(p, "p3"), ["ML/MLOps"]);
-  L.renameCat("ML", "ML/Transformer/Inner");
-  assert.match(p.toasted, /子分类/);
-  assert.deepEqual(tags(p, "p2"), ["ML"]);
+  await L.addCat(" NLP / BERT ", "p2");
+  assert.ok(L.cats().includes("NLP／BERT"));
+  assert.ok(!L.cats().includes("NLP"));
+  assert.deepEqual(tags(p, "p2"), ["ML", "NLP／BERT"]);
 });
 
-test("adding a sub-category builds the path under the parent", async () => {
+test("placeCat reorders flat folders without nesting", async () => {
   const p = await boot(), L = p.PR.lib;
-  L.addCat(" BERT ", "p2", "ML/Transformer");
-  assert.ok(L.cats().includes("ML/Transformer/BERT"));
-  assert.deepEqual(tags(p, "p2"), ["ML", "ML/Transformer/BERT"]);
+  L.placeCat("MLOps", "水温观测", "before");
+  assert.deepEqual(Array.from(L.cats()), ["MLOps", "水温观测", "ML"]);
+  L.placeCat("MLOps", "ML", "after");
+  assert.deepEqual(Array.from(L.cats()), ["水温观测", "ML", "MLOps"]);
+});
+
+test("sidebar hides hover menus on built-in views and keeps folder menu slim without subfolders", async () => {
+  const p = page();
+  p.library(papers(), ["水温观测"]);
+  const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+  const webJs = (f) => fs.readFileSync(path.join(__dirname, "../../easyread/web/js/", f), "utf8");
+  let capturedMenu = null;
+  const orig$ = p.PR.$;
+  p.PR.$ = (sel, root) => sel === ".side-input" ? null : orig$(sel, root);
+  p.PR.menu = (where, items) => { capturedMenu = items; };
+  p.PR.sideTreeHtml = (cats, o) => cats.map((c) => o.catRow(c, false, false)).join("");
+  p.PR.foldSlot = () => '<span class="tw"></span>';
+  p.PR.titles = (i) => ({ main: i.title_zh, short: i.title_zh });
+  const sideClicks = [];
+  p.node("#side").addEventListener = (name, fn) => { if (name === "click") sideClicks.push(fn); };
+  const ctx = { window: { PR: p.PR }, document: { body: p.node("body"), activeElement: p.node("active"), addEventListener() {}, querySelector() { return null; } }, matchMedia: () => ({ matches: false, addEventListener() {} }), setTimeout, clearTimeout };
+  vm.runInNewContext(webJs("library/sidebar.js"), ctx);
+  vm.runInNewContext(webJs("library/project-folders.js"), ctx);
+  vm.runInNewContext(webJs("library/detail.js"), ctx);
+  await p.boot();
+  p.PR.lib.useProjects([{ id: "proj1", category: "水温观测", path: "C:\\review\\水温观测", auto_translate: true, papers: ["p1"] }]);
+  p.PR.renderSide();
+  const sideHtml = p.node("#side").innerHTML;
+  assert.ok(!/data-view="reading"[^>]*>[\s\S]*?data-more/.test(sideHtml.split("<h3>")[0]), "内置状态行悬停不显示 ⋯");
+  assert.match(sideHtml, /draggable="true"/, "文件夹行支持鼠标直接拖拽");
+
+  // Trigger folder ⋯ menu on 水温观测
+  const catRowNode = { dataset: { cat: "水温观测" }, hasAttribute: () => false, closest(sel) { return sel === ".srow" ? this : null; } };
+  const moreNode = { dataset: {}, closest: (sel) => sel === "[data-more]" ? {} : sel === ".srow" ? catRowNode : null };
+  sideClicks.forEach((fn) => fn({ target: moreNode, preventDefault() {}, stopPropagation() {} }));
+  const folderLabels = Array.from(capturedMenu.filter((x) => x !== "-").map((x) => x.label));
+  assert.deepEqual(folderLabels, ["置顶", "文件夹设置…", "加入后自动翻译", "重命名", "导出引用", "删除文件夹"]);
+
+  p.PR.lib.tag = "水温观测";
+  p.PR.lib.renderProjectOptions(p.PR.lib.folderInfo("水温观测"));
+  assert.equal(p.node("#folderStatusBtn").hidden, false);
+  assert.match(p.node("#folderStatusBtn").innerHTML, /自动翻译/);
+  p.PR.lib.tag = "ML";
+  p.PR.lib.renderProjectOptions(null);
+  assert.equal(p.node("#folderStatusBtn").hidden, true, "普通无关联文件夹不显示多余横条或胶囊");
+
+  p.PR.rowMenu("p1", { closest: (sel) => sel === "#detail" ? {} : null });
+  const detailLabels = capturedMenu.filter((x) => x !== "-").map((x) => x.label);
+  assert.ok(!detailLabels.includes("打开阅读") && !detailLabels.includes("更多"), "详情 ⋯ 不重复已有按钮，也不套娃更多");
+  assert.ok(detailLabels.includes("移到回收站"));
+
+  p.PR.rowMenu("p1", { x: 10, y: 10 });
+  const rowLabels = capturedMenu.filter((x) => x !== "-").map((x) => x.label);
+  assert.ok(!rowLabels.includes("更多") && rowLabels.includes("移到回收站"), "列表右键一层铺平，无套娃更多");
+  const statusGroup = capturedMenu.find((x) => x && x.label === "切换状态…");
+  assert.ok(Array.isArray(statusGroup.items) && statusGroup.items.length === 3, "带箭头的分组使用子菜单数组而不是替换主菜单");
+});
+
+test("PR.menu expands submenu beside parent menu on hover and click without replacing parent menu", () => {
+  const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+  const webJs = (f) => fs.readFileSync(path.join(__dirname, "../../easyread/web/js/", f), "utf8");
+  const nodes = new Map();
+  const makeEl = (tag, attrs = {}) => {
+    const cls = new Set(String(attrs.class || "").split(/\s+/).filter(Boolean));
+    const attrMap = new Map(Object.entries(attrs));
+    const el = {
+      tagName: tag.toUpperCase(),
+      id: attrs.id || "",
+      innerHTML: "",
+      style: {},
+      offsetWidth: 200,
+      offsetHeight: 120,
+      dataset: {},
+      classList: {
+        add: (...cs) => cs.forEach((c) => cls.add(c)),
+        remove: (...cs) => cs.forEach((c) => cls.delete(c)),
+        contains: (c) => cls.has(c),
+      },
+      setAttribute: (k, v) => { attrMap.set(k, String(v)); if (k === "id") { el.id = String(v); nodes.set("#" + v, el); } },
+      getAttribute: (k) => attrMap.get(k) || null,
+      hasAttribute: (k) => attrMap.has(k),
+      getBoundingClientRect: () => ({ left: 100, right: 300, top: 80, bottom: 200 }),
+      contains: () => true,
+      querySelectorAll: () => [],
+    };
+    if (el.id) nodes.set("#" + el.id, el);
+    return el;
+  };
+  const doc = {
+    body: { appendChild(el) { if (el.id) nodes.set("#" + el.id, el); } },
+    createElement: (tag) => makeEl(tag),
+    querySelector: (sel) => {
+      if (sel === "#ctxsubmenu.open") {
+        const sm = nodes.get("#ctxsubmenu");
+        return sm && sm.classList.contains("open") ? sm : null;
+      }
+      return nodes.get(sel) || null;
+    },
+    querySelectorAll: () => [],
+    addEventListener() {},
+  };
+  const window = { PR: { t: (s) => s, lang: "zh" }, innerWidth: 1280, innerHeight: 800, addEventListener() {} };
+  vm.runInNewContext(webJs("common/util.js"), { window, document: doc, innerWidth: 1280, innerHeight: 800, location: { protocol: "http:" }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, setTimeout, clearTimeout });
+
+  let chosen = null;
+  window.PR.menu({ x: 100, y: 80 }, [
+    { label: "打开阅读", fn: () => { chosen = "read"; } },
+    { label: "切换状态…", items: [{ label: "在读", fn: () => { chosen = "reading"; } }] },
+  ]);
+  const main = nodes.get("#ctxmenu");
+  assert.ok(main.classList.contains("open"));
+  const parentHtmlBefore = main.innerHTML;
+
+  // Hovering (or clicking) the submenu row opens #ctxsubmenu while keeping #ctxmenu intact
+  const subRowBtn = makeEl("button", { "aria-haspopup": "menu", "aria-expanded": "false" });
+  subRowBtn.dataset = { i: "1" };
+  subRowBtn.closest = (sel) => sel === "[data-i]" ? subRowBtn : null;
+  main.onmouseover({ target: subRowBtn });
+  const sub = nodes.get("#ctxsubmenu");
+  assert.ok(sub && sub.classList.contains("open"), "悬停即在侧旁展开子菜单");
+  assert.ok(main.classList.contains("open") && main.innerHTML === parentHtmlBefore, "主菜单保持打开且内容不被替换");
+
+  main.onclick({ target: subRowBtn, stopPropagation() {} });
+  assert.ok(sub.classList.contains("open") && main.classList.contains("open"), "点击子菜单项也不会关掉或替换主菜单");
+
+  // Clicking a leaf inside #ctxsubmenu runs fn and closes both menus
+  const leafBtn = { dataset: { i: "0" }, disabled: false, closest: (sel) => sel === "[data-i]" ? leafBtn : null };
+  sub.onclick({ target: leafBtn });
+  assert.equal(chosen, "reading");
+  assert.ok(!main.classList.contains("open") && !sub.classList.contains("open"), "点击子菜单具体项后一起收起");
 });
