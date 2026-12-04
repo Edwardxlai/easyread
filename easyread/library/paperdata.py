@@ -258,3 +258,14 @@ def set_block_text(ws: Workspace, key: str, zh: str, sents=None) -> None:
 
 def dumps(obj) -> str:
     return json.dumps(obj, ensure_ascii=False, indent=1)
+
+
+def translation_state(paper, job):
+    if job.get("state") in ("queued", "running", "confirm"):
+        return "active" if job.get("type") == "translate" else "busy"
+    pages = (paper.get("meta") or {}).get("pages") or []
+    progress = paper.get("translation") or {}
+    translated = set(progress.get("done_pages", [])) - set(progress.get("en_pages", []))
+    if pages and all(page["n"] in translated for page in pages):
+        return "complete"
+    return "queued"

@@ -28,5 +28,7 @@
 .zt-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
 .zt-now { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 0 12px; }
 .zt-done { font-size: 14px; margin: 0 0 12px; }
+.imp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.imp-more summary { cursor: pointer; color: var(--ink-2); }
 .imp-bulk { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 4px; }  /* 导入对话框里的两个入口 */
 .imp-bulk .linkish { display: inline-flex; align-items: center; gap: 6px; margin: 0; }

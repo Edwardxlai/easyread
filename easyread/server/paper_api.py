@@ -50,7 +50,12 @@ def post(app, ws, parts: list[str], body: dict):
         res["versions"] = ws.versions()
         return res
     if action == "item":
-        return ws.patch_item(body)
+        before = set((ws.load("item") or {}).get("tags") or [])
+        res = ws.patch_item(body)
+        added = set(res.get("tags") or []) - before
+        if added and getattr(app, "folder_watch", None):
+            app.folder_watch.maybe_translate_joined(ws, added)
+        return res
     if action == "translate":
         return translate_api.enqueue(app.jobs, ws, body)
     if action == "figure-images":
