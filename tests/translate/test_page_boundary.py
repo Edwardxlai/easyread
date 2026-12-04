@@ -50,6 +50,21 @@ class BoundaryContract(unittest.TestCase):
     def test_complete_numbered_heading(self):
         self.check([self.heading, block(7, BODY + " " + LATER)])
 
+    def test_numbered_heading_and_body_on_one_extracted_line(self):
+        for title in (TITLE, TITLE.replace(" and ", "\nand ")):
+            self.source(PREVIOUS, f"E. {title} {BODY}\n{LATER}")
+            with self.subTest(title=title):
+                self.check([self.heading, block(7, BODY + " " + LATER)])
+                for bad in (LATER, BODY + " " + BODY):
+                    with self.assertRaises(page_boundary.BoundaryMismatch):
+                        self.check([self.heading, block(7, bad)])
+
+    def test_unconfirmed_heading_prefix_does_not_hide_prose(self):
+        for opening, num in (("Results show which measurements matter.", ""),
+                             ("E. ResultsWithSuffix show which measurements matter.", "E")):
+            heading = block(7, "Results", type="heading", num=num)
+            self.assertEqual(page_boundary._after_heading(opening, [heading]), opening)
+
     def test_missing_body_is_rejected(self):
         with self.assertRaises(page_boundary.BoundaryMismatch):
             self.check([self.heading, block(7, LATER)])

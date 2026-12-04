@@ -67,21 +67,22 @@ def _comparison_text(block: dict) -> str:
 def _after_heading(source: str, blocks: list[dict]) -> str:
     """Separate a leading heading only when its full printed text matches.
 
-    Numbers live outside `en`; matching whole source lines also handles wrapped
-    titles without guessing from numbering that could belong to a list instead.
+    PDF extraction can put a numbered heading and the first sentence on one
+    line. An unnumbered heading still needs a line ending to distinguish it
+    from an ordinary sentence starting with the same words.
     """
     for block in blocks:
         if block.get("type") != "heading" or not block.get("en"):
             continue
-        title = _compact(f"{block.get('num') or ''} {_comparison_text(block)}")
-        prefix, end = "", 0
-        for line in source.splitlines(keepends=True):
-            prefix += _compact(line)
-            end += len(line)
-            if prefix == title:
-                source = source[end:].lstrip()
-                break
+        number = block.get("num") or ""
+        title = _compact(f"{number} {_comparison_text(block)}")
+        prefix = ""
+        for word in re.finditer(r"(\S+)[^\S\n]*(\n?)", source):
+            prefix += _compact(word[1])
             if not title.startswith(prefix):
+                break
+            if prefix == title and (number or word[2] or word.end() == len(source)):
+                source = source[word.end():]
                 break
     return source
 

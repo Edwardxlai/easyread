@@ -40,7 +40,20 @@
       else if (j.state === "error") h += '<div class="err">' + (j.read ? PR.t("上次整理原文出错：") : PR.t("上次翻译出错：")) + PR.esc(j.error || j.message) + "</div>";
       if (j.read && j.state === "error") h += '<p class="hint">' + PR.t("整理原文需要可用模型。请检查模型设置后重试；重试使用当前翻译模型，已整理的内容会保留。") + '</p><button class="btn sm line" data-d="model-settings">' + PR.t("模型设置") + "</button>";
       h += PR.usageCard(j.usage, j.usage_total);
-      if (j.state === "partial" && failed.length) h += '<div class="err">' + (j.read ? PR.t("第 {pages} 页没整理成功：", { pages: PR.esc(pageList(failed)) }) : PR.t("第 {pages} 页没译成功：", { pages: PR.esc(pageList(failed)) })) + PR.esc(j.error || "") + "</div>";
+      if (j.state === "partial" && failed.length) {
+        const byReason = new Map();
+        const fallback = failed.every(n => !j.failed[n]) ? j.error : "";
+        for (const n of failed) {
+          const reason = j.failed[n] || fallback || "";
+          if (!byReason.has(reason)) byReason.set(reason, []);
+          byReason.get(reason).push(n);
+        }
+        for (const [reason, pages] of byReason) {
+          const range = { pages: PR.esc(pageList(pages)) };
+          const label = j.read ? PR.t("第 {pages} 页没整理成功：", range) : PR.t("第 {pages} 页没译成功：", range);
+          h += '<div class="err">' + label + PR.esc(reason) + "</div>";
+        }
+      }
       h += '<div class="row2" style="margin-top:8px">' +
         (j.state === "partial" && failed.length ? '<button class="btn sm accent" data-d="retry-failed">' + PR.t("重试这 {n} 页", { n: failed.length }) + "</button>" : "") +
         (en ? '<button class="btn sm accent" data-d="translate-en">' + PR.t("翻译成{lang}", { lang: PR.targetName(PR.target) }) + "</button>" : "") +
