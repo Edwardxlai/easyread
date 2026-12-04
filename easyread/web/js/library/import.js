@@ -74,7 +74,7 @@
   const close = () => dlg.classList.remove("open");
   function opts(pdfOnly = false) {
     const p = pref();
-    const selected = dlg.classList.contains("open") && dlg.querySelector("#afterSeg .on")?.dataset.after;
+    const selected = dlg.classList.contains("open") && PR.$("#afterSeg [data-after].on", dlg)?.dataset.after;
     const after = pdfOnly || L.engine === "none" ? "none" : selected || defaultAfter(p);
     const from = Math.max(1, +p.from || 1), to = Math.max(1, +p.to || from);
     const scope = p.scope === "range" ? "range:" + Math.min(from, to) + "-" + Math.max(from, to) : p.scope;
