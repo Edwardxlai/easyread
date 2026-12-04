@@ -47,6 +47,95 @@ class BoundaryContract(unittest.TestCase):
     def check(self, blocks):
         page_boundary.check(self.ws, [7], blocks)
 
+    def check_body(self, prefix=(), references=()):
+        def check(text):
+            blocks = [*prefix, block(7, text)]
+            page_boundary.check(self.ws, [7], blocks, references)
+        check(BODY + " " + LATER)
+        for bad in (LATER, BODY + " " + BODY):
+            with self.subTest(body=bad), self.assertRaises(page_boundary.BoundaryMismatch):
+                check(bad)
+
+    def test_running_journal_and_alternating_folios(self):
+        for title in ("Published in Transactions on Machine Learning Research (08/2023)",
+                      "Proceedings of the annual measurement conference"):
+            for n in (3, 5, 7):
+                header = title if title.startswith("Published") else f"{n} | {title}"
+                text = f"{header}\n\n{BODY if n == 7 else LATER}\n{LATER}"
+                (self.ws.root / f"extract/page-{n:03}.txt").write_text(text, encoding="utf-8")
+            with self.subTest(title=title):
+                self.check_body()
+
+    def test_repeated_body_text_below_margin_is_never_stripped(self):
+        first = "The experiments on this page measure"
+        for n in (3, 5, 7):
+            (self.ws.root / f"extract/page-{n:03}.txt").write_text(first + "\n" + BODY)
+        self.ws.root.joinpath("extract/page-007.chars.json").write_text(
+            json.dumps([[c, .1, .25, .11, .27] for c in first]))
+        with self.assertRaises(page_boundary.BoundaryMismatch):
+            self.check([block(7, BODY)])
+
+    def test_figure_text_in_crop_and_supplement_caption(self):
+        label = "Choose the most likely next output."
+        caption = "Illustration of the measured sample."
+        self.source(PREVIOUS, f"{label}\nFig. S1: {caption}\n{BODY}\n{LATER}")
+        self.glyphs(7, [[(.05, s)] for s in (label, "Fig. S1: " + caption, BODY, LATER)])
+        for field in ("box", "abox"):
+            with self.subTest(field=field):
+                fig = block(7, "", type="figure", num="S1", caption_en=caption,
+                            **{field: [.04, 0, .45, .02]})
+                self.check_body([fig])
+        # The same words outside the crop must still be checked as prose.
+        fig["abox"] = [.55, 0, .95, .02]
+        with self.assertRaises(page_boundary.BoundaryMismatch):
+            self.check([fig, block(7, BODY)])
+
+    def test_confirmed_note_after_sentence_stop_and_decimal_measurements(self):
+        for note in ("Footnote text from an older paper.", "www.example.org/notes"):
+            self.source(PREVIOUS, f"{BODY}92\n{LATER}\n92{note}")
+            with self.subTest(note=note):
+                self.check_body()
+                self.check([block(7, BODY + "[^92] " + LATER)])
+        text = "We found the measured value was 3.92 units."
+        self.source(PREVIOUS, f"{text}\n92Footnote text from an older paper.")
+        with self.assertRaises(page_boundary.BoundaryMismatch):
+            self.check([block(7, text.replace("3.92", "3"))])
+
+    def test_appendix_label_separate_from_number_and_title(self):
+        self.source(PREVIOUS, f"Appendix E. {TITLE}\n{BODY}\n{LATER}")
+        self.check_body([{**self.heading, "appendix": True}])
+
+    def test_lettered_list_marker_stored_outside_item_text(self):
+        self.source(PREVIOUS, f"A. {BODY}\nB. {LATER}")
+        def check(items):
+            self.check([block(7, "", type="list", items=[{"en": text} for text in items])])
+        check([BODY, LATER])
+        for items in ([LATER], [BODY, BODY, LATER]):
+            with self.assertRaises(page_boundary.BoundaryMismatch):
+                check(items)
+
+    def test_author_year_reference_then_independent_prose(self):
+        self.save([self.previous, block(5, "References", type="references")])
+        entry = "Smith and Jones described the original study in 2019."
+        self.source(PREVIOUS, f"{entry}\n{BODY}\n{LATER}")
+        self.check_body(references=[{"text": entry}])
+        with self.assertRaises(page_boundary.BoundaryMismatch):
+            self.check([block(7, BODY + " " + LATER)])
+
+    def test_figure_does_not_assign_a_cross_page_continuation_to_its_own_page(self):
+        tail = "We repeated the final measurement because"
+        seam = "the initial sample had changed during storage."
+        caption = "Figure 1: The experimental setup."
+        fig = block(7, "", type="figure", num="1", caption_en=caption)
+        self.source(tail, f"{caption}\n{seam}\n{BODY}")
+        self.save([])
+        self.check([fig, block(7, BODY)])  # The other worker may still supply the continuation.
+        self.save([block(6, tail)])
+        with self.assertRaises(page_boundary.BoundaryMismatch):
+            self.check([fig, block(7, BODY)])
+        self.save([block(6, tail + " " + seam)])
+        self.check([fig, block(7, BODY)])
+
     def test_complete_numbered_heading(self):
         self.check([self.heading, block(7, BODY + " " + LATER)])
 

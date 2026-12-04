@@ -10,8 +10,8 @@ from statistics import median
 from ..library.block_text import compact_text
 
 
-def column_boundaries(source: str, chars: list) -> set[int]:
-    """Source-line offsets with column gaps confirmed by adjacent PDF rows.
+def layout_lines(source: str, chars: list, figure_boxes=(), has_table=False):
+    """Source-line offsets inside figure crops or confirmed columns.
 
     Wide gaps must align on physically adjacent rows; an isolated gap in
     justified prose is not enough. Match lines exactly in glyph order and leave
@@ -24,29 +24,52 @@ def column_boundaries(source: str, chars: list) -> set[int]:
         indices.extend([i] * len(key))
     stream = "".join(stream)
     rows, cursor, offset = [], 0, 0
+    illustration = set()
+    wrapped_rows = []
     for line in source.splitlines(keepends=True):
-        gaps, top, height = [], 0, 0
+        gaps, top, height, left, width = [], 0, 0, 0, 0
         key = compact_text(line)
         at = stream.find(key, cursor) if key else -1
         if at >= 0:
             glyphs = [chars[indices[i]] for i in range(at, at + len(key))]
             cursor = at + len(key)
+            if any(all(x0 <= (c[1] + c[3]) / 2 <= x1 and y0 <= (c[2] + c[4]) / 2 <= y1 for c in glyphs)
+                   for x0, y0, x1, y1 in figure_boxes):
+                illustration.add(offset)
             width = median(c[3] - c[1] for c in glyphs)
             top = min(c[2] for c in glyphs)
             height = median(c[4] - c[2] for c in glyphs)
+            left = glyphs[0][1]
             if width > 0:
                 gaps = [(a[3], b[1]) for a, b in zip(glyphs, glyphs[1:])
                         if b[1] - a[3] > 4 * width and
                         abs(b[2] - a[2]) < min(a[4] - a[2], b[4] - b[2]) / 2]
-        rows.append((offset, gaps, top, height))
+        if line.strip():
+            rows.append((offset, gaps, top, height))
+            if has_table:
+                wrapped_rows.append((left, width))
         offset += len(line)
     boundaries = set()
-    for (a, gaps_a, top_a, height_a), (b, gaps_b, top_b, height_b) in zip(rows, rows[1:]):
+    for i, ((a, gaps_a, top_a, height_a), (b, gaps_b, top_b, height_b)) in enumerate(zip(rows, rows[1:])):
         if (0 < top_b - top_a <= 2 * max(height_a, height_b) and
                 any(min(right_a, right_b) > max(left_a, left_b)
                     for left_a, right_a in gaps_a for left_b, right_b in gaps_b)):
             boundaries.update((a, b))
-    return boundaries
+        # A row label can sit beside a cell spanning several physical lines.
+        # Require two adjacent continuations aligned with the cell, plus a table.
+        if has_table and gaps_a and i + 2 < len(rows):
+            c, _, top_c, height_c = rows[i + 2]
+            x_b, w_b = wrapped_rows[i + 1]
+            x_c, w_c = wrapped_rows[i + 2]
+            if (0 < top_b - top_a <= 2 * max(height_a, height_b)
+                    and 0 < top_c - top_b <= 2 * max(height_b, height_c)
+                    and any(abs(x_b - right) <= w_b and abs(x_c - right) <= w_c for _, right in gaps_a)):
+                boundaries.update((a, b, c))
+    return illustration, boundaries
+
+
+def column_boundaries(source: str, chars: list) -> set[int]:
+    return layout_lines(source, chars)[1]
 
 
 def _norm(text):

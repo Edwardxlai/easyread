@@ -1,7 +1,7 @@
 import unittest
 
 from easyread.pdf.caption_extent import page_locs
-from easyread.pdf.text_regions import column_boundaries, locate_prose
+from easyread.pdf.text_regions import column_boundaries, layout_lines, locate_prose
 
 
 def stream(*lines):
@@ -17,6 +17,15 @@ def stream(*lines):
 
 
 class TextRegionsTest(unittest.TestCase):
+    def test_multiline_table_cell_aligned_beneath_its_value(self):
+        lines = ["Prompt Example input text", "continues on this line", "and ends here.", "Normal paragraph."]
+        source = "\n\n".join(lines)
+        _, _, chars = stream(("Prompt", .1, .10), ("Example input text", .35, .10),
+                             (lines[1], .35, .12), (lines[2], .35, .14), (lines[3], .1, .17))
+        starts = {source.index(line) for line in lines[:3]}
+        self.assertEqual(layout_lines(source, chars, has_table=True)[1], starts)
+        self.assertEqual(layout_lines(source, chars, has_table=False)[1], set())
+
     def test_table_columns_return_offsets_in_the_unchanged_source(self):
         header = 'Input Types Video Images'
         row = 'Human Efforts low medium'

@@ -2,16 +2,15 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from functools import lru_cache
 import html
-import json
 import re
 
 from ..app.i18n import tr
 from ..engines.engines import EngineError
 from ..library.block_text import MARKDOWN_LINK, source_texts, compact_text as _compact
-from ..pdf.text_regions import column_boundaries
-from . import codeblocks, sentences
+from ..pdf.figures import figure_box
+from ..pdf.text_regions import layout_lines
+from . import codeblocks, page_furniture, sentences
 
 
 class BoundaryMismatch(EngineError):
@@ -64,41 +63,70 @@ def _comparison_text(block: dict) -> str:
     return " ".join(fragments)
 
 
-def _after_heading(source: str, blocks: list[dict]) -> str:
+def _after_printed_text(source, printed, inline):
+    title = _compact(printed)
+    prefix = ""
+    for word in re.finditer(r"(\S+)[^\S\n]*(\n?)", source):
+        prefix += _compact(word[1])
+        if not title.startswith(prefix):
+            break
+        if prefix == title and (inline or word[2] or word.end() == len(source)):
+            return source[word.end():]
+    return source
+
+
+def _after_printed_blocks(source: str, blocks: list[dict], captions=False):
     """Separate a leading heading only when its full printed text matches.
 
     PDF extraction can put a numbered heading and the first sentence on one
     line. An unnumbered heading still needs a line ending to distinguish it
     from an ordinary sentence starting with the same words.
     """
+    last_kind = None
     for block in blocks:
-        if block.get("type") != "heading" or not block.get("en"):
-            continue
         number = block.get("num") or ""
-        title = _compact(f"{number} {_comparison_text(block)}")
-        prefix = ""
-        for word in re.finditer(r"(\S+)[^\S\n]*(\n?)", source):
-            prefix += _compact(word[1])
-            if not title.startswith(prefix):
-                break
-            if prefix == title and (number or word[2] or word.end() == len(source)):
-                source = source[word.end():]
-                break
-    return source
+        kind = block.get("type")
+        if kind == "heading" and block.get("en"):
+            printed = f"{number} {_comparison_text(block)}"
+            if block.get("appendix") and re.match(r"Appendix\b", source, re.I) and not printed.strip().lower().startswith("appendix"):
+                printed = "Appendix " + printed
+        elif captions and kind in ("figure", "table") and block.get("caption_en"):
+            printed = _comparison_text(block)
+            if not printed.rstrip().endswith((".", "!", "?", "。")):
+                continue  # A clipped caption can match a line in the middle of a sentence.
+            label = r"(?:Fig(?:ure)?\.?)" if kind == "figure" else "Table"
+            marker = rf"^{label}\s+{re.escape(str(number))}(?:[.:](?!\w)|\s)+"
+            prefix = re.match(marker, source, re.I) if number else None
+            if prefix:
+                printed = prefix[0] + re.sub(marker, "", printed, count=1, flags=re.I)
+            elif not re.match(rf"{label}\s", printed, re.I):
+                continue
+        else:
+            continue
+        rest = _after_printed_text(source, printed, inline=bool(number))
+        if rest != source:
+            source, last_kind = rest, kind
+    return source, last_kind
 
 
-def _opening(source: str, start=0, end=None, boundaries=frozenset()):
+def _after_heading(source, blocks):
+    return _after_printed_blocks(source, blocks)[0]
+
+
+def _opening(source: str, start=0, end=None, boundaries=frozenset(), listed=False):
     """Use complete prose sentences. Stop before a heading, caption, equation or list."""
     lines = []
     length = 0
     offset = start
     for raw in source[start:end].splitlines(keepends=True):
-        if offset in boundaries:
+        if source.rfind("\n", 0, offset) + 1 in boundaries:
             break
         offset += len(raw)
         line = raw.strip()
         if not line:
             continue
+        if listed:
+            line = re.sub(r"^(?:[A-Za-z]|\d{1,3}|[IVXLCDM]+)[.)]\s+(?=\S)", "", line)
         if lines and lines[-1].rstrip('"”’)]').endswith((".", "!", "?")):
             break
         if not line[0].isalpha() or re.match(r"(?:Fig(?:ure)?\.?|Table|Algorithm)\s+(?:\d|[IVXLCDM]+\b)", line, re.I):
@@ -119,7 +147,7 @@ def _opening(source: str, start=0, end=None, boundaries=frozenset()):
             yield phrase
 
 
-def _before_heading(source: str, blocks: list[dict], boundaries=frozenset()):
+def _before_heading(source: str, blocks: list[dict], boundaries=frozenset(), listed=False):
     # Preserve the independent paragraph between a continuation and a numbered
     # heading, even when the model starts its output directly at that heading.
     heading = next((m for m in re.finditer(
@@ -129,29 +157,24 @@ def _before_heading(source: str, blocks: list[dict], boundaries=frozenset()):
     if not heading:
         return
     for paragraph in re.finditer(r"(?<=[.!?])\s*\n\s*(?=[A-Z])", source[:heading.start()]):
-        yield from _opening(source, paragraph.end(), heading.start(), boundaries)
+        yield from _opening(source, paragraph.end(), heading.start(), boundaries, listed)
 
 
-def check(ws, batch: list[int], blocks: list[dict]) -> None:
+def check(ws, batch: list[int], blocks: list[dict], references=()) -> None:
     neighbors = {p + d for p in batch for d in (-1, 1)} - set(batch)
     by_page = defaultdict(list)
-    for block in ws.load("paper").get("blocks", []):
+    paper = ws.load("paper")
+    for block in paper.get("blocks", []):
         if block.get("page") in neighbors:
             by_page[block["page"]].append(block)
     for block in blocks:
         if block.get("page") in batch:
             by_page[block["page"]].append(block)
+    reference_start = min((b["page"] for b in (*paper.get("blocks", []), *blocks)
+                           if b.get("type") == "references" and isinstance(b.get("page"), int)),
+                          default=float("inf"))
 
-    @lru_cache(maxsize=None)
-    def source(page):
-        try:
-            raw = (ws.root / "extract" / f"page-{page:03d}.txt").read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            return ""
-        lines = raw.strip().splitlines()
-        if lines and lines[-1].strip() == str(page):
-            lines.pop()
-        return "\n".join(lines).strip()
+    source, glyphs = page_furniture.source_reader(ws.root / "extract")
 
     for page in sorted(set(batch) | {p + 1 for p in batch}):
         if page <= 1:
@@ -165,19 +188,33 @@ def check(ws, batch: list[int], blocks: list[dict]) -> None:
         left = _compact(" ".join(_comparison_text(b) for b in previous))
         right = _compact(" ".join(_comparison_text(b) for b in by_page[page]))
         printed_left, printed_right = _compact(left_src), _compact(right_src)
-        try:
-            chars = json.loads((ws.root / "extract" / f"page-{page:03d}.chars.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            boundaries = set()
-        else:
-            boundaries = column_boundaries(right_src, chars)
-        opening_src = _after_heading(right_src, by_page[page])
-        after_heading = opening_src != right_src
+        boxes = [box for b in by_page[page] if b.get("type") == "figure"
+                 if (box := figure_box(b.get("abox") or b.get("box")))]
+        has_table = any(b.get("type") == "table" and b.get("caption_en") for b in by_page[page])
+        illustration, columns = layout_lines(right_src, glyphs(page), boxes, has_table)
+        boundaries = illustration | columns
+        right_src = page_furniture.separate_note_calls(right_src, by_page[page])
+        start = 0
+        for line in right_src.splitlines(keepends=True):
+            if line.strip() and start not in illustration:
+                break
+            start += len(line)
+        opening_src, prefix_kind = _after_printed_blocks(right_src[start:], by_page[page], captions=True)
+        if page >= reference_start:
+            # Author-year entries need not start with a number. Only an entire
+            # printed entry returned through the references field may be skipped.
+            refs = references if page in batch else paper.get("references") or ()
+            for ref in refs:
+                if isinstance(ref, dict) and isinstance(ref.get("text"), str) and ref["text"].strip():
+                    rest = _after_printed_text(opening_src, ref["text"], inline=False)
+                    if rest != opening_src:
+                        opening_src, prefix_kind = rest, "references"
+        after_heading = prefix_kind == "heading"
         # Verify the preceding text is actual body prose. Running headers and
         # pages ending in bibliography entries, figures or tables are ambiguous.
         last = next((b for b in reversed(previous) if not b.get("role")), {})
         tail = printed_left[-24:]
-        standalone = after_heading or (left_src.endswith((".", "!", "?")) and right_src[0].isupper())
+        standalone = after_heading or (left_src.endswith((".", "!", "?")) and opening_src[:1].isupper())
         if not after_heading:
             if previous:
                 if last.get("type") != "para" or len(tail) < 12 or tail not in _compact(_comparison_text(last)):
@@ -185,8 +222,10 @@ def check(ws, batch: list[int], blocks: list[dict]) -> None:
             elif not (page in batch and right and right[:24] in printed_right):
                 continue
         instructions = []
-        phrases = dict.fromkeys(_opening(right_src, len(right_src) - len(opening_src), boundaries=boundaries), standalone)
-        phrases.update(dict.fromkeys(_before_heading(right_src, by_page[page], boundaries), True))
+        listed = any(b.get("type") == "list" for b in by_page[page])
+        phrases = dict.fromkeys(_opening(right_src, len(right_src) - len(opening_src),
+                                         boundaries=boundaries, listed=listed), standalone)
+        phrases.update(dict.fromkeys(_before_heading(right_src, by_page[page], boundaries, listed), True))
         for phrase, new_paragraph in phrases.items():
             if not previous and not new_paragraph:
                 continue  # A continuation can still be supplied by the other worker.
