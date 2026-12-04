@@ -157,6 +157,11 @@
     PR.$(".bar-title").innerHTML = PR.titleHtml(m.short_zh || m.title_zh || m.title_en || "");
     PR.ls.get("pr-seen-" + PR.paperKey, (S.discussion.entries || []).map((e) => e.id)).forEach((id) => seen.add(id));
     PR.ls.set("pr-seen-" + PR.paperKey, Array.from(seen));
+    if (m.source_type === "web" && window.frameElement?.classList.contains("live-covered")) {
+      // 先准备本地阅读状态和翻译开关，等标签页需要显示批注正文时再构建阅读视图。
+      await new Promise(resolve => { PR.resumeDeferredReader = resolve; });
+      delete PR.resumeDeferredReader;
+    }
     PR.renderPaper(true);
     PR.citationNav.setup();
     PR.$('[data-act="dock"]').disabled = false;
