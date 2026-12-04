@@ -113,7 +113,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _import_result(self, ws, fresh, translate_after, scope, read=False, model="", target="", translation_extra="", citation=None, category=""):
         fw = getattr(self.app, "folder_watch", None)
-        added_cat, translate_after = fw.apply_import_category(ws, category, translate_after, read) if fw else (False, translate_after)
+        added_cat = fw.apply_import_category(ws, category) if fw else False
         # A failed first preparation still leaves a library entry. Re-importing
         # that PDF must retry preparation instead of silently skipping it.
         paper = ws.load("paper") or {}

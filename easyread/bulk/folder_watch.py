@@ -80,15 +80,13 @@ class FolderWatch:
         self.app.jobs.enqueue(ws, translate_after=True, scope=scope)
         return True
 
-    def apply_import_category(self, ws, category: str, translate_after: bool, read: bool) -> tuple[bool, bool]:
+    def apply_import_category(self, ws, category: str) -> bool:
         cat = str(category or "").strip()[:120]
         if not cat:
-            return False, translate_after
+            return False
         before = set((ws.load("item") or {}).get("tags") or [])
         ws.patch_item({"add_category": cat})
-        if not translate_after and not read and self.should_auto_translate([cat]) and config.load().get("engine") != "none":
-            translate_after = True
-        return cat not in before, translate_after
+        return cat not in before
 
     def configure_project(self, path, enabled, workspace=None, auto_translate=None, category=None):
         if workspace is not None and (not isinstance(workspace, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", workspace)):

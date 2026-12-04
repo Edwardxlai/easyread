@@ -20,11 +20,15 @@
   };
   const savePref = (p) => PR.ls.set("easyread-import", Object.assign(pref(), p));
 
+  function defaultAfter(p) {
+    if (L.engine === "none") return "none";
+    return L.tag && L.folderAutoTranslate?.(L.tag) && p.after === "none" ? "translate" : p.after;
+  }
+
   PR.openImport = function (ref) {
     const p = pref();
     const off = L.engine === "none";
-    const folderAuto = Boolean(L.tag && L.folderAutoTranslate?.(L.tag));
-    const after = off ? "none" : (folderAuto && p.after === "none" ? "translate" : p.after);
+    const after = defaultAfter(p);
     dlg.querySelector(".dialog").innerHTML =
       '<header class="imp-head"><h2>' + PR.t("导入论文或博客") + '</h2><button class="btn icon" id="impClose" aria-label="' + PR.t("关闭") + '" title="' + PR.t("关闭") + '">' + PR.icon("x", "sm") + "</button></header>" +
       '<div class="dropzone" id="pick">' + PR.icon("upload") + '<div class="big">' + PR.t("选择 PDF，或拖到这里") + '</div><div class="hint">' + PR.t("可以一次选多个；同一个文件不会重复导入") + "</div></div>" +
@@ -41,7 +45,11 @@
       '<button class="linkish" id="impEngine" title="' + PR.t("增删模型在设置 → 模型") + '">' + PR.t("管理模型") + "</button></div>" +
       '<div id="impExtra"' + (after === 'translate' ? '' : ' hidden') + '>' + PR.translationExtraHtml() + '</div>' +
       PR.pdfExport.optionHtml() +
-      '<div class="actions"><button class="btn" id="impClose">' + PR.t("关闭") + "</button></div>";
+      '<details class="imp-more"><summary>' + PR.t("更多选项") + "</summary>" +
+      '<label class="zt-opt"><input type="checkbox" id="impKeepFilename"' + (p.keepFilename ? " checked" : "") + ">" + PR.t("用原文件名作为文献库标题") + "</label>" +
+      '<div class="imp-bulk"><button class="linkish" id="folderGo">' + PR.icon("folder", "sm") + PR.t("导入整个文件夹") + "</button>" +
+      '<button class="linkish" id="zoteroGo">' + PR.icon("upload", "sm") + PR.t("从 Zotero 迁移整个文献库") + "</button></div>" +
+      "</details>";
     dlg.classList.add("open");
     setTimeout(() => {
       if (!dlg.classList.contains("open")) return;
@@ -66,7 +74,8 @@
   const close = () => dlg.classList.remove("open");
   function opts(pdfOnly = false) {
     const p = pref();
-    const after = pdfOnly || L.engine === "none" ? "none" : p.after;
+    const selected = dlg.classList.contains("open") && dlg.querySelector("#afterSeg .on")?.dataset.after;
+    const after = pdfOnly || L.engine === "none" ? "none" : selected || defaultAfter(p);
     const from = Math.max(1, +p.from || 1), to = Math.max(1, +p.to || from);
     const scope = p.scope === "range" ? "range:" + Math.min(from, to) + "-" + Math.max(from, to) : p.scope;
     const sel = PR.$("#impModel"), tgt = PR.$("#impTarget");  // 拖进来导入时对话框没开，用设置里的译文语言
@@ -163,9 +172,6 @@
     }
     const keepFilename = pref().keepFilename ? "1" : "0";
     const activeCat = !pdfOnly && L.tag ? L.tag : "";
-    if (activeCat && L.folderAutoTranslate?.(activeCat) && L.engine !== "none" && !wasOpen && !o.translate && !o.read) {
-      o = Object.assign({}, o, { translate: true, target: PR.target });
-    }
     let last = null;
     for (const [k, f] of pdfs.entries()) {
       PR.toast(PR.t("正在导入 {i}/{n}：{name}", { i: k + 1, n: pdfs.length, name: PR.esc(f.name) }), null, 60000);
@@ -190,7 +196,7 @@
     const o = opts(pdfOnly);
     const activeCat = !pdfOnly && L.tag ? L.tag : "";
     try {
-      const r = await PR.api("/api/import-url", { method: "POST", body: { ref, kind: PR.$("#impKind")?.value || "auto", category: activeCat, ...o } });
+      const r = await PR.api("/api/import-url", { method: "POST", body: { ref, kind: "auto", category: activeCat, ...o } });
       if (o.pdf_export) await PR.pdfExport.start(r.id, o.model, o.pdf_output_dir);
       close();
       await L.load();
