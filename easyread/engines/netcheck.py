@@ -147,6 +147,13 @@ def offline(msg: str) -> bool:
     return any(k in msg for k in _MARKS + _CERT_MARKS)
 
 
+def cannot_continue(message: str) -> bool:
+    """Subsequent page or sentence requests would hit the same account or network limit."""
+    return offline(message) or bool(re.search(
+        r"session limit|usage limit|rate limit|insufficient_quota|余额不足|额度|接口返回 40[12]|insufficient balance|API returned 40[12]",
+        message, re.I))  # i18n-ok
+
+
 def proxy_env() -> dict | None:
     """Windows / macOS 的系统代理 Python 读得到，Node 写的 Claude Code 读不到；没设 HTTPS_PROXY 时替它补上。"""
     if any(os.environ.get(k) for k in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy")):

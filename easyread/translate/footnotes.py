@@ -9,6 +9,11 @@ _MARK = re.compile(r"(?<!\\)\[\^(\d{1,3})\]")
 _CALL = re.compile(r"((?:[A-Za-z][\w'-]*[, \t\r\n]+){1,3}[A-Za-z][\w'-]*[.!?])(\d{1,3})(?=\s|$)")
 
 
+def separate_sentence_calls(source, numbers):
+    # Keep line offsets for glyph-based table and figure boundaries.
+    return _CALL.sub(lambda m: m[1] + " " * len(m[2]) if m[2] in numbers else m[0], source)
+
+
 def markers(text):
     return Counter(_MARK.findall(prose(text))) if isinstance(text, str) else Counter()
 

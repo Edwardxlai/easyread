@@ -161,9 +161,9 @@ def _context(ws: Workspace, pages: list[int], new_blocks: bool = True, skip_head
         lines.append("已用过的块 id（不要重复）：" + ", ".join(ids[-60:]))
     if skip_head:
         p = pages[0]
-        lines.append(f"第 {p - 1} 页由另一批负责（同时在译，或者稍后重试），从第 {p - 1} 页跨到第 {p} 页的那一段由它补完整。"
-                     f"所以第 {p} 页开头如果是接着上一页没写完的句子（不是新段落或新标题的开头），这半段不要输出，"
-                     f"从第 {p} 页第一个新段落、标题、公式或图表开始。")
+        lines.append(f"第 {p - 1} 页由另一批负责。若第 {p} 页开头续写上一页没说完的一句话，只跳过这句话剩下的部分。"
+                     "从下一句立即继续，即使还在同一自然段。若上一页的句子已经结束，本页从第一句开始。"
+                     "页首的独立正文、标题、图表和脚注仍归本页。看不清句界时保留有疑问的原文及对应内容。")
         return "\n".join(lines)
     # 只看紧挨着的前两页：再往前的段落不可能续到本批（分段并行时更早的页可能是别的段译的）
     # 脚注不算：模型常把脚注排在页的最后一块，拿它当“上一段”会让下一批误把页首正文当续文跳过
@@ -181,10 +181,9 @@ def _context(ws: Workspace, pages: list[int], new_blocks: bool = True, skip_head
             lines.append(f"上一页最后是{'公式' if last.get('type') == 'math' else '图表'}（{last['id']}）。本批第一页开头如果是接在它后面的文字"
                          "（比如公式后的 where …，或者公式前那句话的后半句），要译出来：单独成一段，紧接公式的加 \"cont\": true。")
         elif last is not prev or prev.get("type") != "para" or tail.endswith(_ENDS) or end.endswith("$$"):
-            lines.append("如果本批第一页开头是这一段的续文，不要再输出这段续文。")
-        else:  # 上一批没能把这段补完（下一页开头的抽取文字里常先排着表格、公式），续文得由这批译
-            lines.append("这一段在上一批停在了半句，没有补完。本批第一页开头接着这段的续文要译出来：单独成一段并加 \"cont\": true，"
-                         "从续文的第一个词开始，不要重复上一批已经译了的部分。")
+            lines.append("对照上面已保存的原文结尾，只跳过确实已经输出的跨页句。后面的新句即使在同一自然段也要输出。")
+        else:
+            lines.append("上一批停在了半句。请把上一批还没输出的续文单独成句保留，后面的新句从本页开始。程序会把续文接回上一批末句。")
     return "\n".join(lines)
 
 
@@ -216,9 +215,9 @@ def peek_note(engine: str, pages: list[int], peek: list[int]) -> str:
     for n in peek:
         img = f"Read 看 extract/page-{n:03d}.jpg" if engine == "claude" else f"看附上的第 {n} 页原页图"
         if n > pages[-1]:
-            out.append(f"另外用 {img} 的开头：只用来把本批最后一段补完整（那段可能接着写到第 {n} 页，页首也可能先排着表格或图），第 {n} 页其余内容不要输出。")
+            out.append(f"另外用 {img} 的开头：如果本批末句没说完，找到第 {n} 页的续文（可能在图表之后），只补到这一句的句末。下一句归下一批，即使仍在同一段。")
         else:
-            out.append(f"另外用 {img} 的末尾：只用来判断第 {pages[0]} 页开头哪些是第 {n} 页那段的续文，第 {n} 页的内容不要输出。")
+            out.append(f"另外用 {img} 的末尾判断第 {pages[0]} 页是否从半句开始。若是，从下一句开始输出；若上一页已断句，从本页第一句开始。")
     return "\n" + "\n".join(out) if out else ""
 
 
@@ -226,7 +225,7 @@ def translate(ws: Workspace, pages: list[int], engine: str, next_head: str, skip
     """front：分段并行时每段第一批的前文参考（见 front_context）。"""
     look = ""
     if next_head:
-        look = ("\n===== 下一页开头（只用来把本批最后一段补完整，其余不要翻译）=====\n" + next_head)
+        look = ("\n===== 下一页开头（本批末句没说完就只译到那一句结束。后面的新句即使在同一段也归下一批）=====\n" + next_head)
     see = ""
     if engine == "claude":
         imgs = "、".join(f"extract/page-{n:03d}.jpg" for n in pages)

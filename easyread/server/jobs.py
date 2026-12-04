@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from ..chat import chat_models
 from ..app import config
-from ..translate import langs, translate, instructions
+from ..translate import langs, translate, instructions, sentence_repair
 from ..engines import usage
 from ..engines.timing import Timeline
 from ..engines.engines import Cancelled, EngineError
@@ -61,7 +61,7 @@ class Jobs:
 
     def enqueue(self, ws: Workspace, pages: list[int] | None = None, translate_after: bool = True, scope: str | None = None,
                 read: bool = False, model: str = "", confirmed: bool = False, target: str = "", cap_check: bool = False,
-                translation_extra: str = ""):
+                translation_extra: str = "", sentence_pages=()):
         """pages=None：按 scope（all / body / range:A-B / first:N）翻译还没译的页。
         read：只读原文，用模型把页整理成段落、公式、表格，不翻译；之后再翻译时就地补中文。
         model：用“问 AI”名单里的哪个模型（导入时选的）；空着用设置里的翻译引擎。
@@ -75,7 +75,8 @@ class Jobs:
             job.update(type="read" if read and translate_after else "translate" if translate_after else "prepare",
                        state="queued", message=tr("排队中"), pages=pages, scope=scope or "all", translate=translate_after, read=read, model=model or "",
                        confirmed=confirmed is True, target=target, cap_check=cap_check is True, translation_extra=translation_extra,
-                       done=0, total=0, error="", failed={}, updated=now_iso(), usage={})
+                       done=0, total=0, error="", failed={}, boundary_failed=[], sentence_pages=list(sentence_pages),
+                       updated=now_iso(), usage={})
             # Explicit page requests can intentionally retranslate a completed page.
             # Its revision changes in the same paper.json write as the new translation.
             job.pop("retranslate_revisions", None)
@@ -253,7 +254,13 @@ class Jobs:
         else:
             # Legacy queued explicit requests may not have started yet.
             pages = wanted if planned and not job.get("cap_check") else [n for n in wanted if n not in skip]
-        if not pages:
+        pending = set(tl.get("boundary_pending", []))
+        sentence_only = set(job.get("sentence_pages", []))
+        pages = [n for n in pages if n not in sentence_only]
+        scope = set(wanted)
+        repair = sorted(n for n in pending if n in sentence_only or
+                        (n in scope or n - 1 in scope) and n not in pages and n - 1 not in pages)
+        if not pages and not repair:
             self._write(ws, state="done", message=tr("选定范围已整理完") if read else tr("选定范围已译完"))
             return
 
@@ -280,8 +287,9 @@ class Jobs:
 
         started = time.time()
         try:
-            failed = translate.translate_pages(ws, cfg, pages, cancel, report, meter, read)
-            if not read:
+            failed = translate.translate_pages(ws, cfg, pages, cancel, report, meter, read,
+                                               **({"repair_only": repair} if repair else {}))
+            if not read and pages:
                 from ..chat.category_suggestions import after_translation
                 after_translation(self.lib, ws, cfg, cancel, pages, failed, meter)
         finally:  # 取消、出错也把已经花掉的记上
@@ -292,12 +300,19 @@ class Jobs:
         minutes = max(1, round((time.time() - started) / 60))
         if failed:
             first = next(iter(failed.values()))
-            self._write(ws, state="partial", failed={str(k): v for k, v in failed.items()}, error=first,
-                        message=(tr("{ok} 页好了，", ok=len(pages) - len(failed)) if len(failed) < len(pages) else "")
-                        + (tr("{n} 页没整理成功", n=len(failed)) if read else tr("{n} 页没译成功", n=len(failed))))
+            boundaries = [p for p, reason in failed.items() if isinstance(reason, sentence_repair.PendingSentence)]
+            count = len(failed) - len(boundaries)
+            message = []
+            if count:
+                message.append(tr("{n} 页没整理成功", n=count) if read else tr("{n} 页没译成功", n=count))
+            if boundaries:
+                message.append(tr("{n} 处跨页句待补", n=len(boundaries)))
+            self._write(ws, state="partial", failed={str(k): v for k, v in failed.items()}, boundary_failed=boundaries,
+                        error=first, message=tr("、").join(message))
         else:
             self._write(ws, state="done", failed={}, error="",
-                        message=tr("原文整理完成（{n} 页，用时约 {m} 分钟）", n=len(pages), m=minutes) if read
+                        message=tr("跨页句已核对") if repair and not pages else
+                        tr("原文整理完成（{n} 页，用时约 {m} 分钟）", n=len(pages), m=minutes) if read
                         else tr("翻译完成（{n} 页，用时约 {m} 分钟）", n=len(pages), m=minutes))
 
     # ---------- 小任务 ----------
