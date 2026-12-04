@@ -34,6 +34,16 @@ class BoundaryContract(unittest.TestCase):
     def save(self, blocks):
         self.ws.update("paper", lambda paper: paper.update(blocks=blocks))
 
+    def glyphs(self, page, rows):
+        # Positioned fragments in PDF reading order; cell/column gaps stay wide.
+        chars = []
+        for y, fragments in enumerate(rows):
+            for x, text in fragments:
+                for char in text:
+                    chars.append([char, x, y * .02, x + .004, y * .02 + .012])
+                    x += .005
+        (self.ws.root / f"extract/page-{page:03d}.chars.json").write_text(json.dumps(chars), encoding="utf-8")
+
     def check(self, blocks):
         page_boundary.check(self.ws, [7], blocks)
 
@@ -101,6 +111,145 @@ class BoundaryContract(unittest.TestCase):
         self.source(left, seam + "\n" + LATER)
         self.save([block(6, left + " " + seam)])
         self.check([block(7, LATER)])
+
+    def test_table_rows_before_continuation_are_not_prose(self):
+        left = "Moreover, the policy shows"
+        seam = "robust performance under varying lighting conditions."
+        table = ("TABLE III: Human effort in reconstruction. Estimated\n"
+                 "scene reconstruction times at the table level, alongside human\n"
+                 "effort for object reconstruction using ARCode.\n"
+                 "Input Types Video Images ARCode\n"
+                 "Human Efforts (s) 51.5 84.5 60.5\n")
+        self.source(left, table + seam + "\n" + BODY + f"\n2 Results\n{LATER}")
+        self.glyphs(7, [[(.05, line)] for line in table.splitlines()[:3]] + [
+            [(.05, "Input Types"), (.30, "Video"), (.45, "Images"), (.60, "ARCode")],
+            [(.05, "Human Efforts (s)"), (.30, "51.5"), (.45, "84.5"), (.60, "60.5")],
+            *[[(.05, line)] for line in (seam, BODY, "2 Results", LATER)]])
+        self.save([block(6, left + " " + seam)])
+        blocks = [block(7, "", type="table", caption_en=table.splitlines()[0]),
+                  block(7, BODY), block(7, "Results", type="heading", num="2"),
+                  block(7, LATER)]
+        self.check(blocks)
+        # The table must not hide a missing or repeated independent paragraph.
+        for text in (LATER, BODY + " " + BODY):
+            with self.subTest(text=text), self.assertRaises(page_boundary.BoundaryMismatch):
+                self.check([blocks[0], block(7, text), *blocks[2:]])
+
+    def test_text_only_table_with_translated_cells_is_not_prose(self):
+        left = "Moreover, the policy shows"
+        seam = "robust performance under varying lighting conditions."
+        caption = "TABLE III: Measurements recorded during this experimental procedure."
+        table = (caption + "\nInput Types Video Images ARCode\n"
+                 "Human Efforts (s) low medium high\n")
+        self.source(left, table + seam + "\n" + BODY + f"\n2 Results\n{LATER}")
+        self.glyphs(7, [[(.05, caption)],
+            [(.05, "Input Types"), (.30, "Video"), (.45, "Images"), (.60, "ARCode")],
+            [(.05, "Human Efforts (s)"), (.30, "low"), (.45, "medium"), (.60, "high")],
+            *[[(.05, line)] for line in (seam, BODY, "2 Results", LATER)]])
+        self.save([block(6, left + " " + seam)])
+        tab = block(7, "", type="table", caption_en=caption,
+                    head=[["输入类型", "视频", "图像", "ARCode"]], rows=[["人工投入", "低", "中", "高"]])
+        heading = block(7, "Results", type="heading", num="2")
+        for pages in ([7], [6, 7]):
+            previous = [block(6, left + " " + seam)] if 6 in pages else []
+            blocks = [*previous, tab, block(7, BODY), heading, block(7, LATER)]
+            with self.subTest(pages=pages):
+                page_boundary.check(self.ws, pages, blocks)
+                with self.assertRaises(page_boundary.BoundaryMismatch):
+                    page_boundary.check(self.ws, pages, [b for b in blocks if b.get("en") != BODY])
+                with self.assertRaises(page_boundary.BoundaryMismatch):
+                    page_boundary.check(self.ws, pages, [*blocks, block(7, BODY)])
+
+    def test_normal_word_gaps_do_not_hide_prose(self):
+        self.source(PREVIOUS, BODY)
+        self.glyphs(7, [[(.05, BODY)]])
+        self.check([block(7, BODY)])
+        with self.assertRaises(page_boundary.BoundaryMismatch):
+            self.check([block(7, LATER)])
+
+    def test_isolated_wide_word_gap_does_not_hide_prose(self):
+        self.source(PREVIOUS, BODY)
+        self.glyphs(7, [[(.05, "We evaluate"), (.30, "the visual reward using several independent measurements.")]])
+        self.check([block(7, BODY)])
+        with self.assertRaises(page_boundary.BoundaryMismatch):
+            self.check([block(7, LATER)])
+
+    def test_single_symbol_formatting_preserves_missing_and_duplicate_checks(self):
+        for original, formatted in (("α", r"$\alpha$"), ("x", r"$\mathrm{x}$"),
+                                    ("β", r"$\mathbf{\beta}$"), ("Γ", r"\(\Gamma\)")):
+            source = f"We measure the distance using {original} for every sample."
+            output = f"We measure the distance using {formatted} for every sample."
+            self.source(PREVIOUS, source)
+            with self.subTest(symbol=original):
+                self.check([block(7, output)])
+                for bad in (LATER, output + " " + output,
+                            "We measure the distance using for every sample.",
+                            "We measure the distance using $z$ for every sample."):
+                    with self.subTest(output=bad), self.assertRaises(page_boundary.BoundaryMismatch):
+                        self.check([block(7, bad)])
+
+    def test_complex_tex_is_not_reduced_to_its_arguments(self):
+        self.source(PREVIOUS, "We measure the distance using x for every sample.")
+        for tex in (r"$\sqrt{x}$", r"$\unknown{x}$", r"$\mathrm{x+y}$"):
+            with self.subTest(tex=tex), self.assertRaises(page_boundary.BoundaryMismatch):
+                self.check([block(7, f"We measure the distance using {tex} for every sample.")])
+
+    def test_entities_in_prose_and_literal_entities_in_code(self):
+        for source, output in (("red & blue", "red &amp; blue"),
+                               ("α", "&#945;"), ("&amp;", "`&amp;`")):
+            self.source(PREVIOUS, f"We compare {source} using several independent measurements.")
+            text = f"We compare {output} using several independent measurements."
+            with self.subTest(text=text):
+                self.check([block(7, text)])
+                for bad in (LATER, text + " " + text):
+                    with self.assertRaises(page_boundary.BoundaryMismatch):
+                        self.check([block(7, bad)])
+        self.source(PREVIOUS, "We compare &amp; using several independent measurements.")
+        with self.assertRaises(page_boundary.BoundaryMismatch):
+            self.check([block(7, "We compare &amp; using several independent measurements.")])
+
+    def test_link_labels_remain_literal_and_targets_are_not_counted(self):
+        source = "We compare red &amp; blue using several independent measurements."
+        output = "We compare [red &amp; blue](https://example.org) using several independent measurements."
+        self.source(PREVIOUS, source)
+        self.check([block(7, output)])
+        self.source(PREVIOUS, source.replace("&amp;", "&"))
+        with self.assertRaises(page_boundary.BoundaryMismatch):
+            self.check([block(7, output)])
+
+    def test_list_items_have_independent_markup_boundaries(self):
+        first = "We compare `red & blue results."
+        second = "A second `valid run completes this experiment."
+        self.source(PREVIOUS, first + " " + second)
+        output = block(7, "", type="list", items=[{"en": first.replace("&", "&amp;")}, {"en": second}])
+        self.check([output])
+        with self.assertRaises(page_boundary.BoundaryMismatch):
+            self.check([block(7, "", type="list", items=[{"en": second}])])
+
+    def test_letter_and_roman_heading_preserve_independent_paragraph(self):
+        left = "The preceding experiment was completed because"
+        seam = "the last sample had been stored overnight."
+        for printed, num in (("D.", "D"), ("IV.", "IV"), ("2", "2")):
+            self.source(left, f"{seam}\n{BODY}\n{printed} Results\n{LATER}")
+            self.save([block(6, left + " " + seam)])
+            heading = block(7, "Results", type="heading", num=num)
+            with self.subTest(heading=printed):
+                self.check([block(7, BODY), heading, block(7, LATER)])
+                with self.assertRaises(page_boundary.BoundaryMismatch):
+                    self.check([heading, block(7, LATER)])
+                with self.assertRaises(page_boundary.BoundaryMismatch):
+                    self.check([block(7, BODY + " " + BODY), heading, block(7, LATER)])
+
+    def test_letter_list_item_without_confirmed_heading_is_not_a_boundary(self):
+        source = f"{LATER}\n{BODY}\nD. Install the device before the experiment."
+        self.assertEqual(list(page_boundary._before_heading(source, [])), [])
+
+    def test_prose_with_measurements_is_still_checked(self):
+        text = "We tested 20 policies using 100 episodes each."
+        self.source(PREVIOUS, text)
+        self.check([block(7, text)])
+        with self.assertRaises(page_boundary.BoundaryMismatch):
+            self.check([block(7, LATER)])
 
     def test_ambiguous_nonprose_openings_remain_unchecked(self):
         for opening in ("Figure 2. The measured values are shown below.",

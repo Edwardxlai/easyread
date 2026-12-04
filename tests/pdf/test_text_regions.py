@@ -1,7 +1,7 @@
 import unittest
 
 from easyread.pdf.caption_extent import page_locs
-from easyread.pdf.text_regions import locate_prose
+from easyread.pdf.text_regions import column_boundaries, locate_prose
 
 
 def stream(*lines):
@@ -17,6 +17,21 @@ def stream(*lines):
 
 
 class TextRegionsTest(unittest.TestCase):
+    def test_table_columns_return_offsets_in_the_unchanged_source(self):
+        header = 'Input Types Video Images'
+        row = 'Human Efforts low medium'
+        source = header + '\n' + row + '\nThe body continues independently.'
+        _, _, chars = stream(('Input Types', .05, .1), ('Video', .30, .1), ('Images', .45, .1),
+                             ('Human Efforts', .05, .12), ('low', .30, .12), ('medium', .45, .12),
+                             ('The body continues independently.', .05, .15))
+        self.assertEqual(column_boundaries(source, chars), {0, len(header) + 1})
+
+    def test_aligned_gaps_in_distant_paragraphs_are_not_table_columns(self):
+        source = 'We compare several independent samples.\nWe repeat this procedure after several hours.'
+        _, _, chars = stream(('We compare', .05, .1), ('several independent samples.', .3, .1),
+                             ('We repeat', .05, .4), ('this procedure after several hours.', .3, .4))
+        self.assertEqual(column_boundaries(source, chars), set())
+
     def test_cross_page_tail_does_not_swallow_figure_labels_or_footer(self):
         head = 'This paragraph starts near the bottom of the first printed page.'
         tail = 'The same paragraph continues above the next figure on the following page.'

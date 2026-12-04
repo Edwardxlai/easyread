@@ -7,6 +7,47 @@ from difflib import Match, SequenceMatcher
 from functools import lru_cache
 from statistics import median
 
+from ..library.block_text import compact_text
+
+
+def column_boundaries(source: str, chars: list) -> set[int]:
+    """Source-line offsets with column gaps confirmed by adjacent PDF rows.
+
+    Wide gaps must align on physically adjacent rows; an isolated gap in
+    justified prose is not enough. Match lines exactly in glyph order and leave
+    unmatched text unclassified. Return evidence, without rewriting the source.
+    """
+    stream, indices = [], []
+    for i, char in enumerate(chars):
+        key = compact_text(char[0])
+        stream.append(key)
+        indices.extend([i] * len(key))
+    stream = "".join(stream)
+    rows, cursor, offset = [], 0, 0
+    for line in source.splitlines(keepends=True):
+        gaps, top, height = [], 0, 0
+        key = compact_text(line)
+        at = stream.find(key, cursor) if key else -1
+        if at >= 0:
+            glyphs = [chars[indices[i]] for i in range(at, at + len(key))]
+            cursor = at + len(key)
+            width = median(c[3] - c[1] for c in glyphs)
+            top = min(c[2] for c in glyphs)
+            height = median(c[4] - c[2] for c in glyphs)
+            if width > 0:
+                gaps = [(a[3], b[1]) for a, b in zip(glyphs, glyphs[1:])
+                        if b[1] - a[3] > 4 * width and
+                        abs(b[2] - a[2]) < min(a[4] - a[2], b[4] - b[2]) / 2]
+        rows.append((offset, gaps, top, height))
+        offset += len(line)
+    boundaries = set()
+    for (a, gaps_a, top_a, height_a), (b, gaps_b, top_b, height_b) in zip(rows, rows[1:]):
+        if (0 < top_b - top_a <= 2 * max(height_a, height_b) and
+                any(min(right_a, right_b) > max(left_a, left_b)
+                    for left_a, right_a in gaps_a for left_b, right_b in gaps_b)):
+            boundaries.update((a, b))
+    return boundaries
+
 
 def _norm(text):
     return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKC", text).lower())

@@ -3,13 +3,15 @@ from __future__ import annotations
 
 from collections import defaultdict
 from functools import lru_cache
+import html
+import json
 import re
-import unicodedata
 
 from ..app.i18n import tr
 from ..engines.engines import EngineError
-from ..pdf.pdfwork import block_english
-from . import sentences
+from ..library.block_text import MARKDOWN_LINK, source_texts, compact_text as _compact
+from ..pdf.text_regions import column_boundaries
+from . import codeblocks, sentences
 
 
 class BoundaryMismatch(EngineError):
@@ -18,8 +20,48 @@ class BoundaryMismatch(EngineError):
         self.correction = "\n".join(instructions)
 
 
-def _compact(text: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum())
+_GREEK = dict(zip(
+    "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau upsilon phi chi psi omega".split(),
+    "αβγδϵζηθικλμνξπρστυϕχψω"))
+_GREEK.update(zip("Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega".split(), "ΓΔΘΛΞΠΣΥΦΨΩ"))
+_GREEK.update(varepsilon="ε", vartheta="ϑ", varpi="ϖ", varrho="ϱ", varsigma="ς", varphi="φ")
+_FONT = re.compile(r"\\(?:mathrm|mathit|mathbf|mathsf|mathtt|mathnormal|boldsymbol)\s*\{(.*)\}", re.S)
+_ENTITY = re.compile(r"&(?:#[0-9]+|#x[0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]+);")
+
+
+def _symbol(match):
+    """Only a single symbol has an unambiguous PDF spelling; retain other TeX."""
+    tex = next(group for group in match.groups() if group is not None).strip()
+    while wrapper := _FONT.fullmatch(tex):
+        tex = wrapper[1].strip()
+    if tex.startswith("\\") and tex[1:] in _GREEK:
+        return _GREEK[tex[1:]]
+    return tex if re.fullmatch(r"[A-Za-z]", tex) else match[0]
+
+
+def _comparison_text(block: dict) -> str:
+    """Normalize known display spellings for comparison, preserving other TeX."""
+    # Like the reader, recognize code, math and links before decoding prose.
+    # Link labels are printed literally; their targets never appear on paper.
+    fragments = []
+    for text in source_texts(block):
+        spans = sorted((m.start(), kind, m) for kind, pattern in (
+            ("code", codeblocks.CODE), ("math", sentences.MATH_SPANS), ("link", MARKDOWN_LINK))
+            for m in pattern.finditer(text))
+        out, start = [], 0
+        for at, kind, match in spans:
+            if at < start:
+                continue
+            if kind == "math":
+                printed = _symbol(match)
+            elif kind == "link":
+                printed = match[1]
+            else:
+                printed = match[0]
+            out.extend((_ENTITY.sub(lambda m: html.unescape(m[0]), text[start:at]), printed))
+            start = match.end()
+        fragments.append("".join(out) + _ENTITY.sub(lambda m: html.unescape(m[0]), text[start:]))
+    return " ".join(fragments)
 
 
 def _after_heading(source: str, blocks: list[dict]) -> str:
@@ -31,7 +73,7 @@ def _after_heading(source: str, blocks: list[dict]) -> str:
     for block in blocks:
         if block.get("type") != "heading" or not block.get("en"):
             continue
-        title = _compact(f"{block.get('num') or ''} {block_english(block)}")
+        title = _compact(f"{block.get('num') or ''} {_comparison_text(block)}")
         prefix, end = "", 0
         for line in source.splitlines(keepends=True):
             prefix += _compact(line)
@@ -44,17 +86,21 @@ def _after_heading(source: str, blocks: list[dict]) -> str:
     return source
 
 
-def _opening(source: str):
+def _opening(source: str, start=0, end=None, boundaries=frozenset()):
     """Use complete prose sentences. Stop before a heading, caption, equation or list."""
     lines = []
     length = 0
-    for raw in source.splitlines():
+    offset = start
+    for raw in source[start:end].splitlines(keepends=True):
+        if offset in boundaries:
+            break
+        offset += len(raw)
         line = raw.strip()
         if not line:
             continue
         if lines and lines[-1].rstrip('"”’)]').endswith((".", "!", "?")):
             break
-        if not line[0].isalpha() or re.match(r"(?:Fig(?:ure)?\.?|Table|Algorithm)\s+\d", line, re.I):
+        if not line[0].isalpha() or re.match(r"(?:Fig(?:ure)?\.?|Table|Algorithm)\s+(?:\d|[IVXLCDM]+\b)", line, re.I):
             break
         if len(line.split()) < 5 and not line.endswith((".", "!", "?", ":", ",", "-")):
             break
@@ -72,15 +118,17 @@ def _opening(source: str):
             yield phrase
 
 
-def _before_heading(source: str):
+def _before_heading(source: str, blocks: list[dict], boundaries=frozenset()):
     # Preserve the independent paragraph between a continuation and a numbered
     # heading, even when the model starts its output directly at that heading.
-    heading = re.search(r"^(?:[IVXLCDM]+\s*[-–—]\s*|\d+(?:\.\d+)*\.?\s+)[A-Z]", source[:2000], re.M)
+    heading = next((m for m in re.finditer(
+        r"^(?:(?P<section_number>[IVXLCDM]+\s*[-–—]\s*|\d+(?:\.\d+)*\.?\s+)|(?:[A-Z]|[IVXLCDM]+)\.\s+)[A-Z]",
+        source[:2000], re.M)
+        if m["section_number"] or _after_heading(source[m.start():], blocks) != source[m.start():]), None)
     if not heading:
         return
-    paragraphs = re.split(r"(?<=[.!?])\s*\n\s*(?=[A-Z])", source[:heading.start()].strip())
-    for paragraph in paragraphs[1:]:
-        yield from _opening(paragraph)
+    for paragraph in re.finditer(r"(?<=[.!?])\s*\n\s*(?=[A-Z])", source[:heading.start()]):
+        yield from _opening(source, paragraph.end(), heading.start(), boundaries)
 
 
 def check(ws, batch: list[int], blocks: list[dict]) -> None:
@@ -113,9 +161,15 @@ def check(ws, batch: list[int], blocks: list[dict]) -> None:
         if not left_src or not right_src:
             continue
         previous = by_page.get(page - 1, [])
-        left = _compact(" ".join(block_english(b) for b in previous))
-        right = _compact(" ".join(block_english(b) for b in by_page[page]))
+        left = _compact(" ".join(_comparison_text(b) for b in previous))
+        right = _compact(" ".join(_comparison_text(b) for b in by_page[page]))
         printed_left, printed_right = _compact(left_src), _compact(right_src)
+        try:
+            chars = json.loads((ws.root / "extract" / f"page-{page:03d}.chars.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            boundaries = set()
+        else:
+            boundaries = column_boundaries(right_src, chars)
         opening_src = _after_heading(right_src, by_page[page])
         after_heading = opening_src != right_src
         # Verify the preceding text is actual body prose. Running headers and
@@ -125,13 +179,13 @@ def check(ws, batch: list[int], blocks: list[dict]) -> None:
         standalone = after_heading or (left_src.endswith((".", "!", "?")) and right_src[0].isupper())
         if not after_heading:
             if previous:
-                if last.get("type") != "para" or len(tail) < 12 or tail not in _compact(block_english(last)):
+                if last.get("type") != "para" or len(tail) < 12 or tail not in _compact(_comparison_text(last)):
                     continue
             elif not (page in batch and right and right[:24] in printed_right):
                 continue
         instructions = []
-        phrases = dict.fromkeys(_opening(opening_src), standalone)
-        phrases.update(dict.fromkeys(_before_heading(right_src), True))
+        phrases = dict.fromkeys(_opening(right_src, len(right_src) - len(opening_src), boundaries=boundaries), standalone)
+        phrases.update(dict.fromkeys(_before_heading(right_src, by_page[page], boundaries), True))
         for phrase, new_paragraph in phrases.items():
             if not previous and not new_paragraph:
                 continue  # A continuation can still be supplied by the other worker.
