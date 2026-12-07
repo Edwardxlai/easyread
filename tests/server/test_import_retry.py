@@ -1,4 +1,5 @@
 import argparse
+import json
 import tempfile
 import types
 import unittest
@@ -11,6 +12,7 @@ from easyread.app import cli
 from easyread.library.library import Library
 from easyread.server.server import Handler
 from easyread.library.store import write_json_atomic
+from easyread.weblog import snapshot
 
 
 class ImportRetryTest(unittest.TestCase):
@@ -54,3 +56,27 @@ class ImportRetryTest(unittest.TestCase):
                 self.assertEqual(handler.app.jobs.enqueue.call_count, int(expected))
                 if expected:
                     handler.app.jobs.enqueue.assert_called_with(self.ws, translate_after=False, scope="range:1-1", read=False, model="", translation_extra="")
+
+    def test_interactive_reimport_queues_original_only_pages_once_requested(self):
+        url = "https://example.org/article"
+        page = b"<html><body><article><p>" + b"Article text. " * 30 + b"</p></article></body></html>"
+        with patch.object(snapshot.sources, "_get", return_value=(page, "text/html", url)):
+            ws, _ = self.lib.import_reference(url, "interactive")
+        handler = object.__new__(Handler)
+        handler.app = types.SimpleNamespace(lib=self.lib, jobs=Mock())
+        handler.path = "/api/import-url"
+        handler._json = lambda code, obj: obj
+        for translate, state, original_pages, expected in [
+            (False, "done", [1], False), (True, "done", [1], True),
+            (True, "running", [1], False), (True, "done", [], False),
+        ]:
+            with self.subTest(translate=translate, state=state, original_pages=original_pages):
+                ws.update("paper", lambda p: p["translation"].update(en_pages=original_pages))
+                write_json_atomic(ws.root / "job.json", {"state": state})
+                handler._body = lambda: json.dumps({"ref": url, "kind": "interactive", "translate": translate}).encode()
+                handler.app.jobs.reset_mock()
+                result = handler._post()
+                self.assertEqual(result, {"id": ws.id, "new": False, "queued": expected})
+                self.assertEqual(handler.app.jobs.enqueue.call_count, int(expected))
+                if expected:
+                    self.assertEqual(handler.app.jobs.enqueue.call_args.kwargs["scope"], "all")
