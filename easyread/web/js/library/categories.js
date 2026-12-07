@@ -58,13 +58,13 @@
     if (!to || to === from) return L.render();
     const cats = L.cats();
     if (T.hasChildren(cats, from) && T.depth(to) > 0) {
-      PR.toast(PR.t("已有子文件夹，不能再放进其他文件夹里"));
+      PR.toast(PR.t("已有子分类，不能再放进其他分类里"));
       return L.render();
     }
     const moving = cats.filter((c) => T.under(c, from));
     const conflict = moving.map((c) => T.move(c, from, to)).find((next) => cats.includes(next) && !T.under(next, from));
     if (conflict) {
-      PR.toast(PR.t("已经有叫“{name}”的文件夹", { name: PR.esc(T.label(conflict)) }));
+      PR.toast(PR.t("已经有叫“{name}”的分类", { name: PR.esc(T.label(conflict)) }));
       return L.render();
     }
     if (L.hasFolderUnder?.(from) && !(await L.moveFolderCategories(from, to))) return;
@@ -89,10 +89,10 @@
     const subCount = T.children(L.cats(), name).length;
     const n = L.items.filter((i) => L.inCat(i, name)).length;
     let body = "";
-    if (subCount && n) body = PR.t("里面的 {sub} 个子文件夹会一起移除；{n} 篇论文不会删，只是不再属于这些文件夹。", { sub: subCount, n });
-    else if (subCount) body = PR.t("里面的 {sub} 个子文件夹会一起移除，论文不会被删除。", { sub: subCount });
-    else if (n) body = PR.t("里面的 {n} 篇论文不会删，只是不再属于这个文件夹。", { n });
-    if (!(await PR.confirm({ title: PR.t("删除文件夹“{name}”？", { name: T.label(name) }), body, ok: PR.t("删除"), danger: true, at }))) return;
+    if (subCount && n) body = PR.t("里面的 {sub} 个子分类会一起移除；{n} 篇论文不会删，只是不再属于这些分类。", { sub: subCount, n });
+    else if (subCount) body = PR.t("里面的 {sub} 个子分类会一起移除，论文不会被删除。", { sub: subCount });
+    else if (n) body = PR.t("里面的 {n} 篇论文不会删，只是不再属于这个分类。", { n });
+    if (!(await PR.confirm({ title: PR.t("删除分类“{name}”？", { name: T.label(name) }), body, ok: PR.t("删除"), danger: true, at }))) return;
     if (L.hasFolderUnder?.(name) && !(await L.moveFolderCategories(name, null))) return;
     L.side.cats = L.cats().filter((c) => !T.under(c, name));
     L.side.pinned = L.side.pinned.filter((k) => !(k.startsWith("c:") && T.under(k.slice(2), name)));

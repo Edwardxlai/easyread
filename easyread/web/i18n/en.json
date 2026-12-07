@@ -2037,5 +2037,20 @@
   "目录内新增的 PDF 与一级子目录自动同步": "New PDFs and first-level subfolders sync automatically",
   "输入子文件夹名称": "Enter subfolder name",
   "里面的 {sub} 个子文件夹会一起移除，论文不会被删除。": "{sub} subfolder(s) inside will also be removed; papers will not be deleted.",
-  "里面的 {sub} 个子文件夹会一起移除；{n} 篇论文不会删，只是不再属于这些文件夹。": "{sub} subfolder(s) inside will also be removed; {n} paper(s) will stay in your library."
+  "里面的 {sub} 个子文件夹会一起移除；{n} 篇论文不会删，只是不再属于这些文件夹。": "{sub} subfolder(s) inside will also be removed; {n} paper(s) will stay in your library.",
+  "上级分类": "Parent category",
+  "分类设置…": "Category settings…",
+  "加入此分类的论文自动开始翻译": "Papers added to this category are translated automatically",
+  "已有子分类，不能再放进其他分类里": "Categories with subcategories cannot be moved inside another category",
+  "拖到这里新建分类": "Drop here to create category",
+  "文献库左侧栏里显示哪些筛选项与分类。开关控制显示或隐藏，图钉是置顶。改动立刻生效。": "Choose which status filters and categories appear in the library sidebar. Changes apply immediately.",
+  "新建子分类…": "New subcategory…",
+  "无（顶层分类）": "None (top-level)",
+  "点击管理分类设置": "Click to manage category settings",
+  "目录内新增的 PDF 自动导入此分类": "New PDFs in that directory are imported into this category automatically",
+  "输入分类名称": "Enter category name",
+  "输入子分类名称": "Enter subcategory name",
+  "还没有分类。": "No categories yet.",
+  "里面的 {sub} 个子分类会一起移除，论文不会被删除。": "{sub} subcategory(ies) inside will also be removed; papers will not be deleted.",
+  "里面的 {sub} 个子分类会一起移除；{n} 篇论文不会删，只是不再属于这些分类。": "{sub} subcategory(ies) inside will also be removed; {n} paper(s) will stay in your library."
 }

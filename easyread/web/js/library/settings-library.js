@@ -20,13 +20,13 @@
     render(s) {
       const count = (fn) => L.items.filter(fn).length;
       const cats = L.cats();
-      return '<p class="set-lead">' + PR.t("文献库左侧栏里显示哪些筛选项与文件夹。开关控制显示或隐藏，图钉是置顶。改动立刻生效。") + "</p>" +
+      return '<p class="set-lead">' + PR.t("文献库左侧栏里显示哪些筛选项与分类。开关控制显示或隐藏，图钉是置顶。改动立刻生效。") + "</p>" +
         '<h4 class="set-h">' + PR.t("状态筛选") + '</h4><div class="sb-list">' +
         row({ name: PR.t("全部"), sub: PR.t("始终显示"), fixed: true }) +
         BUILTIN.map(([k, name, note]) => row({ name, sub: note || PR.t("{n} 篇", { n: count((L.VIEWS.find((v) => v[0] === k) || [])[3] || (() => false)) }), pinKey: "v:" + k, hideKey: k })).join("") + "</div>" +
-        '<h4 class="set-h">' + PR.t("文件夹") + '</h4><div class="sb-list">' +
-        (cats.map((c) => row({ name: c, label: PR.catTree.label(c), sub: PR.t("{n} 篇", { n: count((x) => L.inCat(x, c)) }), pinKey: "c:" + c, hideKey: "c:" + c, custom: true, renaming: s.libRename === c })).join("") || '<p class="hint">' + PR.t("还没有文件夹。") + "</p>") +
-        '</div><div class="cm-form-acts" style="margin-top:10px"><input class="input" id="libNewInput" placeholder="' + PR.t("新文件夹名称") + '" maxlength="' + PR.catTree.MAX_NAME + '" style="max-width:280px"><button class="btn sm line" data-lib="add">' + PR.icon("plus", "sm") + PR.t("新建文件夹") + "</button></div>";
+        '<h4 class="set-h">' + PR.t("分类") + '</h4><div class="sb-list">' +
+        (cats.map((c) => row({ name: c, label: PR.catTree.label(c), sub: PR.t("{n} 篇", { n: count((x) => L.inCat(x, c)) }), pinKey: "c:" + c, hideKey: "c:" + c, custom: true, renaming: s.libRename === c })).join("") || '<p class="hint">' + PR.t("还没有分类。") + "</p>") +
+        '</div><div class="cm-form-acts" style="margin-top:10px"><input class="input" id="libNewInput" placeholder="' + PR.t("新分类名称") + '" maxlength="' + PR.catTree.MAX_NAME + '" style="max-width:280px"><button class="btn sm line" data-lib="add">' + PR.icon("plus", "sm") + PR.t("新建分类") + "</button></div>";
     },
     async click(e, s) {
       const b = e.target.closest("[data-lib]");

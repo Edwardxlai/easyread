@@ -19,6 +19,7 @@ function walk(dir, exts, out = []) {
 test("base.css suppresses both native appearance and Chromium ::picker-icon on select.input", () => {
   const css = fs.readFileSync(path.join(WEB, "css", "base.css"), "utf8");
   assert.match(css, /select\.input:not\(\[multiple\]\):not\(\[size\]\)[\s\S]*?appearance:\s*none;/);
+  assert.match(css, /select\.input:not\(\[multiple\]\):not\(\[size\]\)[\s\S]*?align-items:\s*center;[\s\S]*?line-height:\s*normal;/);
   assert.match(css, /select\.input:not\(\[multiple\]\):not\(\[size\]\)::picker-icon\s*\{\s*display:\s*none;\s*\}/);
 });
 

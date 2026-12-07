@@ -88,14 +88,14 @@ test("sidebar shows new-subfolder action only on top-level folders and detail pa
   const moreNode = { dataset: {}, closest: (sel) => sel === "[data-more]" ? {} : sel === ".srow" ? catRowNode : null };
   sideClicks.forEach((fn) => fn({ target: moreNode, preventDefault() {}, stopPropagation() {} }));
   const folderLabels = Array.from(capturedMenu.filter((x) => x !== "-").map((x) => x.label));
-  assert.deepEqual(folderLabels, ["置顶", "新建子文件夹…", "文件夹设置…", "加入后自动翻译", "重命名", "导出引用", "删除文件夹"]);
+  assert.deepEqual(folderLabels, ["置顶", "新建子分类…", "分类设置…", "加入后自动翻译", "重命名", "导出引用", "删除分类"]);
 
   // Trigger folder ⋯ menu on 2nd-level subfolder ML/2026-10 (should NOT allow 3rd level)
   const subRowNode = { dataset: { cat: "ML/2026-10" }, hasAttribute: () => false, closest(sel) { return sel === ".srow" ? this : null; } };
   const subMoreNode = { dataset: {}, closest: (sel) => sel === "[data-more]" ? {} : sel === ".srow" ? subRowNode : null };
   sideClicks.forEach((fn) => fn({ target: subMoreNode, preventDefault() {}, stopPropagation() {} }));
   const subLabels = Array.from(capturedMenu.filter((x) => x !== "-").map((x) => x.label));
-  assert.ok(!subLabels.includes("新建子文件夹…"), "二级子文件夹不再提供新建子文件夹");
+  assert.ok(!subLabels.includes("新建子分类…"), "二级子分类不再提供新建子分类");
 
   // Right-side detail panel for p2 (in ML/2026-10): shows top-level folders + assigned ML/2026-10, hides unassigned ML/2026-11
   p.PR.lib.selected = "p2";

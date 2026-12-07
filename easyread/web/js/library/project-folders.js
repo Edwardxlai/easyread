@@ -87,7 +87,7 @@
     if (hasPath) parts.push(PR.icon("folder", "sm") + '<span class="fp-txt">' + PR.esc(shortPath(info.path)) + "</span>");
     if (hasAuto) parts.push((hasPath ? '<span class="fp-sep">·</span>' : "") + PR.icon("sparkle", "sm") + "<span>" + PR.t("自动翻译") + "</span>");
     statusBtn.innerHTML = parts.join("");
-    const tip = [hasPath ? info.path : "", hasAuto ? PR.t("加入此文件夹的论文自动开始翻译") : "", PR.t("点击管理文件夹设置")].filter(Boolean);
+    const tip = [hasPath ? info.path : "", hasAuto ? PR.t("加入此分类的论文自动开始翻译") : "", PR.t("点击管理分类设置")].filter(Boolean);
     statusBtn.title = tip.join(" · ");
   };
   if (statusBtn) statusBtn.onclick = () => {
@@ -119,13 +119,13 @@
     if (!box || !dlgState) return;
     const s = dlgState, create = s.mode === "create";
     const title = create
-      ? (s.parent ? PR.t("新建子文件夹") : PR.t("新建文件夹"))
+      ? (s.parent ? PR.t("新建子分类") : PR.t("新建分类"))
       : PR.t("「{name}」设置", { name: PR.esc(T.label(s.category || s.project?.name || "")) });
     const topCats = create ? T.children(L.cats(), "") : [];
     const parentRow = create && topCats.length
-      ? '<label class="field"><span>' + PR.t("上级文件夹") + '</span>' +
+      ? '<label class="field"><span>' + PR.t("上级分类") + '</span>' +
         '<select class="input" data-fp-parent' + (s.busy ? " disabled" : "") + '>' +
-        '<option value="">' + PR.t("无（顶层文件夹）") + "</option>" +
+        '<option value="">' + PR.t("无（顶层分类）") + "</option>" +
         topCats.map((c) => '<option value="' + PR.esc(c) + '"' + (s.parent === c ? " selected" : "") + ">" + PR.esc(c) + "</option>").join("") +
         "</select></label>"
       : "";
@@ -134,7 +134,7 @@
       ? PR.t("本机文件夹 · {name}", { name: PR.esc(leafOfPath(s.path)) })
       : PR.t("本机文件夹");
     const folderHint = isSub
-      ? PR.t("目录内新增的 PDF 自动导入此文件夹")
+      ? PR.t("目录内新增的 PDF 自动导入此分类")
       : PR.t("目录内新增的 PDF 与一级子目录自动同步");
     const folderRow = s.path
       ? '<div class="fp-row"><span><b>' + folderTitle + '</b><small class="fp-mono" dir="auto" title="' + PR.esc(s.path) + '">' + PR.esc(compactPath(s.path)) + '</small></span>' +
@@ -145,7 +145,7 @@
         '<div class="fp-row-acts"><button type="button" class="btn sm line" data-fp="pick"' + (s.busy ? " disabled" : "") + ">" + PR.t("关联文件夹…") + "</button></div></div>";
     box.innerHTML =
       "<header><h2>" + title + '</h2><button type="button" class="btn icon" data-fp="close"' + (s.busy ? " disabled" : "") + ' aria-label="' + PR.t("关闭") + '">' + PR.icon("x", "sm") + "</button></header>" +
-      (create ? '<input id="folderNameInput" class="input fp-input" data-fp-name value="' + PR.esc(s.name) + '" placeholder="' + (s.parent ? PR.t("输入子文件夹名称") : PR.t("输入文件夹名称")) + '" aria-label="' + PR.t("输入文件夹名称") + '" maxlength="' + T.MAX_NAME + '">' : "") +
+      (create ? '<input id="folderNameInput" class="input fp-input" data-fp-name value="' + PR.esc(s.name) + '" placeholder="' + (s.parent ? PR.t("输入子分类名称") : PR.t("输入分类名称")) + '" aria-label="' + PR.t("输入分类名称") + '" maxlength="' + T.MAX_NAME + '">' : "") +
       parentRow +
       folderRow +
       '<label class="fp-row last"><span><b>' + PR.t("加入后自动翻译") + "</b><small>" + PR.t("新加入的未译论文自动开始翻译") + "</small></span>" +
@@ -186,7 +186,7 @@
       const full = s.parent ? T.make(s.parent, s.name) : T.clean(s.name || "");
       if (!full) { inp?.focus(); return; }
       if (L.cats().includes(full)) {
-        PR.toast(PR.t("已经有叫“{name}”的文件夹", { name: PR.esc(T.label(full)) }));
+        PR.toast(PR.t("已经有叫“{name}”的分类", { name: PR.esc(T.label(full)) }));
         inp?.focus(); inp?.select();
         return;
       }

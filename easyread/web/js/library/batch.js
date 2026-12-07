@@ -95,7 +95,7 @@
       entry(PR.t("星标"), "star", (i) => i.starred, setFields({ starred: true }, PR.t("{n} 篇已加星标", { n: total }))),
       "-",
       ...L.cats().map((c) => entry(PR.catTree.depth(c) ? "↳ " + PR.catTree.leaf(c) : c, "folder", (i) => (i.tags || []).includes(c), () => addTo(c))),
-      { label: PR.t("新建文件夹并放进去…"), icon: "plus", fn: () => newCat(addTo) },
+      { label: PR.t("新建分类并放进去…"), icon: "plus", fn: () => newCat(addTo) },
     ];
   }
   function catMenu(at) { PR.menu(at, catItems()); }

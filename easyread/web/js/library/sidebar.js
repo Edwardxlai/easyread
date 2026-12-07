@@ -47,7 +47,7 @@
     return '<div class="srow' + tree + (L.tag === c ? " on" : "") + '" data-cat="' + PR.esc(c) + '"' + (pinnedRow ? " data-pinrow" : ' draggable="true"') + lvl + ' title="' + PR.esc(tip) + '">' +
       slot + fIcon + '<span class="t">' + PR.esc(display) + "</span>" + badge + '<span class="n">' + count((i) => L.inCat(i, c)) + "</span>" + more + "</div>";
   }
-  const addRow = () => '<div class="srow tree editing">' + PR.foldSlot(false) + PR.icon("folder", "sm") + '<input class="side-input" data-new placeholder="' + PR.t("文件夹名，回车") + '" maxlength="' + T.MAX_NAME + '"></div>';
+  const addRow = () => '<div class="srow tree editing">' + PR.foldSlot(false) + PR.icon("folder", "sm") + '<input class="side-input" data-new placeholder="' + PR.t("分类名，回车") + '" maxlength="' + T.MAX_NAME + '"></div>';
   const catTree = (cats) => PR.sideTreeHtml(cats, {
     catRow: (c, kids, open, depth) => catRow(c, false, kids, open, depth),
     skip: (c) => isPinned("c:" + c) || L.side.hidden.includes("c:" + c),
@@ -76,10 +76,10 @@
     h += '<div class="sgroup side-views" data-drop-zone>' +
       BUILTIN.filter(([k]) => k === "all" || (!L.side.hidden.includes(k) && !isPinned("v:" + k))).map((v) => viewRow(v)).join("") +
       AUTO.filter(([k, , , fn]) => count(fn) && !L.side.hidden.includes(k)).map((v) => viewRow(v)).join("") + "</div>";
-    h += "<h3>" + PR.t("文件夹") + '<button class="h-add" data-add title="' + PR.t("新建文件夹") + '">' + PR.icon("plus", "sm") + '</button></h3><div class="sgroup" data-drop-zone>' +
+    h += "<h3>" + PR.t("分类") + '<button class="h-add" data-add title="' + PR.t("新建分类") + '">' + PR.icon("plus", "sm") + '</button></h3><div class="sgroup" data-drop-zone>' +
       catTree(cats) + extraProjects +
       (ui.adding ? addRow() : "") +
-      (!ui.adding ? '<button class="srow tree hint-row' + (hasFolders ? " new-drop-row" : "") + '" data-add>' + PR.foldSlot(false) + PR.icon("plus", "sm") + '<span class="t">' + (hasFolders ? PR.t("拖到这里新建文件夹") : PR.t("新建文件夹，把论文拖进来")) + "</span></button>" : "") + "</div>";
+      (!ui.adding ? '<button class="srow tree hint-row' + (hasFolders ? " new-drop-row" : "") + '" data-add>' + PR.foldSlot(false) + PR.icon("plus", "sm") + '<span class="t">' + (hasFolders ? PR.t("拖到这里新建分类") : PR.t("新建分类，把论文拖进来")) + "</span></button>" : "") + "</div>";
     const recent = L.items.filter((i) => i.last_opened && !isPinned("p:" + i.id)).sort((a, b) => String(b.last_opened).localeCompare(String(a.last_opened)));
     if (recent.length) {
       const shown = recent.slice(0, ui.recentOpen ? RECENT_MAX : RECENT_SHORT);
@@ -113,11 +113,11 @@
         { label: isPinned(key) ? PR.t("取消置顶") : PR.t("置顶"), icon: "pin", fn: () => L.togglePin(key) },
       ];
       if (T.depth(c) === 0 && L.openFolderDialog) {
-        items.push({ label: PR.t("新建子文件夹…"), icon: "plus", fn: () => startAdd(null, row, c) });
+        items.push({ label: PR.t("新建子分类…"), icon: "plus", fn: () => startAdd(null, row, c) });
       }
       if (L.openFolderDialog) {
         items.push(
-          { label: info?.path ? PR.t("文件夹设置…") : PR.t("关联本机文件夹…"), icon: "folder", fn: () => L.openFolderDialog({ mode: "edit", category: c, anchor: row }) },
+          { label: info?.path ? PR.t("分类设置…") : PR.t("关联本机文件夹…"), icon: "folder", fn: () => L.openFolderDialog({ mode: "edit", category: c, anchor: row }) },
           { label: PR.t("加入后自动翻译"), icon: "sparkle", kbd: info?.auto_translate ? "✓" : "", fn: () => L.toggleFolderTranslate(c) }
         );
       }
@@ -125,7 +125,7 @@
         { label: PR.t("重命名"), icon: "edit", fn: () => { ui.renaming = c; L.render(); } },
         "-",
         { label: PR.t("导出引用"), icon: "copy", disabled: !hasPapers, fn: () => PR.openCiteExport(L.items.filter((paper) => L.inCat(paper, c)), T.label(c)) },
-        { label: PR.t("删除文件夹"), icon: "trash", danger: true, fn: () => L.deleteCat(c) }
+        { label: PR.t("删除分类"), icon: "trash", danger: true, fn: () => L.deleteCat(c) }
       );
       return PR.menu(where, items);
     }
@@ -140,7 +140,7 @@
   L.catMenuItems = function (id, where) {
     const it = L.byId(id);
     return L.cats().map((c) => ({ label: T.depth(c) ? "↳ " + T.leaf(c) : c, icon: "folder", kbd: (it.tags || []).includes(c) ? "✓" : "", fn: () => L.toggleInCat(id, c) }))
-      .concat({ label: PR.t("新建文件夹并放进去…"), icon: "plus", fn: () => startAdd(id, where) });
+      .concat({ label: PR.t("新建分类并放进去…"), icon: "plus", fn: () => startAdd(id, where) });
   };
 
   /* ---------- 事件 ---------- */
