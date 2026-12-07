@@ -9,7 +9,7 @@
 
   function row(o) {
     const pinned = o.pinKey && L.side.pinned.includes(o.pinKey);
-    if (o.renaming) return '<div class="sb-row"><input class="input" id="libRenameInput" value="' + PR.esc(o.name) + '" maxlength="' + PR.catTree.MAX_NAME + '"><button class="btn sm accent" data-lib="rename-ok" data-c="' + PR.esc(o.name) + '">' + PR.t("好") + '</button><button class="btn sm" data-lib="cancel">' + PR.t("取消") + "</button></div>";
+    if (o.renaming) return '<div class="sb-row"><input class="input" id="libRenameInput" value="' + PR.esc(PR.catTree.leaf(o.name)) + '" maxlength="' + PR.catTree.MAX_NAME + '"><button class="btn sm accent" data-lib="rename-ok" data-c="' + PR.esc(o.name) + '">' + PR.t("好") + '</button><button class="btn sm" data-lib="cancel">' + PR.t("取消") + "</button></div>";
     return '<div class="sb-row"><span class="sb-name">' + PR.icon(o.custom ? "folder" : "book", "sm") + "<b>" + PR.esc(o.label || o.name) + "</b>" + (o.sub ? "<small>" + PR.esc(o.sub) + "</small>" : "") + "</span>" +
       (o.custom ? '<button class="btn sm" data-lib="rename" data-c="' + PR.esc(o.name) + '">' + PR.t("改名") + '</button><button class="btn sm danger" data-lib="del" data-c="' + PR.esc(o.name) + '">' + PR.t("删除") + "</button>" : "") +
       (o.pinKey ? '<button class="sb-pin' + (pinned ? " on" : "") + '" data-lib="pin" data-key="' + PR.esc(o.pinKey) + '" title="' + (pinned ? PR.t("取消置顶") : PR.t("置顶到侧栏最上面")) + '">' + PR.icon("pin", "sm") + "</button>" : '<span class="sb-pin-space"></span>') +
@@ -25,7 +25,7 @@
         row({ name: PR.t("全部"), sub: PR.t("始终显示"), fixed: true }) +
         BUILTIN.map(([k, name, note]) => row({ name, sub: note || PR.t("{n} 篇", { n: count((L.VIEWS.find((v) => v[0] === k) || [])[3] || (() => false)) }), pinKey: "v:" + k, hideKey: k })).join("") + "</div>" +
         '<h4 class="set-h">' + PR.t("文件夹") + '</h4><div class="sb-list">' +
-        (cats.map((c) => row({ name: c, label: c, sub: PR.t("{n} 篇", { n: count((x) => L.inCat(x, c)) }), pinKey: "c:" + c, hideKey: "c:" + c, custom: true, renaming: s.libRename === c })).join("") || '<p class="hint">' + PR.t("还没有文件夹。") + "</p>") +
+        (cats.map((c) => row({ name: c, label: PR.catTree.label(c), sub: PR.t("{n} 篇", { n: count((x) => L.inCat(x, c)) }), pinKey: "c:" + c, hideKey: "c:" + c, custom: true, renaming: s.libRename === c })).join("") || '<p class="hint">' + PR.t("还没有文件夹。") + "</p>") +
         '</div><div class="cm-form-acts" style="margin-top:10px"><input class="input" id="libNewInput" placeholder="' + PR.t("新文件夹名称") + '" maxlength="' + PR.catTree.MAX_NAME + '" style="max-width:280px"><button class="btn sm line" data-lib="add">' + PR.icon("plus", "sm") + PR.t("新建文件夹") + "</button></div>";
     },
     async click(e, s) {
@@ -36,7 +36,11 @@
       if (act === "pin") L.togglePin(b.dataset.key);
       if (act === "rename") s.libRename = c;
       if (act === "cancel") s.libRename = null;
-      if (act === "rename-ok") { L.renameCat(c, PR.$("#libRenameInput").value); s.libRename = null; }
+      if (act === "rename-ok") {
+        const par = PR.catTree.parent(c), raw = PR.$("#libRenameInput").value;
+        L.renameCat(c, par ? PR.catTree.make(par, raw) : raw);
+        s.libRename = null;
+      }
       if (act === "del") await L.deleteCat(c, b);
       return true;
     },

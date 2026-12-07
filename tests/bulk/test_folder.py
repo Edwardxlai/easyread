@@ -93,6 +93,44 @@ class FolderTest(unittest.TestCase):
             watch.configure_project("", False, auto_translate=False, category="精读")
             self.assertEqual(watch.projects(), [])
 
+    def test_linked_folder_syncs_first_level_subfolders_and_cascades_rename(self):
+        app = MagicMock()
+        app.lib = Library(self.root / "lib3")
+        with patch("easyread.bulk.folder_watch.config.HOME", self.root), \
+                patch("easyread.bulk.folder_watch.config.load", return_value={"engine": "codex"}):
+            watch = FolderWatch(app)
+            weekly = self.root / "Weekly"
+            (weekly / "2026-10").mkdir(parents=True)
+            (weekly / "2026-11" / "extra").mkdir(parents=True)
+            (weekly / "2026-12").mkdir(parents=True)
+            (weekly / "root.pdf").write_bytes(pdf_bytes("root"))
+            (weekly / "2026-10" / "oct.pdf").write_bytes(pdf_bytes("oct"))
+            (weekly / "2026-11" / "extra" / "nov.pdf").write_bytes(pdf_bytes("nov"))
+
+            watch.configure_project(str(weekly), True, auto_translate=True, category="Weekly Papers")
+            self.assertEqual(
+                watch.projects()[0]["subcategories"],
+                ["Weekly Papers/2026-10", "Weekly Papers/2026-11", "Weekly Papers/2026-12"],
+            )
+            self.assertTrue(watch.should_auto_translate(["Weekly Papers/2026-10"]))
+
+            key, = watch._roots()
+            watch._scan(key)
+            watch._scan(key)
+            members = watch._roots()[key]["members"]
+            by_id = {ws.id: ws for ws in app.lib.all()}
+            by_rel = {rel: by_id[pid].load("item")["tags"] for rel, pid in members.items()}
+            self.assertEqual(by_rel["root.pdf"], ["Weekly Papers"])
+            self.assertEqual(by_rel["2026-10/oct.pdf"], ["Weekly Papers/2026-10"])
+            self.assertEqual(by_rel["2026-11/extra/nov.pdf"], ["Weekly Papers/2026-11"])
+
+            watch.move_categories("Weekly Papers", "Reading List")
+            self.assertEqual(watch.projects()[0]["category"], "Reading List")
+            self.assertEqual(
+                watch.projects()[0]["subcategories"],
+                ["Reading List/2026-10", "Reading List/2026-11", "Reading List/2026-12"],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,58 +4,72 @@ const { page } = require("../helpers/library_page.cjs");
 
 const papers = () => [
   { id: "p1", title_zh: "甲", tags: ["水温观测"], added: "2026-01-01", status: "unread" },
-  { id: "p2", title_zh: "乙", tags: ["ML"], added: "2026-01-02", status: "unread" },
+  { id: "p2", title_zh: "乙", tags: ["ML/2026-10"], added: "2026-01-02", status: "unread" },
   { id: "p3", title_zh: "丙", tags: ["MLOps"], added: "2026-01-03", status: "unread" },
 ];
-const boot = async () => { const p = page().library(papers(), ["水温观测", "ML", "MLOps"]); await p.boot(); return p; };
+const boot = async () => { const p = page().library(papers(), ["水温观测", "ML", "ML/2026-10", "ML/2026-11", "MLOps"]); await p.boot(); return p; };
 const tags = (p, id) => Array.from(p.PR.lib.byId(id).tags);
 
-test("folders filter exact members without subfolder hierarchy", async () => {
+test("parent folder filters papers in itself and its subfolders", async () => {
   const p = await boot(), L = p.PR.lib;
-  assert.deepEqual(Array.from(L.cats()), ["水温观测", "ML", "MLOps"]);
+  assert.deepEqual(Array.from(L.cats()), ["水温观测", "ML", "ML/2026-10", "ML/2026-11", "MLOps"]);
   L.tag = "ML";
   assert.deepEqual(L.filtered().map((i) => i.id), ["p2"]);
+  L.tag = "ML/2026-10";
+  assert.deepEqual(L.filtered().map((i) => i.id), ["p2"]);
+  L.tag = "ML/2026-11";
+  assert.deepEqual(L.filtered().map((i) => i.id), []);
 });
 
-test("renaming a folder updates pinned state, active selection, and paper tags", async () => {
+test("renaming a parent folder cascades to subfolders, pinned state, selection, and paper tags", async () => {
   const p = await boot(), L = p.PR.lib;
-  L.side.pinned = ["c:ML"];
-  L.tag = "ML";
+  L.side.pinned = ["c:ML/2026-10"];
+  L.tag = "ML/2026-10";
   await L.renameCat("ML", "Deep");
-  assert.deepEqual(tags(p, "p2"), ["Deep"]);
+  assert.deepEqual(tags(p, "p2"), ["Deep/2026-10"]);
   assert.deepEqual(tags(p, "p3"), ["MLOps"]);
-  assert.deepEqual(Array.from(L.side.pinned), ["c:Deep"]);
-  assert.equal(L.tag, "Deep");
+  assert.deepEqual(Array.from(L.side.pinned), ["c:Deep/2026-10"]);
+  assert.equal(L.tag, "Deep/2026-10");
+  assert.ok(L.cats().includes("Deep/2026-11"));
 });
 
-test("adding a folder flattens slashes instead of creating subfolders", async () => {
+test("adding a subfolder creates and expands its parent folder while capping at 2 levels", async () => {
   const p = await boot(), L = p.PR.lib;
-  await L.addCat(" NLP / BERT ", "p2");
-  assert.ok(L.cats().includes("NLP／BERT"));
-  assert.ok(!L.cats().includes("NLP"));
-  assert.deepEqual(tags(p, "p2"), ["ML", "NLP／BERT"]);
+  await L.addCat(" NLP / BERT / Extra ", "p2");
+  assert.ok(L.cats().includes("NLP"));
+  assert.ok(L.cats().includes("NLP/BERT／Extra"));
+  assert.ok(L.isOpen("NLP"));
+  assert.deepEqual(tags(p, "p2"), ["ML/2026-10", "NLP/BERT／Extra"]);
 });
 
-test("placeCat reorders flat folders without nesting", async () => {
+test("placeCat reorders siblings and nests childless folders into top-level folders", async () => {
   const p = await boot(), L = p.PR.lib;
-  L.placeCat("MLOps", "水温观测", "before");
-  assert.deepEqual(Array.from(L.cats()), ["MLOps", "水温观测", "ML"]);
-  L.placeCat("MLOps", "ML", "after");
-  assert.deepEqual(Array.from(L.cats()), ["水温观测", "ML", "MLOps"]);
+  p.PR.toast = () => {};
+  await L.placeCat("MLOps", "水温观测", "before");
+  assert.deepEqual(Array.from(L.cats()), ["MLOps", "水温观测", "ML", "ML/2026-10", "ML/2026-11"]);
+  await L.placeCat("MLOps", "ML", "inside");
+  assert.ok(L.cats().includes("ML/MLOps"));
+  assert.deepEqual(tags(p, "p3"), ["ML/MLOps"]);
+  // Folder that already has subfolders cannot be nested inside another folder
+  await L.placeCat("ML", "水温观测", "inside");
+  assert.ok(L.cats().includes("ML") && !L.cats().includes("水温观测/ML"));
 });
 
-test("sidebar hides hover menus on built-in views and keeps folder menu slim without subfolders", async () => {
+test("sidebar shows new-subfolder action only on top-level folders and detail panel hides unassigned subfolders", async () => {
   const p = page();
-  p.library(papers(), ["水温观测"]);
+  p.library(papers(), ["水温观测", "ML", "ML/2026-10", "ML/2026-11"]);
   const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
   const webJs = (f) => fs.readFileSync(path.join(__dirname, "../../easyread/web/js/", f), "utf8");
   let capturedMenu = null;
   const orig$ = p.PR.$;
   p.PR.$ = (sel, root) => sel === ".side-input" ? null : orig$(sel, root);
   p.PR.menu = (where, items) => { capturedMenu = items; };
-  p.PR.sideTreeHtml = (cats, o) => cats.map((c) => o.catRow(c, false, false)).join("");
+  p.PR.sideTreeHtml = (cats, o) => cats.map((c) => o.catRow(c, false, false, p.PR.catTree.depth(c))).join("");
   p.PR.foldSlot = () => '<span class="tw"></span>';
   p.PR.titles = (i) => ({ main: i.title_zh, short: i.title_zh });
+  p.PR.relTime = () => "刚刚";
+  p.PR.usageCard = () => "";
+  p.PR.usageShort = () => "";
   const sideClicks = [];
   p.node("#side").addEventListener = (name, fn) => { if (name === "click") sideClicks.push(fn); };
   const ctx = { window: { PR: p.PR }, document: { body: p.node("body"), activeElement: p.node("active"), addEventListener() {}, querySelector() { return null; } }, matchMedia: () => ({ matches: false, addEventListener() {} }), setTimeout, clearTimeout };
@@ -63,18 +77,34 @@ test("sidebar hides hover menus on built-in views and keeps folder menu slim wit
   vm.runInNewContext(webJs("library/project-folders.js"), ctx);
   vm.runInNewContext(webJs("library/detail.js"), ctx);
   await p.boot();
-  p.PR.lib.useProjects([{ id: "proj1", category: "水温观测", path: "C:\\review\\水温观测", auto_translate: true, papers: ["p1"] }]);
+  p.PR.lib.useProjects([{ id: "proj1", category: "水温观测", path: "C:\\review\\水温观测", auto_translate: true, papers: ["p1"], subcategories: [] }]);
   p.PR.renderSide();
   const sideHtml = p.node("#side").innerHTML;
   assert.ok(!/data-view="reading"[^>]*>[\s\S]*?data-more/.test(sideHtml.split("<h3>")[0]), "内置状态行悬停不显示 ⋯");
   assert.match(sideHtml, /draggable="true"/, "文件夹行支持鼠标直接拖拽");
 
-  // Trigger folder ⋯ menu on 水温观测
+  // Trigger folder ⋯ menu on top-level 水温观测
   const catRowNode = { dataset: { cat: "水温观测" }, hasAttribute: () => false, closest(sel) { return sel === ".srow" ? this : null; } };
   const moreNode = { dataset: {}, closest: (sel) => sel === "[data-more]" ? {} : sel === ".srow" ? catRowNode : null };
   sideClicks.forEach((fn) => fn({ target: moreNode, preventDefault() {}, stopPropagation() {} }));
   const folderLabels = Array.from(capturedMenu.filter((x) => x !== "-").map((x) => x.label));
-  assert.deepEqual(folderLabels, ["置顶", "文件夹设置…", "加入后自动翻译", "重命名", "导出引用", "删除文件夹"]);
+  assert.deepEqual(folderLabels, ["置顶", "新建子文件夹…", "文件夹设置…", "加入后自动翻译", "重命名", "导出引用", "删除文件夹"]);
+
+  // Trigger folder ⋯ menu on 2nd-level subfolder ML/2026-10 (should NOT allow 3rd level)
+  const subRowNode = { dataset: { cat: "ML/2026-10" }, hasAttribute: () => false, closest(sel) { return sel === ".srow" ? this : null; } };
+  const subMoreNode = { dataset: {}, closest: (sel) => sel === "[data-more]" ? {} : sel === ".srow" ? subRowNode : null };
+  sideClicks.forEach((fn) => fn({ target: subMoreNode, preventDefault() {}, stopPropagation() {} }));
+  const subLabels = Array.from(capturedMenu.filter((x) => x !== "-").map((x) => x.label));
+  assert.ok(!subLabels.includes("新建子文件夹…"), "二级子文件夹不再提供新建子文件夹");
+
+  // Right-side detail panel for p2 (in ML/2026-10): shows top-level folders + assigned ML/2026-10, hides unassigned ML/2026-11
+  p.PR.lib.selected = "p2";
+  p.PR.renderDetail();
+  const detailHtml = p.node("#detail").innerHTML;
+  assert.match(detailHtml, /data-cattoggle="水温观测"/);
+  assert.match(detailHtml, /data-cattoggle="ML"/);
+  assert.match(detailHtml, /data-cattoggle="ML\/2026-10"/);
+  assert.ok(!/data-cattoggle="ML\/2026-11"/.test(detailHtml), "未归属的子文件夹不堆在右侧详情里");
 
   p.PR.lib.tag = "水温观测";
   p.PR.lib.renderProjectOptions(p.PR.lib.folderInfo("水温观测"));

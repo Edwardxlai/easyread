@@ -1,5 +1,5 @@
-/* 侧栏的文件夹展开列表：展开一个文件夹时直接列出里面的论文（叶子行，不支持子文件夹）。
-   - 每行左边一个固定宽度的箭头槽，没有论文的空文件夹也留空槽，保持图标和文字左边对齐。
+/* 侧栏的文件夹展开列表：展开顶层文件夹时先列子文件夹，再列直接属于它的论文；展开子文件夹时列里面的论文。
+   - 每行左边一个固定宽度的箭头槽，没有子项的空文件夹也留空槽，保持图标和文字左边对齐。
    - 论文行：单击在主列表里选中并显示详情，双击打开阅读，右键和“⋯”用主列表同一套菜单（PR.rowMenu），也能拖到别的文件夹上。
    - 论文很多时先显示 LIMIT 篇，最后一行“还有 N 篇”，点了显示全部。 */
 (function (PR) {
@@ -26,7 +26,7 @@
     return rows.map((r) => {
       if (r.type === "paper") return leafRow(r.item, r.depth);
       if (r.type === "more") return moreRow(r.cat, r.n, r.depth);
-      return o.catRow(r.c, r.kids, r.open);
+      return o.catRow(r.c, r.kids, r.open, r.depth);
     }).join("");
   };
 

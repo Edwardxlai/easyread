@@ -18,6 +18,24 @@ from .runner import cat_path
 INTERVAL = 3
 
 
+def _project_category(category: str | None, root: Path, source: Path) -> str | None:
+    if not category:
+        return None
+    if "/" in category:
+        return category
+    rel = source.parent.relative_to(root).parts
+    return cat_path(category, rel[0]) if rel else category
+
+
+def _project_subcategories(category: str | None, folders: list[str]) -> list[str]:
+    if not category or "/" in category:
+        return []
+    return list(dict.fromkeys(
+        cat_path(category, Path(f).parts[0])
+        for f in folders if f and Path(f).parts
+    ))
+
+
 class FolderWatch:
     def __init__(self, app):
         self.app = app
@@ -53,6 +71,7 @@ class FolderWatch:
                     "name": (Path(raw_path).name or raw_path) if raw_path else (entry.get("category") or ""),
                     "workspace": entry.get("workspace"),
                     "category": entry.get("category"),
+                    "subcategories": list(entry.get("subcategories") or []),
                     "auto_translate": entry.get("auto_translate", False),
                     "papers": sorted(set(entry.get("members", {}).values())),
                     "scan": self.project_scans.get(key, {"state": "scanning"}) if raw_path else {"state": "ready"},
@@ -60,7 +79,13 @@ class FolderWatch:
             return out
 
     def should_auto_translate(self, categories) -> bool:
-        cats = {c.strip() for c in (categories or []) if isinstance(c, str) and c.strip()}
+        cats = set()
+        for c in (categories or []):
+            if isinstance(c, str) and c.strip():
+                clean = c.strip()
+                cats.add(clean)
+                if "/" in clean:
+                    cats.add(clean.split("/", 1)[0])
         if not cats:
             return False
         with self.lock:
@@ -143,6 +168,8 @@ class FolderWatch:
                     entry["workspace"] = workspace
                 if category:
                     entry["category"] = category
+                    if root.is_dir():
+                        entry["subcategories"] = _project_subcategories(category, folder_files.first_level_dirs(root))
                 if auto_translate is not None and auto_translate != entry.get("auto_translate", False):
                     entry["auto_translate"] = auto_translate
                     # Snapshot the files already present when the user turns the switch on.
@@ -168,11 +195,20 @@ class FolderWatch:
             changed = {}
             for key, entry in self._roots().items():
                 name = entry.get("category", "")
-                if name != source:
+                if not (name == source or name.startswith(source + "/")):
                     continue
                 roots.pop(key)
                 if target:
-                    changed["project:category:" + target] = {**entry, "category": target}
+                    new_name = target if name == source else target + name[len(source):]
+                    updated = {**entry, "category": new_name}
+                    if "/" in new_name:
+                        updated.pop("subcategories", None)
+                    elif entry.get("subcategories"):
+                        updated["subcategories"] = [
+                            new_name + sc[len(name):] if sc.startswith(name + "/") else sc
+                            for sc in entry["subcategories"]
+                        ]
+                    changed["project:category:" + new_name] = updated
             if roots != self._roots():
                 if changed.keys() & roots.keys():
                     raise ValueError(tr("已经有叫“{name}”的分类", name=target))
@@ -246,7 +282,7 @@ class FolderWatch:
             return
         root = Path(watch["path"])
         try:
-            _, found = folder_files.walk(root)
+            folders, found = folder_files.walk(root)
         except (OSError, ValueError) as exc:
             with self.lock:
                 if "project" in watch and self._roots().get(key) is watch:
@@ -259,6 +295,7 @@ class FolderWatch:
             self.previous[key] = found
             done = {p: stamp for p, stamp in watch["done"].items() if p in found}
         project = "project" in watch
+        subcats = _project_subcategories(watch.get("category"), folders) if project else []
         members = {name: pid for name, pid in watch.get("members", {}).items() if name in found}
         baseline = {name: stamp for name, stamp in watch.get("translate_baseline", {}).items() if name in found}
         scan = {"state": "ready"}
@@ -295,11 +332,12 @@ class FolderWatch:
                 return
             if project:
                 self.project_scans[key] = scan
-            if done != watch["done"] or (project and (members != watch["members"] or baseline != watch.get("translate_baseline", {}))):
+            if done != watch["done"] or (project and (members != watch["members"] or baseline != watch.get("translate_baseline", {}) or subcats != watch.get("subcategories", []))):
                 updated = {**watch, "done": done}
                 if project:
                     updated["members"] = members
                     updated["translate_baseline"] = baseline
+                    updated["subcategories"] = subcats
                 self._save({**self._roots(), key: updated})
 
     def _import(self, root, source, data, watch, translate=False):
@@ -311,6 +349,8 @@ class FolderWatch:
         category = watch.get("category")
         if "project" not in watch:
             category = cat_path(root.name or str(root.anchor).rstrip("/\\\\:"), *source.parent.relative_to(root).parts)
+        else:
+            category = _project_category(category, root, source)
         if category:
 
             def add_category(item):
