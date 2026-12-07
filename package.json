@@ -25,7 +25,7 @@
     "@tiptap/markdown": "^3.32.0",
     "@tiptap/react": "^3.32.0",
     "@tiptap/starter-kit": "^3.32.0",
-    "electron": "^44.5.1",
+    "electron": "^45.5.0",
     "electron-builder": "^26.15.3",
     "esbuild": "^0.28.2",
     "fflate": "^0.8.3",
@@ -120,6 +120,7 @@
     }
   },
   "dependencies": {
-    "electron-updater": "^6.8.9"
+    "electron-updater": "^6.8.9",
+    "parse5-sax-parser": "^8.0.1"
   }
 }

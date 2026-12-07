@@ -65,6 +65,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: 安装桌面运行依赖
+        run: npm ci --omit=dev --ignore-scripts
       - name: 桌面、原页和笔记保存
         run: node --test tests/web/test_*.cjs tests/desktop/test_*.cjs
       - name: 启动服务，打开文献库页
