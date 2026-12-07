@@ -110,10 +110,13 @@
 .inline { display: flex; gap: 8px; }
 
 @media (max-width: 1100px) {
+  .lib.has-detail { grid-template-columns: var(--side-w, 216px) minmax(0, 1fr) 0; }
+  .lib.has-detail .detail { position: fixed; right: 0; top: var(--bar-h); bottom: 0; width: min(400px, 100vw); box-shadow: var(--shadow-lg); z-index: 20; }
+}
+@media (max-width: 760px) {
   .lib, .lib.has-detail { grid-template-columns: 0 minmax(0, 1fr) 0; }
   .side { display: none; }
   .lib > .main { grid-column: 2; }  /* 侧栏 display:none 后不占格子，不钉住的话 main 会掉进 0 宽的第一列，整页空白 */
-  .lib.has-detail .detail { position: fixed; right: 0; top: var(--bar-h); bottom: 0; width: min(400px, 100vw); box-shadow: var(--shadow-lg); z-index: 20; }
 }
 @media (max-width: 640px) {
   .topbar .search { margin-left: 8px; width: auto; flex: 1; }

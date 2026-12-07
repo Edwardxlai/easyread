@@ -305,7 +305,7 @@
     if (p) projectMenu(p, { x: e.clientX, y: e.clientY });
   });
 
-  const narrow = matchMedia("(max-width: 1100px)");
+  const narrow = matchMedia("(max-width: 760px)");
   const toggle = PR.$("#librarySidebarBtn"), backdrop = PR.$("#librarySideBackdrop");
   toggle.innerHTML = PR.icon("folder", "sm");
   function toggleSidebar(open) {
