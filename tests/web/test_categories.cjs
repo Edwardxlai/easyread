@@ -110,10 +110,12 @@ test("sidebar shows new-subfolder action only on top-level folders and detail pa
   assert.ok(!/data-cattoggle="ML\/2026-11"/.test(detailHtml), "未归属的子分类不堆在右侧详情里");
   assert.match(detailHtml, /data-d="newcat"[\s\S]*?添加分类/);
 
-  // Icon distinction: linked local directory uses folder icon, ordinary category uses tag icon
+  // Icon distinction & menu subcategory path label ("父/子")
   assert.equal(p.PR.lib.catIcon("水温观测"), "folder");
   assert.equal(p.PR.lib.catIcon("ML"), "tag");
   assert.equal(p.PR.lib.catIcon("ML/2026-10"), "tag");
+  const menuLabels = p.PR.lib.catMenuItems("p2").filter((x) => x !== "-").map((x) => x.label);
+  assert.ok(menuLabels.includes("ML/2026-10"), "菜单里子分类直接显示为 父/子（如 111/222）");
 
   p.PR.lib.tag = "水温观测";
   p.PR.lib.renderProjectOptions(p.PR.lib.folderInfo("水温观测"));

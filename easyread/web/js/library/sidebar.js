@@ -144,7 +144,7 @@
   }
   L.catMenuItems = function (id, where) {
     const it = L.byId(id), cats = L.cats();
-    const rows = cats.map((c) => ({ label: T.depth(c) ? "　" + T.leaf(c) : c, icon: L.catIcon ? L.catIcon(c) : "tag", kbd: (it.tags || []).includes(c) ? "✓" : "", fn: () => L.toggleInCat(id, c) }));
+    const rows = cats.map((c) => ({ label: c, icon: L.catIcon ? L.catIcon(c) : "tag", kbd: (it.tags || []).includes(c) ? "✓" : "", fn: () => L.toggleInCat(id, c) }));
     return rows.concat(rows.length ? ["-"] : [], [{ label: PR.t("新建分类并放进去…"), icon: "plus", fn: () => startAdd(id, where) }]);
   };
 
