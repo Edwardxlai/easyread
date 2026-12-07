@@ -67,6 +67,21 @@ def walk(root: Path) -> tuple[list[str], dict[str, list[int]]]:
     return folders, files
 
 
+def first_level_dirs(root: Path) -> list[str]:
+    checked_path(root, root)
+    out = []
+    for child in sorted(root.iterdir(), key=lambda p: p.name):
+        if child.name.startswith("."):
+            continue
+        try:
+            info = child.lstat()
+        except FileNotFoundError:
+            continue
+        if not _redirected(info) and stat.S_ISDIR(info.st_mode):
+            out.append(child.name)
+    return out
+
+
 def read_stable(path: Path, expected: list[int]) -> bytes:
     if stamp(path) != expected:
         raise ValueError(tr("PDF 已变化，请等待文件夹重新同步"))

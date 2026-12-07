@@ -2028,5 +2028,14 @@
   "输入文件夹名称": "Enter folder name",
   "还没有文件夹。": "No folders yet.",
   "里面的 {n} 篇论文不会删，只是不再属于这个文件夹。": "The {n} papers inside won't be deleted — only removed from this folder.",
-  "重命名": "Rename"
+  "重命名": "Rename",
+  "上级文件夹": "Parent folder",
+  "已有子文件夹，不能再放进其他文件夹里": "Folders with subfolders cannot be moved inside another folder",
+  "新建子文件夹": "New subfolder",
+  "新建子文件夹…": "New subfolder…",
+  "无（顶层文件夹）": "None (top-level)",
+  "目录内新增的 PDF 与一级子目录自动同步": "New PDFs and first-level subfolders sync automatically",
+  "输入子文件夹名称": "Enter subfolder name",
+  "里面的 {sub} 个子文件夹会一起移除，论文不会被删除。": "{sub} subfolder(s) inside will also be removed; papers will not be deleted.",
+  "里面的 {sub} 个子文件夹会一起移除；{n} 篇论文不会删，只是不再属于这些文件夹。": "{sub} subfolder(s) inside will also be removed; {n} paper(s) will stay in your library."
 }

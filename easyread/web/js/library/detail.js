@@ -95,11 +95,13 @@
     const readLabel = i.progress > 0.02 ? PR.t("继续阅读 · {pct}%", { pct: Math.round(i.progress * 100) }) : PR.t("开始阅读");
     const status = [["unread", PR.t("未读")], ["reading", PR.t("在读")], ["done", PR.t("已读")]].map(([k, l]) =>
       '<button data-status="' + k + '" class="' + ((i.status || "unread") === k ? "on" : "") + '">' + l + "</button>").join("");
-    // 分类：全部分类都列出来，点一下放进 / 拿出
-    const cats = L.cats().map(c => {
+    // 文件夹：只列顶层文件夹和当前论文已归属的子文件夹，避免子文件夹多时右侧杂乱；点一下放进 / 拿出
+    const T = PR.catTree;
+    const visibleCats = L.cats().filter((c) => T.depth(c) === 0 || (i.tags || []).includes(c));
+    const cats = visibleCats.map(c => {
       const checked = (i.tags || []).includes(c);
-      return '<button class="catchip' + (checked ? " on" : "") + '" aria-pressed="' + checked + '" data-cattoggle="' + PR.esc(c) + '">' +
-        (checked ? "" : PR.icon("folder", "sm")) + PR.esc(PR.catTree.label(c)) + (checked ? PR.icon("check", "sm") : "") + "</button>";
+      return '<button class="catchip' + (checked ? " on" : "") + '" aria-pressed="' + checked + '" data-cattoggle="' + PR.esc(c) + '" title="' + PR.esc(T.label(c)) + '">' +
+        (checked ? "" : PR.icon("folder", "sm")) + PR.esc(T.label(c)) + (checked ? PR.icon("check", "sm") : "") + "</button>";
     }).join("");
     box.innerHTML = '<div class="detail-head"><span>' + PR.t("论文详情") + '</span><button class="detail-close" data-d="close" title="' + PR.t("收起（Esc）") + '">' + PR.icon("x", "sm") + "</button></div>" +
       '<div class="detail-inner">' +
