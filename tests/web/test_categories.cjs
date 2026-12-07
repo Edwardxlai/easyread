@@ -80,8 +80,11 @@ test("sidebar shows new-subfolder action only on top-level folders and detail pa
   p.PR.lib.useProjects([{ id: "proj1", category: "水温观测", path: "C:\\review\\水温观测", auto_translate: true, papers: ["p1"], subcategories: [] }]);
   p.PR.renderSide();
   const sideHtml = p.node("#side").innerHTML;
-  assert.ok(!/data-view="reading"[^>]*>[\s\S]*?data-more/.test(sideHtml.split("<h3>")[0]), "内置状态行悬停不显示 ⋯");
-  assert.match(sideHtml, /draggable="true"/, "文件夹行支持鼠标直接拖拽");
+  assert.match(sideHtml, /^<h3>分类[\s\S]*data-view="all"[\s\S]*data-view="reading"[\s\S]*data-cat="水温观测"/, "内置分类与自建分类统一在同一个「分类」组下");
+  const readingRow = (sideHtml.match(/<div[^>]*data-view="reading"[^>]*>[\s\S]*?<\/div>/) || [""])[0];
+  assert.ok(readingRow && !/data-more/.test(readingRow), "内置分类行悬停不显示 ⋯");
+  assert.match(readingRow, /class="tw"/, "内置分类与自建分类共享折叠槽保证图标列对齐");
+  assert.match(sideHtml, /draggable="true"/, "自建分类行支持鼠标直接拖拽");
 
   // Trigger folder ⋯ menu on top-level 水温观测
   const catRowNode = { dataset: { cat: "水温观测" }, hasAttribute: () => false, closest(sel) { return sel === ".srow" ? this : null; } };

@@ -1,7 +1,7 @@
 /* 文献库左侧栏：
-   - 置顶：单篇论文、视图和分类都能置顶，放最上面。
-   - 状态筛选：“全部”固定；在读 / 未读 / 已读 / 星标可在设置里控制显隐，悬停不堆“⋯”。
-   - 分类：支持 2 级结构（顶层 / 二级子分类），统一承载标签归类与可选本机同步目录 / 自动翻译。支持鼠标直接拖拽排序与拖入建成子分类；
+   - 置顶：单篇论文和分类（含内置分类与自建分类）都能置顶，放最上面。
+   - 分类：“全部”固定；在读 / 未读 / 已读 / 星标是内置分类（可在设置或右键控制显隐，悬停不堆“⋯”）；
+     自建分类支持 2 级结构（顶层 / 二级子分类），统一承载标签归类与可选本机同步目录 / 自动翻译，支持鼠标直接拖拽排序与拖入建成子分类；
      点“＋”打开新建弹窗（可选上级分类、关联本机文件夹、加入后自动翻译）；把论文拖到分类上即归入。
    - 最近阅读：默认 5 篇，展开最多 10 篇。 */
 (function (PR) {
@@ -27,11 +27,11 @@
   /* ---------- 画面 ---------- */
   const count = (fn) => L.items.filter(fn).length;
   const more = '<span class="more" data-more title="' + PR.t("更多") + '">' + PR.icon("more", "sm") + "</span>";
-  /* 内置筛选行不画折叠空槽、悬停也不出“⋯”，保持导航清爽；仅在置顶区保留“⋯”方便取消置顶 */
+  /* “分类”这一组的行（内置分类和自建分类树）左边都留箭头槽，使图标对齐；内置分类悬停不出“⋯”保持清爽（右键可置顶/隐藏），置顶区保留“⋯”方便取消置顶 */
   function viewRow(v, pinnedRow) {
     const [k, label, icon, fn] = v;
-    return '<div class="srow' + (L.view === k && !L.tag ? " on" : "") + '" data-view="' + k + '"' + (pinnedRow ? " data-pinrow" : "") + ">" +
-      PR.icon(icon, "sm") + '<span class="t">' + label + '</span><span class="n">' + count(fn) + "</span>" + (pinnedRow ? more : "") + "</div>";
+    return '<div class="srow' + (pinnedRow ? "" : " tree") + (L.view === k && !L.tag ? " on" : "") + '" data-view="' + k + '"' + (pinnedRow ? " data-pinrow" : "") + ">" +
+      (pinnedRow ? "" : PR.foldSlot(false)) + PR.icon(icon, "sm") + '<span class="t">' + label + '</span><span class="n">' + count(fn) + "</span>" + (pinnedRow ? more : "") + "</div>";
   }
   function catRow(c, pinnedRow, kids, open, depth) {
     const d = pinnedRow ? 0 : (depth || T.depth(c));
@@ -75,10 +75,9 @@
       return view ? viewRow(view, true) : "";
     }).join("");
     let h = pinned ? "<h3>" + PR.t("置顶") + '</h3><div class="sgroup">' + pinned + "</div>" : "";
-    h += '<div class="sgroup side-views" data-drop-zone>' +
-      BUILTIN.filter(([k]) => k === "all" || (!L.side.hidden.includes(k) && !isPinned("v:" + k))).map((v) => viewRow(v)).join("") +
-      AUTO.filter(([k, , , fn]) => count(fn) && !L.side.hidden.includes(k)).map((v) => viewRow(v)).join("") + "</div>";
     h += "<h3>" + PR.t("分类") + '<button class="h-add" data-add title="' + PR.t("新建分类") + '">' + PR.icon("plus", "sm") + '</button></h3><div class="sgroup" data-drop-zone>' +
+      BUILTIN.filter(([k]) => k === "all" || (!L.side.hidden.includes(k) && !isPinned("v:" + k))).map((v) => viewRow(v)).join("") +
+      AUTO.filter(([k, , , fn]) => count(fn) && !L.side.hidden.includes(k)).map((v) => viewRow(v)).join("") +
       catTree(cats) + extraProjects +
       (ui.adding ? addRow() : "") +
       (!ui.adding ? '<button class="srow tree hint-row' + (hasFolders ? " new-drop-row" : "") + '" data-add>' + PR.foldSlot(false) + PR.icon("plus", "sm") + '<span class="t">' + (hasFolders ? PR.t("拖到这里新建分类") : PR.t("新建分类，把论文拖进来")) + "</span></button>" : "") + "</div>";
@@ -104,6 +103,10 @@
       const k = row.dataset.view, key = "v:" + k;
       if (k === "all" && !row.hasAttribute("data-pinrow")) return;
       const items = [{ label: isPinned(key) ? PR.t("取消置顶") : PR.t("置顶"), icon: "pin", fn: () => L.togglePin(key) }];
+      if (k !== "all") {
+        const v = L.VIEWS.find((x) => x[0] === k);
+        items.push({ label: PR.t("在侧栏隐藏"), icon: "x", fn: () => { L.setHidden(k, true); PR.toast(PR.t("已隐藏“{name}”，可以在 设置 → 侧边栏 里再打开", { name: PR.esc(v ? v[1] : k) })); } });
+      }
       if (k !== "all" && PR.openSettings) items.push({ label: PR.t("侧边栏设置…"), icon: "gear", fn: () => PR.openSettings("library") });
       return PR.menu(where, items);
     }

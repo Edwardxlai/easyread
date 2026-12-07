@@ -1,5 +1,4 @@
-/* 侧栏“文件夹”（sidebar.js / sidebar-tree.js）与文件夹状态 / 设置弹层（project-folders.js） */
-.side .side-views { margin-bottom: 4px; }
+/* 侧栏“分类”（sidebar.js / sidebar-tree.js）与分类状态 / 设置弹层（project-folders.js） */
 .side .h-add { margin-right: -8px; }
 .side .srow.tree { padding-left: calc(4px + var(--lvl, 0) * 20px); }
 .side .srow .tw { width: 16px; height: 16px; flex: none; margin-right: -5px; display: grid; place-items: center; border-radius: 4px; color: var(--ink-3); }
