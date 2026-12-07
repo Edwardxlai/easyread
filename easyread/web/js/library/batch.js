@@ -45,7 +45,7 @@
       "<span>" + (n ? PR.t("已选 {n} 篇", { n }) : PR.t("全选")) + "</span></label>" +
       (hiddenN ? '<span class="pick-hidden" title="' + PR.t("在别的分类或搜索结果里勾的，也会一起处理") + '">' + PR.t("（{n} 篇不在当前列表）", { n: hiddenN }) + "</span>" : "") +
       '<span class="grow"></span><div class="batch-tools"' + (n ? "" : " data-empty") + ">" +
-      tool("cat", PR.t("加入分类"), "folder") +
+      tool("cat", PR.t("加入分类"), "tag") +
       (L.tag || L.view === "starred" ? tool("uncat", PR.t("移出“{name}”", { name: L.tag ? PR.catTree.leaf(L.tag) : PR.t("星标") }), "x") : "") +
       tool("status", PR.t("切换状态"), "book") +
       tool("translate", PR.t("翻译"), "sparkle") +
@@ -76,7 +76,7 @@
   }
   async function newCat(then) {
     if (L.openFolderDialog) return L.openFolderDialog({ mode: "create", paperId: Array.from(L.picked) });
-    const name = ((await PR.promptText({ title: PR.t("新建文件夹"), placeholder: PR.t("新文件夹名称"), ok: PR.t("建好放进去"), max: 30 })) || "").trim().slice(0, 30);
+    const name = ((await PR.promptText({ title: PR.t("新建分类"), placeholder: PR.t("新分类名称"), ok: PR.t("建好放进去"), max: 30 })) || "").trim().slice(0, 30);
     if (!name) return;
     L.addCat(name);
     then(name);
@@ -94,8 +94,8 @@
     return [
       entry(PR.t("星标"), "star", (i) => i.starred, setFields({ starred: true }, PR.t("{n} 篇已加星标", { n: total }))),
       "-",
-      ...L.cats().map((c) => entry(PR.catTree.depth(c) ? "↳ " + PR.catTree.leaf(c) : c, "folder", (i) => (i.tags || []).includes(c), () => addTo(c))),
-      { label: PR.t("新建文件夹并放进去…"), icon: "plus", fn: () => newCat(addTo) },
+      ...L.cats().map((c) => entry(c, L.catIcon ? L.catIcon(c) : "tag", (i) => (i.tags || []).includes(c), () => addTo(c))),
+      { label: PR.t("新建分类并放进去…"), icon: "plus", fn: () => newCat(addTo) },
     ];
   }
   function catMenu(at) { PR.menu(at, catItems()); }
@@ -189,7 +189,7 @@
     if (!L.picked.has(r.dataset.id)) { L.picked.add(r.dataset.id); L.render(); }
     const at = { x: e.clientX, y: e.clientY };
     PR.menu(at, [
-      { label: PR.t("加入文件夹…"), icon: "folder", items: catItems() },
+      { label: PR.t("加入分类…"), icon: "tag", items: catItems() },
       ...(L.tag || L.view === "starred" ? [{ label: PR.t("移出“{name}”", { name: L.tag ? PR.catTree.leaf(L.tag) : PR.t("星标") }), icon: "x", fn: removeCurrent }] : []),
       { label: PR.t("切换状态…"), icon: "book", items: statusItems() },
       { label: PR.t("翻译"), icon: "sparkle", fn: () => translateAll(at) },

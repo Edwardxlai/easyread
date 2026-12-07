@@ -110,10 +110,13 @@
 .inline { display: flex; gap: 8px; }
 
 @media (max-width: 1100px) {
+  .lib.has-detail { grid-template-columns: var(--side-w, 216px) minmax(0, 1fr) 0; }
+  .lib.has-detail .detail { position: fixed; right: 0; top: var(--bar-h); bottom: 0; width: min(400px, 100vw); box-shadow: var(--shadow-lg); z-index: 20; }
+}
+@media (max-width: 760px) {
   .lib, .lib.has-detail { grid-template-columns: 0 minmax(0, 1fr) 0; }
   .side { display: none; }
   .lib > .main { grid-column: 2; }  /* 侧栏 display:none 后不占格子，不钉住的话 main 会掉进 0 宽的第一列，整页空白 */
-  .lib.has-detail .detail { position: fixed; right: 0; top: var(--bar-h); bottom: 0; width: min(400px, 100vw); box-shadow: var(--shadow-lg); z-index: 20; }
 }
 @media (max-width: 640px) {
   .topbar .search { margin-left: 8px; width: auto; flex: 1; }
@@ -277,6 +280,8 @@
 .detail .catchip svg { width: 12px; height: 12px; }
 .detail .catchip:hover { color: var(--ink); }
 .detail .catchip.on { color: var(--accent); background: var(--accent-soft-2); box-shadow: inset 0 0 0 1px var(--accent); }
+.detail .catchip.on svg:last-child { width: 10px; height: 10px; opacity: .65; margin-left: 1px; }
+.detail .catchip.on:hover svg:last-child { opacity: 1; }
 .detail .catchip.add { border: 0; background: none; cursor: pointer; box-shadow: none; outline: 1px dashed var(--rule-2); outline-offset: -1px; }
 .detail .catchip.add:hover { color: var(--accent); outline-color: var(--accent); }
 .detail #catInput { border: 0; outline: 0; background: var(--surface); font-size: 0.78125rem; width: 150px; color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent); }

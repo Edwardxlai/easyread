@@ -95,14 +95,12 @@
     const readLabel = i.progress > 0.02 ? PR.t("继续阅读 · {pct}%", { pct: Math.round(i.progress * 100) }) : PR.t("开始阅读");
     const status = [["unread", PR.t("未读")], ["reading", PR.t("在读")], ["done", PR.t("已读")]].map(([k, l]) =>
       '<button data-status="' + k + '" class="' + ((i.status || "unread") === k ? "on" : "") + '">' + l + "</button>").join("");
-    // 文件夹：只列顶层文件夹和当前论文已归属的子文件夹，避免子文件夹多时右侧杂乱；点一下放进 / 拿出
+    // 分类胶囊：只展示当前论文已归属的分类，点击即可移出；点“+ 添加分类”轻量勾选已有分类或直接输入新建
     const T = PR.catTree;
-    const visibleCats = L.cats().filter((c) => T.depth(c) === 0 || (i.tags || []).includes(c));
-    const cats = visibleCats.map(c => {
-      const checked = (i.tags || []).includes(c);
-      return '<button class="catchip' + (checked ? " on" : "") + '" aria-pressed="' + checked + '" data-cattoggle="' + PR.esc(c) + '" title="' + PR.esc(T.label(c)) + '">' +
-        (checked ? "" : PR.icon("folder", "sm")) + PR.esc(T.label(c)) + (checked ? PR.icon("check", "sm") : "") + "</button>";
-    }).join("");
+    const cats = (i.tags || []).map((c) =>
+      '<button class="catchip on" type="button" data-cattoggle="' + PR.esc(c) + '" title="' + PR.t("移出“{name}”", { name: PR.esc(c) }) + '">' +
+      PR.icon(L.catIcon ? L.catIcon(c) : "tag", "sm") + "<span>" + PR.esc(c) + "</span>" + PR.icon("x", "sm") + "</button>"
+    ).join("");
     box.innerHTML = '<div class="detail-head"><span>' + PR.t("论文详情") + '</span><button class="detail-close" data-d="close" title="' + PR.t("收起（Esc）") + '">' + PR.icon("x", "sm") + "</button></div>" +
       '<div class="detail-inner">' +
       '<div class="cover">' + thumb + '<div class="actions">' +
@@ -112,9 +110,9 @@
       '<button class="btn icon line" data-d="star" title="' + PR.t("星标（S）") + '" style="color:' + (i.starred ? "#c9a24a" : "") + '">' + PR.icon("star", "sm").replace('class="i sm"', 'class="i sm"' + (i.starred ? ' style="fill:currentColor"' : "")) + "</button>" +
       '<button class="btn icon line" data-d="more" title="' + PR.t("更多：导出、打开文件夹、回收站") + '">' + PR.icon("more", "sm") + "</button></div></div></div>" +
       titleFields(i) +
-      '<div class="cats">' + cats + '<span class="cat-actions"><button class="catchip add" data-d="newcat">' + PR.icon("plus", "sm") + PR.t("新文件夹") + "</button>" +
-      '<input id="catInput" class="catchip" placeholder="' + PR.t("文件夹名，回车确定") + '" maxlength="30" hidden>' +
-      '<button class="catchip" data-d="smart-category"' + (L.loadStatus === "ready" && i.ai_indexed !== false && !i.load_error ? "" : " disabled") + '>' + PR.icon("sparkle", "sm") + PR.t("智能分类") + '</button></span></div>' +
+      '<div class="cats">' + cats + '<span class="cat-actions"><button class="catchip add" type="button" data-d="newcat">' + PR.icon("plus", "sm") + PR.t("添加分类") + "</button>" +
+      '<input id="catInput" class="catchip" placeholder="' + PR.t("分类名，回车确定") + '" maxlength="' + T.MAX_PATH + '" hidden>' +
+      '<button class="catchip" type="button" data-d="smart-category"' + (L.loadStatus === "ready" && i.ai_indexed !== false && !i.load_error ? "" : " disabled") + '>' + PR.icon("sparkle", "sm") + PR.t("智能分类") + '</button></span></div>' +
       '<div class="seg">' + status + "</div>" +
       '<div class="kv"><span>' + PR.t("作者") + '</span><span contenteditable="plaintext-only" data-meta="authors">' + PR.esc(i.authors) + "</span>" +
       '<span>' + PR.t("年份") + '</span><span contenteditable="plaintext-only" data-meta="year">' + PR.esc(i.year) + "</span>" +
@@ -149,7 +147,13 @@
   box.addEventListener("focusout", (e) => { if (e.target.matches("[data-meta]")) saveMeta(e.target); });
   box.addEventListener("keydown", (e) => {
     if (e.target.matches("[data-meta]") && e.key === "Enter") { e.preventDefault(); e.target.blur(); }
-    if (e.target.id === "catInput" && e.key === "Enter" && e.target.value.trim()) { L.addCat(e.target.value, L.selected); e.target.value = ""; }
+    if (e.target.id === "catInput" && e.key === "Enter" && e.target.value.trim()) {
+      const val = e.target.value;
+      e.target.value = "";
+      e.target.hidden = true;
+      e.target.blur?.();
+      L.addCat(val, L.selected);
+    }
     if (e.target.id === "catInput" && e.key === "Escape") { e.stopPropagation(); e.target.value = ""; e.target.blur(); }
   });
   /* 新分类：平时是个按钮，点了才变成输入框；没输入就离开，变回按钮 */
@@ -172,7 +176,8 @@
     if (!d) return;
     const act = d.dataset.d;
     if (act === "newcat") {
-      if (L.openFolderDialog) return L.openFolderDialog({ mode: "create", paperId: i.id });
+      if (L.cats().length && L.catMenuItems) return PR.menu(d, L.catMenuItems(i.id, d));
+      if (L.openFolderDialog) return L.openFolderDialog({ mode: "create", paperId: i.id, anchor: d });
       d.hidden = true; const inp = PR.$("#catInput"); inp.hidden = false; inp.focus(); return;
     }
     if (act === "close") L.select(null);
@@ -252,7 +257,7 @@
     PR.menu(where, [
       { label: PR.t("打开阅读"), icon: "book", kbd: "Enter", fn: () => L.openReader(id) },
       { label: (i.source_type === "web" ? PR.t("打开原网页") : PR.t("打开原 PDF")), icon: "pdf", fn: () => window.open("/p/" + id + (i.source_type === "web" ? "/source.html" : "/source.pdf")) },
-      group(PR.t("加入文件夹…"), "folder", filing),
+      group(PR.t("加入分类…"), "tag", filing),
       group(PR.t("切换状态…"), "book", [
         { label: PR.t("未读"), kbd: curStatus === "unread" ? "✓" : "", fn: setStatus("unread") },
         { label: PR.t("在读"), kbd: curStatus === "reading" ? "✓" : "", fn: setStatus("reading") },

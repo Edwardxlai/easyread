@@ -80,31 +80,42 @@ test("sidebar shows new-subfolder action only on top-level folders and detail pa
   p.PR.lib.useProjects([{ id: "proj1", category: "水温观测", path: "C:\\review\\水温观测", auto_translate: true, papers: ["p1"], subcategories: [] }]);
   p.PR.renderSide();
   const sideHtml = p.node("#side").innerHTML;
-  assert.ok(!/data-view="reading"[^>]*>[\s\S]*?data-more/.test(sideHtml.split("<h3>")[0]), "内置状态行悬停不显示 ⋯");
-  assert.match(sideHtml, /draggable="true"/, "文件夹行支持鼠标直接拖拽");
+  assert.match(sideHtml, /^<h3>分类[\s\S]*data-view="all"[\s\S]*data-view="reading"[\s\S]*data-cat="水温观测"/, "内置分类与自建分类统一在同一个「分类」组下");
+  const readingRow = (sideHtml.match(/<div[^>]*data-view="reading"[^>]*>[\s\S]*?<\/div>/) || [""])[0];
+  assert.ok(readingRow && !/data-more/.test(readingRow), "内置分类行悬停不显示 ⋯");
+  assert.match(readingRow, /class="tw"/, "内置分类与自建分类共享折叠槽保证图标列对齐");
+  assert.match(sideHtml, /draggable="true"/, "自建分类行支持鼠标直接拖拽");
 
   // Trigger folder ⋯ menu on top-level 水温观测
   const catRowNode = { dataset: { cat: "水温观测" }, hasAttribute: () => false, closest(sel) { return sel === ".srow" ? this : null; } };
   const moreNode = { dataset: {}, closest: (sel) => sel === "[data-more]" ? {} : sel === ".srow" ? catRowNode : null };
   sideClicks.forEach((fn) => fn({ target: moreNode, preventDefault() {}, stopPropagation() {} }));
   const folderLabels = Array.from(capturedMenu.filter((x) => x !== "-").map((x) => x.label));
-  assert.deepEqual(folderLabels, ["置顶", "新建子文件夹…", "文件夹设置…", "加入后自动翻译", "重命名", "导出引用", "删除文件夹"]);
+  assert.deepEqual(folderLabels, ["置顶", "新建子分类…", "分类设置…", "加入后自动翻译", "重命名", "导出引用", "删除分类"]);
 
   // Trigger folder ⋯ menu on 2nd-level subfolder ML/2026-10 (should NOT allow 3rd level)
   const subRowNode = { dataset: { cat: "ML/2026-10" }, hasAttribute: () => false, closest(sel) { return sel === ".srow" ? this : null; } };
   const subMoreNode = { dataset: {}, closest: (sel) => sel === "[data-more]" ? {} : sel === ".srow" ? subRowNode : null };
   sideClicks.forEach((fn) => fn({ target: subMoreNode, preventDefault() {}, stopPropagation() {} }));
   const subLabels = Array.from(capturedMenu.filter((x) => x !== "-").map((x) => x.label));
-  assert.ok(!subLabels.includes("新建子文件夹…"), "二级子文件夹不再提供新建子文件夹");
+  assert.ok(!subLabels.includes("新建子分类…"), "二级子分类不再提供新建子分类");
 
-  // Right-side detail panel for p2 (in ML/2026-10): shows top-level folders + assigned ML/2026-10, hides unassigned ML/2026-11
+  // Right-side detail panel for p2 (in ML/2026-10): only shows assigned categories (not unassigned top-level or sibling categories)
   p.PR.lib.selected = "p2";
   p.PR.renderDetail();
   const detailHtml = p.node("#detail").innerHTML;
-  assert.match(detailHtml, /data-cattoggle="水温观测"/);
-  assert.match(detailHtml, /data-cattoggle="ML"/);
   assert.match(detailHtml, /data-cattoggle="ML\/2026-10"/);
-  assert.ok(!/data-cattoggle="ML\/2026-11"/.test(detailHtml), "未归属的子文件夹不堆在右侧详情里");
+  assert.ok(!/data-cattoggle="水温观测"/.test(detailHtml), "未归属的顶层分类不再平铺在右侧详情里");
+  assert.ok(!/data-cattoggle="ML"/.test(detailHtml), "未直接归属的父分类不重复堆在右侧详情里");
+  assert.ok(!/data-cattoggle="ML\/2026-11"/.test(detailHtml), "未归属的子分类不堆在右侧详情里");
+  assert.match(detailHtml, /data-d="newcat"[\s\S]*?添加分类/);
+
+  // Icon distinction & menu subcategory path label ("父/子")
+  assert.equal(p.PR.lib.catIcon("水温观测"), "folder");
+  assert.equal(p.PR.lib.catIcon("ML"), "tag");
+  assert.equal(p.PR.lib.catIcon("ML/2026-10"), "tag");
+  const menuLabels = p.PR.lib.catMenuItems("p2").filter((x) => x !== "-").map((x) => x.label);
+  assert.ok(menuLabels.includes("ML/2026-10"), "菜单里子分类直接显示为 父/子（如 111/222）");
 
   p.PR.lib.tag = "水温观测";
   p.PR.lib.renderProjectOptions(p.PR.lib.folderInfo("水温观测"));

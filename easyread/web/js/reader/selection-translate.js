@@ -9,13 +9,13 @@
       '<div class="st-head"><strong>' + PR.t("划词翻译") + '</strong><button class="btn sm" data-st-close aria-label="' + PR.t("关闭") + '">' +
       '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div>' +
       '<div class="st-quote" dir="auto">' + PR.esc(selection.quote) + '</div>' +
-      '<div class="st-speech"><select class="st-accent" data-st-accent aria-label="' + PR.t("朗读口音") + '">' +
+      '<div class="st-speech"><select class="input st-accent" data-st-accent aria-label="' + PR.t("朗读口音") + '">' +
       '<option value="en-US">' + PR.t("美音") + '</option><option value="en-GB">' + PR.t("英音") + '</option></select>' +
       '<button class="btn sm line" data-st-speak disabled>' + PR.t("朗读原文") + '</button>' +
       '<button class="btn sm line" data-st-slow disabled>' + PR.t("慢速朗读") + '</button>' +
       '<button class="btn sm line" data-st-stop hidden>' + PR.t("停止朗读") + '</button>' +
       '<details class="st-voice-options"><summary>' + PR.t("朗读音色") + '</summary>' +
-      '<select class="st-voice" data-st-voice aria-label="' + PR.t("朗读音色") + '" disabled><option>' + PR.t("加载音色…") + '</option></select></details>' +
+      '<select class="input st-voice" data-st-voice aria-label="' + PR.t("朗读音色") + '" disabled><option>' + PR.t("加载音色…") + '</option></select></details>' +
       '<span class="hint st-speech-status" data-st-speech-status role="status"></span></div>' +
       '<div class="st-result" dir="auto" role="status" aria-live="polite"></div>' +
       '<div class="st-actions"><button class="btn sm line" data-st-retry hidden>' + PR.t("重试") + '</button>' +
