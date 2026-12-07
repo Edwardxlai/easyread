@@ -118,7 +118,8 @@
   function schedule() {
     clearTimeout(pollT);
     const busy = L.items.some((i) => i.job && ["queued", "running"].includes(i.job.state));
-    pollT = setTimeout(() => L.load(), busy || L.view.startsWith("project-") ? 2500 : 15000);
+    const watched = L.view.startsWith("project-") || (L.tag && L.projects?.some(p => p.category === L.tag));
+    pollT = setTimeout(() => L.load(), busy || watched ? 2500 : 15000);
   }
 
   function filtered() {
@@ -148,7 +149,7 @@
       return '<span class="stat job"><span class="spin"></span>' + PR.esc(j.state === "queued" ? PR.t("排队中") : (j.message || PR.t("处理中"))) + pct + "</span>";
     }
     if (j && j.state === "error") return '<span class="stat err">' + (j.read ? PR.t("整理原文出错") : PR.t("翻译出错")) + "</span>";
-    if (j && j.state === "partial") return '<span class="stat err">' + (j.type === "figure-images" ? PR.esc(j.message || "") : j.read ? PR.t("{n} 页没整理成功", { n: Object.keys(j.failed || {}).length }) : PR.t("{n} 页没译成功", { n: Object.keys(j.failed || {}).length })) + "</span>";
+    if (j && j.state === "partial") return '<span class="stat err">' + (j.type === "figure-images" || j.boundary_failed?.length ? PR.esc(j.message || "") : j.read ? PR.t("{n} 页没整理成功", { n: Object.keys(j.failed || {}).length }) : PR.t("{n} 页没译成功", { n: Object.keys(j.failed || {}).length })) + "</span>";
     const tr = i.done_pages - (i.en_pages || 0);
     if (i.en_pages && !tr) return '<span class="stat">' + PR.t("英文原文") + "</span>";
     if (i.pages && tr < i.pages) return '<span class="stat">' + PR.t("已译 {done}/{total} 页", { done: tr, total: i.pages }) + "</span>";
@@ -176,12 +177,18 @@
     const list = filtered();
     const view = L.VIEWS.find((v) => v[0] === L.view) || L.VIEWS[0];
     PR.$("#viewTitle").textContent = L.tag ? PR.catTree.label(L.tag) : L.view === "all" ? PR.t("全部论文") : view[1];
-    PR.$("#count").textContent = PR.t("{n} 篇", { n: list.length });
+    const project = L.projects?.find(p => L.tag ? p.category === L.tag : L.view === "project-" + p.id);
+    L.renderProjectOptions?.(project);
+    const scan = project?.scan;
+    const pending = scan?.state === "scanning";
+    PR.$("#count").textContent = !list.length && !L.q && (pending || scan?.state === "error") ? "" : PR.t("{n} 篇", { n: list.length });
     PR.renderBatch && PR.renderBatch(list);
     L.renderAiActions?.();
     PR.renderStopAll && PR.renderStopAll();
     const status = L.loadStatus !== "ready" && L.items.length ? '<div class="up-status" role="status">' + loadHtml() + "</div>" : "";
-    PR.$("#list").innerHTML = status + (list.length ? list.map(rowHtml).join("") : emptyHtml());
+    const notice = scan?.state === "error" ? PR.esc(scan.message) : pending ? '<span class="spin"></span> ' + PR.t("正在读取文件…") : "";
+    const projectStatus = notice ? '<div class="' + (list.length ? "up-status" : "empty-state") + '" role="status">' + notice + '</div>' : "";
+    PR.$("#list").innerHTML = status + projectStatus + (list.length ? list.map(rowHtml).join("") : projectStatus ? "" : emptyHtml());
     if (L.selected && !L.byId(L.selected)) L.select(null);
     else PR.renderDetail && PR.renderDetail();
   };
@@ -232,7 +239,15 @@
   };
 
   function restoreReturn() {
+    const requested = new URLSearchParams(location.search).get("project");
+    const project = requested && L.projects?.find(p => p.id === requested || p.workspace === requested);
     const state = PR.libraryNav.restore();
+    if (!state && project) {
+      L.view = project.category ? "all" : "project-" + project.id;
+      L.tag = project.category || null;
+      L.render();
+      return;
+    }
     if (!state) return;
     L.view = L.VIEWS.some((v) => v[0] === state.view) ? state.view : "all";
     L.tag = state.tag && L.cats().includes(state.tag) ? state.tag : null;

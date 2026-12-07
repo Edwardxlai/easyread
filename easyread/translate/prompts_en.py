@@ -53,7 +53,7 @@ def structure(ws: Workspace, pages: list[int], engine: str, next_head: str, skip
     elif engine == "attached":
         see = "\n附上了这几页的原页图，以原页为准核对公式、表格和阅读顺序。"
     see += peek_note(engine, pages, list(peek))
-    look = ("\n===== 下一页开头（只用来把本批最后一段补完整，其余不要输出）=====\n" + next_head) if next_head else ""
+    look = ("\n===== 下一页开头（本批末句没说完就只补到那一句结束。后面的新句即使在同一段也归下一批）=====\n" + next_head) if next_head else ""
     return (f"你在把一篇学术论文的 PDF 整理成便于阅读的结构化原文（读者要直接读英文，不要翻译），这次只处理第 {', '.join(map(str, pages))} 页。{see}\n\n"
             f"{_context(ws, pages, skip_head=skip_head)}\n\n{RULES_EN}\n\n{SCHEMA_EN}\n\n" + _page_texts(ws, pages) + look)
 

@@ -92,6 +92,16 @@ class WebTest(unittest.TestCase):
         render.assert_called_once()
         self.assertGreater(len(blocks), 2)
 
+    def test_code_tutorial_imports_without_rendering(self):
+        url = 'https://example.com/tutorial'
+        code = 'result = transform(value)\n' * 12
+        raw = f'<html><body><article><h1>Example</h1><pre><code>{code}</code></pre></article><script></script></body></html>'
+        with patch.object(snapshot.sources, '_get', return_value=(raw.encode(), 'text/html', url)), patch.object(snapshot, 'render') as render:
+            _, _, blocks = snapshot.fetch(url)
+        render.assert_not_called()
+        self.assertEqual([b['en'] for b in blocks], ['Example', f'```\n{code}\n```'])
+        self.assertNotIn('web_runs', blocks[1])
+
     def test_empty_main_falls_back_to_text_elsewhere_in_body(self):
         raw = f'<html><body><main><svg></svg></main><section><h1>Guide</h1><p>{TEXT}</p></section></body></html>'
         with patch.object(snapshot.sources, '_get', return_value=(raw.encode(), 'text/html', 'https://example.com/guide')):

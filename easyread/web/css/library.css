@@ -60,7 +60,8 @@
 .empty-state .btn { margin-top: 18px; }
 
 /* 详情 */
-.detail { border-left: 1px solid var(--rule); background: var(--surface); overflow-y: auto; overflow-x: hidden; }
+.detail { background: var(--surface); overflow-y: auto; overflow-x: hidden; }
+.lib.has-detail .detail { border-left: 1px solid var(--rule); }
 .detail-inner { padding: 22px 24px 50px; width: 400px; }
 .detail .cover { display: flex; gap: 16px; }
 .detail .cover .thumb { width: 92px; height: 120px; flex: none; }
@@ -150,7 +151,20 @@
 /* 设置 */
 
 /* 导入选项 */
-.imp-opts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.imp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.imp-head h2 { margin: 0; }
+.imp-head .btn.icon { color: var(--ink-3); margin-right: -6px; }
+#importDlg .dropzone { padding: 18px 16px; }
+#importDlg .or { margin: 12px 0; }
+#importDlg .field { margin-bottom: 10px; }
+.imp-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.imp-opts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.imp-section > .imp-opts:first-child { margin-top: 0; }
+.imp-more { margin-top: 14px; font-size: 0.8125rem; }
+.imp-more summary { color: var(--ink-3); cursor: pointer; width: fit-content; user-select: none; }
+.imp-more summary:hover { color: var(--ink); }
+.imp-more[open] summary { margin-bottom: 6px; }
+.imp-more .imp-pdf-export { margin-top: 12px; padding-top: 10px; }
 .imp-opts .check { margin: 0; }
 .imp-opts[hidden] { display: none; }
 .imp-lbl { font-size: 0.8125rem; color: var(--ink-3); min-width: 3em; }
@@ -230,7 +244,7 @@
 
 /* 侧栏（sidebar.js）：置顶 / 分类 / 最近阅读 */
 .side h3 { display: flex; align-items: center; justify-content: space-between; }
-.side .h-add { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--ink-3); }
+.side .h-add { width: 22px; height: 22px; padding: 0; border-radius: 6px; display: grid; place-items: center; color: var(--ink-3); }
 .side .h-add:hover { background: var(--accent-soft-2); color: var(--ink); }
 .side .sgroup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 .side { overflow-x: hidden; }

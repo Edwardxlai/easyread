@@ -75,7 +75,8 @@
     if (name === L.tag) L.endPick();  // 勾着的都不在当前列表了，留着勾选只会让人找不着
   }
   async function newCat(then) {
-    const name = ((await PR.promptText({ title: PR.t("新建分类"), placeholder: PR.t("分类名"), ok: PR.t("建好放进去"), max: 30 })) || "").trim().slice(0, 30);
+    if (L.openFolderDialog) return L.openFolderDialog({ mode: "create", paperId: Array.from(L.picked) });
+    const name = ((await PR.promptText({ title: PR.t("新建文件夹"), placeholder: PR.t("新文件夹名称"), ok: PR.t("建好放进去"), max: 30 })) || "").trim().slice(0, 30);
     if (!name) return;
     L.addCat(name);
     then(name);
@@ -87,27 +88,29 @@
   };
   /* 加入分类：星标 + 自建分类，只往里放；已经全在里面的右边打 ✓。
      移出只在打开某个分类（或星标）时出现在表头，“全部”里没有移出。 */
-  function catMenu(at) {
+  function catItems() {
     const its = pickedItems(), total = its.length;
     const entry = (label, icon, has, add) => ({ label, icon, kbd: its.every(has) ? "✓" : "", fn: add });
-    PR.menu(at, [
+    return [
       entry(PR.t("星标"), "star", (i) => i.starred, setFields({ starred: true }, PR.t("{n} 篇已加星标", { n: total }))),
       "-",
-      ...L.cats().map((c) => entry("　".repeat(PR.catTree.depth(c)) + PR.catTree.leaf(c), "folder", (i) => (i.tags || []).includes(c), () => addTo(c))),
-      { label: PR.t("新建分类并放进去…"), icon: "plus", fn: () => newCat(addTo) },
-    ]);
+      ...L.cats().map((c) => entry(PR.catTree.leaf(c), "folder", (i) => (i.tags || []).includes(c), () => addTo(c))),
+      { label: PR.t("新建文件夹并放进去…"), icon: "plus", fn: () => newCat(addTo) },
+    ];
   }
+  function catMenu(at) { PR.menu(at, catItems()); }
   function removeCurrent() {
     if (L.tag) return removeFrom(L.tag);
     setFields({ starred: false }, PR.t("{n} 篇已取消星标", { n: L.picked.size }))();
     L.endPick();
   }
   /* 切换状态：在读 / 未读 / 已读三选一，全都是这个状态的打 ✓ */
-  function statusMenu(at) {
+  function statusItems() {
     const its = pickedItems(), total = its.length;
     const status = (s, label, icon) => ({ label, icon, kbd: its.every((i) => (i.status || "unread") === s) ? "✓" : "", fn: setFields({ status: s }, PR.t("{n} 篇已标为{status}", { n: total, status: label })) });
-    PR.menu(at, [status("reading", PR.t("在读"), "book"), status("unread", PR.t("未读"), "book"), status("done", PR.t("已读"), "check")]);
+    return [status("reading", PR.t("在读"), "book"), status("unread", PR.t("未读"), "book"), status("done", PR.t("已读"), "check")];
   }
+  function statusMenu(at) { PR.menu(at, statusItems()); }
   async function translateAll(at) {
     if (L.engine === "none") return PR.toast(PR.t("当前没有开启翻译引擎，去设置里选一个。"));
     const its = pickedItems();
@@ -186,14 +189,14 @@
     if (!L.picked.has(r.dataset.id)) { L.picked.add(r.dataset.id); L.render(); }
     const at = { x: e.clientX, y: e.clientY };
     PR.menu(at, [
-      { label: PR.t("加入分类…"), icon: "folder", fn: () => catMenu(at) },
+      { label: PR.t("加入文件夹…"), icon: "folder", items: catItems() },
       ...(L.tag || L.view === "starred" ? [{ label: PR.t("移出“{name}”", { name: L.tag ? PR.catTree.leaf(L.tag) : PR.t("星标") }), icon: "x", fn: removeCurrent }] : []),
-      { label: PR.t("切换状态…"), icon: "book", fn: () => statusMenu(at) },
+      { label: PR.t("切换状态…"), icon: "book", items: statusItems() },
       { label: PR.t("翻译"), icon: "sparkle", fn: () => translateAll(at) },
       ...(pickedItems().some(L.modelBusy) ? [{ label: PR.t("停止翻译"), icon: "stop", fn: () => PR.stopJobs(pickedItems(), at) }] : []),
       { label: PR.t("导出引用"), icon: "copy", fn: () => run("cite") },
       "-",
-      { label: PR.t("移到回收站"), icon: "trash", fn: () => trashAll(at) },
+      { label: PR.t("移到回收站"), icon: "trash", danger: true, fn: () => trashAll(at) },
     ]);
   }, true);
 

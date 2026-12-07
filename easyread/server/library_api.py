@@ -148,7 +148,7 @@ def post(app, path: str, body: dict):
     if path == "/api/library/similar/delete":
         return app.jobs.similar.delete(body)
     if path == "/api/library/similar/file":
-        return app.jobs.similar.file(body)
+        return app.jobs.similar.file(body, getattr(app, "folder_watch", None))
     if path == "/api/library/similar/recommend":
         return app.jobs.similar.recommend(body)
     if path == "/api/library/ask":

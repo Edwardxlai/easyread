@@ -11,80 +11,56 @@ const tree = () => {
   return window.PR.catTree;
 };
 
-test("paths: leaf, parent, depth, under", () => {
+test("flat folders: leaf, parent, depth, under, label", () => {
   const T = tree();
-  assert.equal(T.leaf("ML/Transformer"), "Transformer");
-  assert.equal(T.parent("ML/Transformer"), "ML");
-  assert.equal(T.parent("ML"), "");
-  assert.equal(T.depth("A/B/C"), 2);
-  assert.ok(T.under("ML/Transformer", "ML"));
+  assert.equal(T.leaf("水温观测"), "水温观测");
+  assert.equal(T.parent("水温观测"), "");
+  assert.equal(T.depth("水温观测"), 0);
   assert.ok(T.under("ML", "ML"));
-  assert.ok(!T.under("MLOps", "ML"), "同前缀的兄弟不算子分类");
-  assert.equal(T.label("A/B"), "A › B");
+  assert.ok(!T.under("ML/Transformer", "ML"), "不支持子文件夹层级");
+  assert.ok(!T.under("MLOps", "ML"));
+  assert.equal(T.label("水温观测"), "水温观测");
 });
 
-test("clean trims each level and drops empty ones", () => {
+test("clean trims whitespace, converts slashes into single-level names, and caps length", () => {
   const T = tree();
-  assert.equal(T.clean(" A / /B "), "A/B");
-  assert.equal(T.clean("/A/"), "A");
+  assert.equal(T.clean(" A / B "), "A／B");
+  assert.equal(T.clean("  水温观测  "), "水温观测");
   assert.equal(T.clean("x".repeat(40)), "x".repeat(30));
 });
 
-test("ordered fills in ancestors and keeps children right after their parent", () => {
+test("ordered deduplicates folders in order without synthesizing parent folders", () => {
   const T = tree();
-  assert.deepEqual(Array.from(T.ordered(["B", "A/x", "B/y", "A"])), ["B", "B/y", "A", "A/x"]);
-  assert.deepEqual(Array.from(T.ordered(["A/B/C"])), ["A", "A/B", "A/B/C"]);
+  assert.deepEqual(Array.from(T.ordered(["B", "A", "B", "C"])), ["B", "A", "C"]);
+  assert.deepEqual(Array.from(T.ordered(["A/B"])), ["A/B"]);
 });
 
-test("move renames a whole subtree and leaves look-alike siblings alone", () => {
+test("shift and place reorder flat folders without nesting", () => {
   const T = tree();
-  assert.equal(T.move("A/B", "A", "Z"), "Z/B");
-  assert.equal(T.move("AB", "A", "Z"), "AB");
-  assert.equal(T.move("A/B/C", "A/B", "X/B"), "X/B/C");
-});
-
-test("shift swaps a category with its sibling, children travel along", () => {
-  const T = tree();
-  const list = ["A", "A/1", "B", "B/1", "C"];
-  assert.deepEqual(Array.from(T.shift(list, "B", -1)), ["B", "B/1", "A", "A/1", "C"]);
-  assert.deepEqual(Array.from(T.shift(list, "A", 1)), ["B", "B/1", "A", "A/1", "C"]);
-  assert.deepEqual(Array.from(T.shift(["P", "P/a", "P/b", "Q"], "P/b", -1)), ["P", "P/b", "P/a", "Q"]);
-  assert.deepEqual(Array.from(T.shift(list, "A", -1)), list, "已经在最前面");
+  assert.deepEqual(Array.from(T.shift(["A", "B", "C"], "B", -1)), ["B", "A", "C"]);
+  assert.deepEqual(Array.from(T.shift(["A", "B", "C"], "A", 1)), ["B", "A", "C"]);
+  assert.deepEqual(Array.from(T.shift(["A", "B", "C"], "A", -1)), ["A", "B", "C"]);
+  assert.deepEqual(Array.from(T.place(["A", "B", "C"], "C", "A", "before")), ["C", "A", "B"]);
+  assert.deepEqual(Array.from(T.place(["A", "B", "C"], "A", "B", "after")), ["B", "A", "C"]);
+  assert.deepEqual(Array.from(T.place(["A", "B"], "B", "A", "inside")), ["A", "B"], "不支持拖入建成子文件夹");
 });
 
 const ids = (rows) => rows.map((r) => (r.type === "cat" ? "c:" + r.c : r.type === "paper" ? "p:" + r.item.id + "@" + r.cat : "+" + r.n + "@" + r.cat));
 
-test("direct lists only papers tagged with the category itself", () => {
+test("rows: open folders list only their direct papers at depth 1", () => {
   const T = tree();
-  const items = [{ id: 1, tags: ["A"] }, { id: 2, tags: ["A/B"] }, { id: 3 }];
-  assert.deepEqual(T.direct(items, "A").map((i) => i.id), [1]);
+  const cats = T.ordered(["A", "C", "Empty"]);
+  const items = [{ id: 1, tags: ["A"] }, { id: 2, tags: ["A", "C"] }, { id: 3 }];
+  const rows = Array.from(T.rows(cats, items, { open: (c) => c === "A" }));
+  assert.deepEqual(ids(rows), ["c:A", "p:1@A", "p:2@A", "c:C", "c:Empty"]);
+  assert.equal(rows[0].depth, 0);
+  assert.equal(rows[1].depth, 1);
+  assert.equal(rows[3].kids, true);
+  assert.equal(rows[3].open, false);
+  assert.equal(rows[4].kids, false);
 });
 
-test("rows: an open category lists sub-categories first, then its own papers", () => {
-  const T = tree();
-  const cats = T.ordered(["A", "A/B", "C"]);
-  const items = [{ id: 1, tags: ["A"] }, { id: 2, tags: ["A/B", "C"] }, { id: 3 }];
-  const rows = Array.from(T.rows(cats, items, { open: () => true }));
-  assert.deepEqual(ids(rows), ["c:A", "c:A/B", "p:2@A/B", "p:1@A", "c:C", "p:2@C"], "多个分类的论文每处都出现，没分类的不进树");
-  assert.equal(rows[2].depth, 2, "论文和同级子分类一样深");
-  assert.equal(rows[3].depth, 1);
-});
-
-test("rows: collapsed by default, kids counts papers too, skip hides a subtree", () => {
-  const T = tree();
-  const cats = T.ordered(["A", "A/B", "E", "H", "H/x"]);
-  const items = [{ id: 1, tags: ["A/B"] }];
-  const rows = Array.from(T.rows(cats, items, { skip: (c) => c === "H" }));
-  assert.deepEqual(ids(rows), ["c:A", "c:E"]);
-  assert.equal(rows[0].kids, true);
-  assert.equal(rows[0].open, false);
-  assert.equal(rows[1].kids, false, "空分类没有箭头");
-  const ab = Array.from(T.rows(cats, items, { open: (c) => c === "A" }));
-  assert.deepEqual(ids(ab), ["c:A", "c:A/B", "c:E", "c:H"]);
-  assert.equal(ab[1].kids, true, "只有论文也算有子项");
-});
-
-test("rows: long categories show the first `limit` papers and a 'more' row", () => {
+test("rows: long folders show the first `limit` papers and a 'more' row", () => {
   const T = tree();
   const items = Array.from({ length: 7 }, (_, k) => ({ id: k, tags: ["A"] }));
   const rows = Array.from(T.rows(["A"], items, { open: () => true, limit: 5 }));

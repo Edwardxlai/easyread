@@ -123,6 +123,24 @@ class JobsTest(unittest.TestCase):
             ids = {self.jobs.submit_small("answer", self.ws.id, note="n1")["id"] for _ in range(10)}
         self.assertEqual(len(ids), 10)
 
+    def test_retry_button_and_restart_schedule_only_saved_boundary_sentence(self):
+        from easyread.translate import translate_api
+        from easyread.translate.sentence_repair import PendingSentence
+        write_json_atomic(self.ws.paper_path, {"meta": {"pages": [{"n": 1}, {"n": 2}]}, "blocks": [],
+                          "translation": {"done_pages": [1, 2], "boundary_pending": [2]}})
+        self.jobs.enqueue(self.ws)
+        with patch("easyread.server.jobs.config.load", return_value={"engine": "codex"}), \
+                patch("easyread.server.jobs.translate.translate_pages", side_effect=[{2: PendingSentence("quota")}, {}]) as run:
+            self.drain()
+            self.assertEqual(self.ws.load("job")["boundary_failed"], [2])
+            translate_api.enqueue(self.jobs, self.ws, {"failed": True})
+            self.jobs.bulk.get_nowait()
+            self.jobs._write(self.ws, state="running")
+            self.jobs._resume()
+            self.drain()
+        self.assertEqual([(c.args[2], c.kwargs) for c in run.call_args_list], [([], {"repair_only": [2]})] * 2)
+        self.assertEqual(self.ws.load("job")["state"], "done")
+
     def test_removed_paper_does_not_leave_small_job_queued_forever(self):
         job = self.jobs.submit_small("answer", self.ws.id, note="n1")
         self.lib.trash(self.ws.id)

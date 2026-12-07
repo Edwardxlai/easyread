@@ -30,8 +30,13 @@ def post(app, path: str, body: dict):
     if path == "/api/library/project-folder":
         if type(body.get("enabled")) is not bool:
             raise ValueError(tr("请选择是否启用项目文件夹"))
-        project = app.folder_watch.configure_project(where, body["enabled"])
+        project = app.folder_watch.configure_project(where, body["enabled"], body.get("workspace"), body.get("auto_translate"), body.get("category"))
         return {"id": project}
+    if path == "/api/library/project-category":
+        if "target" not in body:
+            raise ValueError("Missing target category")
+        app.folder_watch.move_categories(body.get("source"), body["target"])
+        return {"ok": True}
     if path == "/api/migrate/watch":
         app.folder_watch.configure(where, body.get("enabled") is True, body.get("link") is True,
                                    body.get("keep_filename") is True)
@@ -46,4 +51,4 @@ def post(app, path: str, body: dict):
 
 
 GET = {"/api/zotero/detect", "/api/migrate/status"}
-POST = {"/api/library/project-folder", "/api/migrate/watch", "/api/migrate/scan", "/api/migrate/start", "/api/migrate/stop"}
+POST = {"/api/library/project-folder", "/api/library/project-category", "/api/migrate/watch", "/api/migrate/scan", "/api/migrate/start", "/api/migrate/stop"}

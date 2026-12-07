@@ -120,9 +120,10 @@ def cmd_translate(a):
     paper = ws.load("paper")
     tl = paper.get("translation", {})
     done = set(tl.get("done_pages", [])) - set(tl.get("en_pages", []))
+    pending = tl.get("boundary_pending", []) if not pages else []
     pages = pages or [p["n"] for p in paper["meta"]["pages"] if p["n"] not in done]
     cancel = threading.Event()
-    failed = translate_pages(ws, cfg, pages, cancel, lambda d, t, m: out(f"[{d}/{t}] {m}"))
+    failed = translate_pages(ws, cfg, pages, cancel, lambda d, t, m: out(f"[{d}/{t}] {m}"), repair_only=pending)
     from ..chat.category_suggestions import after_translation
     after_translation(lib(), ws, cfg, cancel, pages, failed)
     if failed:

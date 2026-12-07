@@ -1,14 +1,35 @@
-/* 侧栏“分类”这一组（sidebar.js / sidebar-tree.js），学 VS Code 资源管理器：
-   每行左边一个 16px 的箭头槽，没有子项的行也留空槽，所以同级的图标、文字左边对齐；
-   每深一级缩进 20px（槽宽 + 槽和图标的间距），子级的箭头正好在父级图标下面；论文叶子行和同级子分类一样深。 */
+/* 侧栏“文件夹”（sidebar.js / sidebar-tree.js）与文件夹状态 / 设置弹层（project-folders.js） */
+.side .side-views { margin-bottom: 4px; }
+.side .h-add { margin-right: -8px; }
 .side .srow.tree { padding-left: calc(4px + var(--lvl, 0) * 20px); }
 .side .srow .tw { width: 16px; height: 16px; flex: none; margin-right: -5px; display: grid; place-items: center; border-radius: 4px; color: var(--ink-3); }
 .side .srow .tw.fold { cursor: pointer; }
 .side .srow .tw.fold svg.i { width: 12px; height: 12px; transform: rotate(-90deg); transition: transform .12s; }
 .side .srow .tw.fold.open svg.i { transform: none; }
 .side .srow .tw.fold:hover { background: var(--surface); color: var(--ink); }
-/* “⋯”：悬停或选中时出现（不是人人都知道右键） */
 .side .srow.on .more { display: grid; }
+.side .srow.on .n, .side .srow.on .f-badge { display: none; }
+
+/* 文件夹已关联本机目录 / 开启自动翻译的轻量标识 */
+.side .srow .f-linked { display: inline-grid; place-items: center; flex: none; }
+.side .srow .f-linked svg.i { color: var(--accent); }
+.side .srow .f-badge { display: inline-grid; place-items: center; flex: none; margin-right: -4px; opacity: .78; }
+.side .srow .f-badge svg.i { width: 12px; height: 12px; color: var(--accent); }
+.side .srow:hover .f-badge { display: none; }
+.side:not(.dragging) .new-drop-row { display: none; }
+.side .h-add.drop { background: var(--accent-soft-2); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+/* 文件夹鼠标拖拽排序与嵌套指示线 */
+.side .srow[draggable="true"] { -webkit-user-drag: element; }
+.side .srow.is-dragging { opacity: .42; }
+.side .srow.drop-before::before,
+.side .srow.drop-after::after {
+  content: ""; position: absolute; left: calc(8px + var(--lvl, 0) * 20px); right: 6px;
+  height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 2;
+}
+.side .srow.drop-before::before { top: -1px; }
+.side .srow.drop-after::after { bottom: -1px; }
+
 /* 论文叶子行 */
 .side .srow.leaf { font-size: 0.8125rem; }
 .side .srow.leaf svg.i { color: var(--ink-3); }
@@ -17,14 +38,43 @@
 .side .srow.show-all { height: 28px; color: var(--ink-3); font-size: 0.78125rem; }
 .side .srow.show-all:hover { color: var(--accent); }
 
-/* Project actions stay beside their folder while the rest of the sidebar scrolls. */
-.project-row { position: relative; }
-.side .project-row .srow { padding-right: 34px; }
-.side .project-more { position: absolute; top: 3px; right: 4px; width: 26px; height: 26px; padding: 0; justify-content: center; opacity: 0; }
-.project-row:hover .project-more, .project-row:focus-within .project-more { opacity: 1; }
-.side .srow[data-project] .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 列表标题旁的状态胶囊（仅在关联目录或开启自动翻译时出现） */
+.folder-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 25px; max-width: min(340px, 44vw);
+  padding: 0 10px; border-radius: 13px; font-size: .78125rem; color: var(--accent);
+  background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.folder-pill:hover { background: var(--accent-soft-2); color: var(--accent); }
+.folder-pill svg.i { width: 13px; height: 13px; flex: none; color: currentColor; }
+.folder-pill .fp-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-pill .fp-sep { opacity: .55; }
+
+/* 新建文件夹 / 文件夹设置 弹窗（沿用 settings.css 的双行列表节奏，不套多余内框） */
+#folderDlg { background: rgba(25, 24, 22, .35); }
+#folderDlg .dialog {
+  box-sizing: border-box; width: min(440px, calc(100vw - 24px)); padding: 20px 24px;
+  border: 1px solid var(--rule); border-radius: 14px; box-shadow: var(--shadow-lg);
+}
+#folderDlg header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+#folderDlg header h2 { font: 600 18px/1.4 var(--serif-zh); margin: 0; }
+#folderDlg header [data-fp="close"] { color: var(--ink-3); margin-right: -6px; }
+#folderDlg .fp-input { width: 100%; margin: 2px 0 8px; box-sizing: border-box; }
+#folderDlg .fp-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+#folderDlg .fp-row.last { border-bottom: 0; cursor: pointer; }
+#folderDlg .fp-row > span { flex: 1; min-width: 0; }
+#folderDlg .fp-row b { display: block; font-size: 14px; font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#folderDlg .fp-row small { display: block; font-size: 12.5px; color: var(--ink-3); margin-top: 3px; line-height: 1.45; }
+#folderDlg .fp-row small.fp-mono { font: 11.5px/1.45 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#folderDlg .fp-row-acts { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+#folderDlg .fp-unlink { padding: 0 4px; height: 28px; font-size: 12.5px; color: var(--ink-3); border-radius: 6px; }
+#folderDlg .fp-unlink:hover:enabled { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); }
+#folderDlg footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
 #librarySidebarBtn { display: none; }
-@media (hover: none) { .side .project-more { opacity: 1; } }
+@media (max-width: 640px) {
+  .list-head { flex-wrap: wrap; row-gap: 8px; }
+  .folder-pill { max-width: 72vw; }
+}
 @media (max-width: 1100px) {
   #librarySidebarBtn { display: inline-flex; }
   .side.side-open { display: block; position: fixed; inset: var(--bar-h) auto 0 0; width: min(280px, 84vw); background: var(--surface); z-index: 62; }

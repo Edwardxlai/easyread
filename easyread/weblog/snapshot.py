@@ -20,7 +20,8 @@ from .cover import image_tags
 MAX_HTML = 8 * 1024 * 1024
 MIN_BODY_TEXT = 160
 REMOVED_TAGS = ('script', 'noscript', 'base', 'iframe', 'object', 'embed', 'form', 'template')
-NON_PROSE_TAGS = (*REMOVED_TAGS, 'style', 'pre', 'code', 'svg', 'math', 'nav', 'footer', 'button', 'textarea', 'select')
+NON_BODY_TAGS = (*REMOVED_TAGS, 'style', 'svg', 'math', 'nav', 'footer', 'button', 'textarea', 'select')
+NON_PROSE_TAGS = (*NON_BODY_TAGS, 'pre', 'code')
 CSP = ("default-src 'none'; style-src 'unsafe-inline' https: http:; "
        "img-src data: https: http:; font-src data: https: http:; "
        "media-src data: https: http:; base-uri 'none'; form-action 'none'; frame-src 'none'; script-src 'none'")
@@ -97,10 +98,11 @@ def _prose(node):
                 not {'katex', 'MathJax'}.intersection(p.get('class', [])) for p in node.parents))
 
 
-def _has_prose(scope):
+def _has_body_text(scope):
     length = 0
     for node in scope.strings:
-        if _prose(node):
+        if _prose(node) or (node.find_parent('pre') is not None and
+                            all(p.name not in NON_BODY_TAGS and _visible(p) for p in node.parents)):
             length += len(str(node).strip())
             if length >= MIN_BODY_TEXT:
                 return True
@@ -110,7 +112,7 @@ def _has_prose(scope):
 def _body_scope(soup):
     for name in ('article', 'main'):
         for candidate in soup.find_all(name):
-            if _has_prose(candidate):
+            if _has_body_text(candidate):
                 return candidate
     return soup.body or soup
 
@@ -129,7 +131,7 @@ def fetch(url: str, *, interactive=False):
             raise ValueError('无法识别 Hugging Face Space 的正文地址。')
     if interactive and urlparse(final).scheme != 'https':
         raise ValueError('交互网页需要公开的 HTTPS 链接。')
-    if not _has_prose(_body_scope(soup)) and soup.find('script'):
+    if not _has_body_text(_body_scope(soup)) and soup.find('script'):
         soup = BeautifulSoup(render(final), 'html.parser')
     has_controls = soup.select_one('article input[type="range"], main input[type="range"], canvas, [role="slider"], d-figure input, article select') is not None
     result, meta, blocks = freeze(soup, final, assets=Assets(archive=not interactive))
@@ -203,7 +205,7 @@ def freeze(soup, url, *, assets=None):
     if not soup.body:
         raise ValueError('网页没有正文。')
     scope = _body_scope(soup)
-    if not _has_prose(scope):
+    if not _has_body_text(scope):
         raise ValueError('没有找到足够的博客正文；网页可能需要登录或无法在浏览器中加载。')
     title_tag = soup.find('meta', property='og:title') or soup.find('meta', attrs={'name': 'twitter:title'})
     title = title_tag.get('content', '') if title_tag else ''
