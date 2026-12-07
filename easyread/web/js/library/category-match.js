@@ -65,14 +65,14 @@
     const key = "easyread-similar-" + task.id, draft = PR.ls.get(key, {});
     const locked = task.state === "filing", fieldId = "match-folder-" + task.id;
     const folderRow = document.createElement("div");
-    folderRow.innerHTML = '<label for="' + PR.esc(fieldId) + '">' + PR.t("文件夹") + '</label><div class="match-picker">' +
+    folderRow.innerHTML = '<label for="' + PR.esc(fieldId) + '">' + PR.t("分类") + '</label><div class="match-picker">' +
       '<input class="input" autocomplete="off" maxlength="120"><button type="button" tabindex="-1"></button></div>' +
       '<footer><button type="button" class="btn accent"></button></footer>';
     const folder = folderRow.querySelector("input"), toggle = folderRow.querySelector(".match-picker button");
     const file = folderRow.querySelector("footer button");
     folder.id = fieldId;
-    folder.placeholder = PR.t("选择或输入文件夹名");
-    toggle.setAttribute("aria-label", PR.t("选择文件夹"));
+    folder.placeholder = PR.t("选择或输入分类名称");
+    toggle.setAttribute("aria-label", PR.t("选择分类"));
     const list = document.createElement("div");
     list.className = "match-papers";
     const omitted = new Set(draft.omitted || []);

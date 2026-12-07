@@ -97,14 +97,20 @@ test("sidebar shows new-subfolder action only on top-level folders and detail pa
   const subLabels = Array.from(capturedMenu.filter((x) => x !== "-").map((x) => x.label));
   assert.ok(!subLabels.includes("新建子分类…"), "二级子分类不再提供新建子分类");
 
-  // Right-side detail panel for p2 (in ML/2026-10): shows top-level folders + assigned ML/2026-10, hides unassigned ML/2026-11
+  // Right-side detail panel for p2 (in ML/2026-10): only shows assigned categories (not unassigned top-level or sibling categories)
   p.PR.lib.selected = "p2";
   p.PR.renderDetail();
   const detailHtml = p.node("#detail").innerHTML;
-  assert.match(detailHtml, /data-cattoggle="水温观测"/);
-  assert.match(detailHtml, /data-cattoggle="ML"/);
   assert.match(detailHtml, /data-cattoggle="ML\/2026-10"/);
-  assert.ok(!/data-cattoggle="ML\/2026-11"/.test(detailHtml), "未归属的子文件夹不堆在右侧详情里");
+  assert.ok(!/data-cattoggle="水温观测"/.test(detailHtml), "未归属的顶层分类不再平铺在右侧详情里");
+  assert.ok(!/data-cattoggle="ML"/.test(detailHtml), "未直接归属的父分类不重复堆在右侧详情里");
+  assert.ok(!/data-cattoggle="ML\/2026-11"/.test(detailHtml), "未归属的子分类不堆在右侧详情里");
+  assert.match(detailHtml, /data-d="newcat"[\s\S]*?添加分类/);
+
+  // Icon distinction: linked local directory uses folder icon, ordinary category uses tag icon
+  assert.equal(p.PR.lib.catIcon("水温观测"), "folder");
+  assert.equal(p.PR.lib.catIcon("ML"), "tag");
+  assert.equal(p.PR.lib.catIcon("ML/2026-10"), "tag");
 
   p.PR.lib.tag = "水温观测";
   p.PR.lib.renderProjectOptions(p.PR.lib.folderInfo("水温观测"));

@@ -1,5 +1,5 @@
-/* 文件夹的数据操作：新建、重命名、删除、拖拽排序与移入子文件夹、放进 / 拿出论文，以及侧栏设置（顺序、隐藏、置顶、展开）。
-   支持 2 级文件夹（顶层 / 二级子文件夹）。侧栏设置存在 prefs.json 的 library 里，本机再存一份，打开时先用本机的不闪。 */
+/* 分类的数据操作：新建、重命名、删除、拖拽排序与移入子分类、放进 / 拿出论文，以及侧栏设置（顺序、隐藏、置顶、展开）。
+   支持 2 级分类（顶层 / 二级子分类），可按需关联本机目录与开启自动翻译。侧栏设置存在 prefs.json 的 library 里，本机再存一份，打开时先用本机的不闪。 */
 (function (PR) {
   "use strict";
   const L = PR.lib, T = PR.catTree;
@@ -23,6 +23,8 @@
     return T.ordered(out);
   };
   L.inCat = (i, c) => (i.tags || []).some((t) => T.under(t, c));
+  L.catHasFolder = (c) => Boolean(L.folderInfo?.(c)?.path || (T.parent(c) && L.folderInfo?.(T.parent(c))?.path));
+  L.catIcon = (c) => (L.catHasFolder(c) ? "folder" : "tag");
   L.isPinned = (key) => L.side.pinned.includes(key);
   L.togglePin = (key) => {
     L.side.pinned = L.isPinned(key) ? L.side.pinned.filter((k) => k !== key) : [key].concat(L.side.pinned);

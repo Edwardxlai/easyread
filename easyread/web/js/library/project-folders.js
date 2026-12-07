@@ -1,4 +1,4 @@
-/* 文件夹规则与弹层：新建文件夹（可选关联本机目录、加入后自动翻译）、已有文件夹设置、顶栏状态胶囊。 */
+/* 分类进阶规则与弹层：新建分类（可选上级分类、关联本机目录、加入后自动翻译）、已有分类设置、顶栏状态胶囊。 */
 (function (PR) {
   "use strict";
   const L = PR.lib, T = PR.catTree, side = PR.$("#side");
@@ -279,7 +279,7 @@
   }
   function projectMenu(p, where) {
     PR.menu(where, [
-      { label: PR.t("文件夹设置…"), icon: "folder", fn: () => L.openFolderDialog({ mode: "edit", project: p, anchor: where }) },
+      { label: PR.t("分类设置…"), icon: "folder", fn: () => L.openFolderDialog({ mode: "edit", project: p, anchor: where }) },
       { label: PR.t("加入后自动翻译"), icon: "sparkle", kbd: p.auto_translate ? "✓" : "", fn: () => L.toggleFolderTranslate("", p) },
       "-",
       { label: PR.t("取消关联"), icon: "trash", danger: true, fn: () => disconnect(p).catch(report) },
@@ -307,7 +307,7 @@
 
   const narrow = matchMedia("(max-width: 760px)");
   const toggle = PR.$("#librarySidebarBtn"), backdrop = PR.$("#librarySideBackdrop");
-  toggle.innerHTML = PR.icon("folder", "sm");
+  toggle.innerHTML = PR.icon("menu", "sm");
   function toggleSidebar(open) {
     side.classList.toggle("side-open", open);
     toggle.setAttribute("aria-expanded", String(open));

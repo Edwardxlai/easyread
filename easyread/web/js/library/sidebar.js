@@ -1,8 +1,8 @@
 /* 文献库左侧栏：
-   - 置顶：单篇论文、视图和文件夹都能置顶，放最上面。
+   - 置顶：单篇论文、视图和分类都能置顶，放最上面。
    - 状态筛选：“全部”固定；在读 / 未读 / 已读 / 星标可在设置里控制显隐，悬停不堆“⋯”。
-   - 文件夹：支持 2 级结构（顶层 / 二级子文件夹），统一承载文件夹归档与本地同步目录。支持鼠标直接拖拽排序与拖入建成子文件夹；
-     点“＋”打开新建面板（可选上级文件夹、关联本机文件夹、加入后自动翻译）；把论文拖到文件夹上即归入。
+   - 分类：支持 2 级结构（顶层 / 二级子分类），统一承载标签归类与可选本机同步目录 / 自动翻译。支持鼠标直接拖拽排序与拖入建成子分类；
+     点“＋”打开新建弹窗（可选上级分类、关联本机文件夹、加入后自动翻译）；把论文拖到分类上即归入。
    - 最近阅读：默认 5 篇，展开最多 10 篇。 */
 (function (PR) {
   "use strict";
@@ -37,17 +37,19 @@
     const d = pinnedRow ? 0 : (depth || T.depth(c));
     const lvl = d ? ' style="--lvl:' + d + '"' : "";
     const slot = pinnedRow ? "" : PR.foldSlot(kids, open), tree = pinnedRow ? "" : " tree";
-    if (ui.renaming === c && !pinnedRow) return '<div class="srow tree editing"' + lvl + ">" + slot + PR.icon("folder", "sm") + '<input class="side-input" data-rename="' + PR.esc(c) + '" value="' + PR.esc(T.leaf(c)) + '" maxlength="' + T.MAX_NAME + '"></div>';
+    if (ui.renaming === c && !pinnedRow) return '<div class="srow tree editing"' + lvl + ">" + slot + PR.icon(L.catIcon ? L.catIcon(c) : "tag", "sm") + '<input class="side-input" data-rename="' + PR.esc(c) + '" value="' + PR.esc(T.leaf(c)) + '" maxlength="' + T.MAX_NAME + '"></div>';
     const info = L.folderInfo?.(c);
-    const hasPath = Boolean(info?.path), hasAuto = Boolean(info?.auto_translate);
-    const fIcon = hasPath ? '<span class="f-linked">' + PR.icon("folder", "sm") + "</span>" : PR.icon("folder", "sm");
+    const hasPath = L.catHasFolder ? L.catHasFolder(c) : Boolean(info?.path);
+    const hasAuto = Boolean(L.folderAutoTranslate ? L.folderAutoTranslate(c) : info?.auto_translate);
+    const fIcon = hasPath ? '<span class="f-linked">' + PR.icon("folder", "sm") + "</span>" : PR.icon("tag", "sm");
     const badge = hasAuto ? '<span class="f-badge">' + PR.icon("sparkle", "sm") + "</span>" : "";
     const display = pinnedRow ? T.label(c) : T.leaf(c);
-    const tip = [T.label(c), hasPath ? info.path : "", hasAuto ? PR.t("加入后自动翻译") : ""].filter(Boolean).join(" · ");
+    const pathTip = info?.path || (hasPath && T.parent(c) ? L.folderInfo?.(T.parent(c))?.path : "");
+    const tip = [T.label(c), pathTip || "", hasAuto ? PR.t("加入后自动翻译") : ""].filter(Boolean).join(" · ");
     return '<div class="srow' + tree + (L.tag === c ? " on" : "") + '" data-cat="' + PR.esc(c) + '"' + (pinnedRow ? " data-pinrow" : ' draggable="true"') + lvl + ' title="' + PR.esc(tip) + '">' +
       slot + fIcon + '<span class="t">' + PR.esc(display) + "</span>" + badge + '<span class="n">' + count((i) => L.inCat(i, c)) + "</span>" + more + "</div>";
   }
-  const addRow = () => '<div class="srow tree editing">' + PR.foldSlot(false) + PR.icon("folder", "sm") + '<input class="side-input" data-new placeholder="' + PR.t("分类名，回车") + '" maxlength="' + T.MAX_NAME + '"></div>';
+  const addRow = () => '<div class="srow tree editing">' + PR.foldSlot(false) + PR.icon("tag", "sm") + '<input class="side-input" data-new placeholder="' + PR.t("分类名，回车") + '" maxlength="' + T.MAX_NAME + '"></div>';
   const catTree = (cats) => PR.sideTreeHtml(cats, {
     catRow: (c, kids, open, depth) => catRow(c, false, kids, open, depth),
     skip: (c) => isPinned("c:" + c) || L.side.hidden.includes("c:" + c),
@@ -138,9 +140,9 @@
     }
   }
   L.catMenuItems = function (id, where) {
-    const it = L.byId(id);
-    return L.cats().map((c) => ({ label: T.depth(c) ? "↳ " + T.leaf(c) : c, icon: "folder", kbd: (it.tags || []).includes(c) ? "✓" : "", fn: () => L.toggleInCat(id, c) }))
-      .concat({ label: PR.t("新建分类并放进去…"), icon: "plus", fn: () => startAdd(id, where) });
+    const it = L.byId(id), cats = L.cats();
+    const rows = cats.map((c) => ({ label: T.depth(c) ? "　" + T.leaf(c) : c, icon: L.catIcon ? L.catIcon(c) : "tag", kbd: (it.tags || []).includes(c) ? "✓" : "", fn: () => L.toggleInCat(id, c) }));
+    return rows.concat(rows.length ? ["-"] : [], [{ label: PR.t("新建分类并放进去…"), icon: "plus", fn: () => startAdd(id, where) }]);
   };
 
   /* ---------- 事件 ---------- */

@@ -280,6 +280,8 @@
 .detail .catchip svg { width: 12px; height: 12px; }
 .detail .catchip:hover { color: var(--ink); }
 .detail .catchip.on { color: var(--accent); background: var(--accent-soft-2); box-shadow: inset 0 0 0 1px var(--accent); }
+.detail .catchip.on svg:last-child { width: 10px; height: 10px; opacity: .65; margin-left: 1px; }
+.detail .catchip.on:hover svg:last-child { opacity: 1; }
 .detail .catchip.add { border: 0; background: none; cursor: pointer; box-shadow: none; outline: 1px dashed var(--rule-2); outline-offset: -1px; }
 .detail .catchip.add:hover { color: var(--accent); outline-color: var(--accent); }
 .detail #catInput { border: 0; outline: 0; background: var(--surface); font-size: 0.78125rem; width: 150px; color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent); }
