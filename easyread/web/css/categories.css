@@ -1,5 +1,4 @@
-/* 侧栏“文件夹”（sidebar.js / sidebar-tree.js）与文件夹状态 / 设置弹层（project-folders.js） */
-.side .side-views { margin-bottom: 4px; }
+/* 侧栏“分类”（sidebar.js / sidebar-tree.js）与分类状态 / 设置弹层（project-folders.js） */
 .side .h-add { margin-right: -8px; }
 .side .srow.tree { padding-left: calc(4px + var(--lvl, 0) * 20px); }
 .side .srow .tw { width: 16px; height: 16px; flex: none; margin-right: -5px; display: grid; place-items: center; border-radius: 4px; color: var(--ink-3); }
@@ -75,7 +74,7 @@
   .list-head { flex-wrap: wrap; row-gap: 8px; }
   .folder-pill { max-width: 72vw; }
 }
-@media (max-width: 1100px) {
+@media (max-width: 760px) {
   #librarySidebarBtn { display: inline-flex; }
   .side.side-open { display: block; position: fixed; inset: var(--bar-h) auto 0 0; width: min(280px, 84vw); background: var(--surface); z-index: 62; }
   #librarySideBackdrop { position: fixed; inset: var(--bar-h) 0 0; background: rgba(20,18,15,.24); z-index: 61; }

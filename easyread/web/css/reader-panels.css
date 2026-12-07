@@ -164,7 +164,7 @@ body.pv-open .blk.pv-pair::before { background: rgba(214, 160, 40, .8); opacity:
 .st-speech-status { flex-basis: 100%; color: var(--ink-3); }
 .st-speech-status:empty { display: none; }
 .st-speech .hint { font-size: 11px; }
-.st-accent, .st-voice { padding: 4px 6px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+.st-accent, .st-voice { width: auto; height: 28px; font-size: 12px; }
 .st-voice { min-width: 0; max-width: min(220px, 100%); }
 #selbar { max-width: calc(100vw - 16px); flex-wrap: wrap; }
 .pv-page.loading { min-height: 60vh; background: linear-gradient(100deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%) 0 0 / 300% 100%; animation: pv-shimmer 1.2s linear infinite; }

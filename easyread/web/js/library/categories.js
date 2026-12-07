@@ -1,5 +1,5 @@
-/* 文件夹的数据操作：新建、重命名、删除、拖拽排序与移入子文件夹、放进 / 拿出论文，以及侧栏设置（顺序、隐藏、置顶、展开）。
-   支持 2 级文件夹（顶层 / 二级子文件夹）。侧栏设置存在 prefs.json 的 library 里，本机再存一份，打开时先用本机的不闪。 */
+/* 分类的数据操作：新建、重命名、删除、拖拽排序与移入子分类、放进 / 拿出论文，以及侧栏设置（顺序、隐藏、置顶、展开）。
+   支持 2 级分类（顶层 / 二级子分类），可按需关联本机目录与开启自动翻译。侧栏设置存在 prefs.json 的 library 里，本机再存一份，打开时先用本机的不闪。 */
 (function (PR) {
   "use strict";
   const L = PR.lib, T = PR.catTree;
@@ -23,6 +23,8 @@
     return T.ordered(out);
   };
   L.inCat = (i, c) => (i.tags || []).some((t) => T.under(t, c));
+  L.catHasFolder = (c) => Boolean(L.folderInfo?.(c)?.path || (T.parent(c) && L.folderInfo?.(T.parent(c))?.path));
+  L.catIcon = (c) => (L.catHasFolder(c) ? "folder" : "tag");
   L.isPinned = (key) => L.side.pinned.includes(key);
   L.togglePin = (key) => {
     L.side.pinned = L.isPinned(key) ? L.side.pinned.filter((k) => k !== key) : [key].concat(L.side.pinned);
@@ -58,13 +60,13 @@
     if (!to || to === from) return L.render();
     const cats = L.cats();
     if (T.hasChildren(cats, from) && T.depth(to) > 0) {
-      PR.toast(PR.t("已有子文件夹，不能再放进其他文件夹里"));
+      PR.toast(PR.t("已有子分类，不能再放进其他分类里"));
       return L.render();
     }
     const moving = cats.filter((c) => T.under(c, from));
     const conflict = moving.map((c) => T.move(c, from, to)).find((next) => cats.includes(next) && !T.under(next, from));
     if (conflict) {
-      PR.toast(PR.t("已经有叫“{name}”的文件夹", { name: PR.esc(T.label(conflict)) }));
+      PR.toast(PR.t("已经有叫“{name}”的分类", { name: PR.esc(T.label(conflict)) }));
       return L.render();
     }
     if (L.hasFolderUnder?.(from) && !(await L.moveFolderCategories(from, to))) return;
@@ -89,10 +91,10 @@
     const subCount = T.children(L.cats(), name).length;
     const n = L.items.filter((i) => L.inCat(i, name)).length;
     let body = "";
-    if (subCount && n) body = PR.t("里面的 {sub} 个子文件夹会一起移除；{n} 篇论文不会删，只是不再属于这些文件夹。", { sub: subCount, n });
-    else if (subCount) body = PR.t("里面的 {sub} 个子文件夹会一起移除，论文不会被删除。", { sub: subCount });
-    else if (n) body = PR.t("里面的 {n} 篇论文不会删，只是不再属于这个文件夹。", { n });
-    if (!(await PR.confirm({ title: PR.t("删除文件夹“{name}”？", { name: T.label(name) }), body, ok: PR.t("删除"), danger: true, at }))) return;
+    if (subCount && n) body = PR.t("里面的 {sub} 个子分类会一起移除；{n} 篇论文不会删，只是不再属于这些分类。", { sub: subCount, n });
+    else if (subCount) body = PR.t("里面的 {sub} 个子分类会一起移除，论文不会被删除。", { sub: subCount });
+    else if (n) body = PR.t("里面的 {n} 篇论文不会删，只是不再属于这个分类。", { n });
+    if (!(await PR.confirm({ title: PR.t("删除分类“{name}”？", { name: T.label(name) }), body, ok: PR.t("删除"), danger: true, at }))) return;
     if (L.hasFolderUnder?.(name) && !(await L.moveFolderCategories(name, null))) return;
     L.side.cats = L.cats().filter((c) => !T.under(c, name));
     L.side.pinned = L.side.pinned.filter((k) => !(k.startsWith("c:") && T.under(k.slice(2), name)));
