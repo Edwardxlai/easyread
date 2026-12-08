@@ -42,12 +42,12 @@ body.original-first .paper-head .title-en { font-family: inherit; font-style: no
 
 /* Aa 只管排版：标签列按最长的标签自适应，中英文界面都不挤 */
 #settings.menu { width: 300px; max-width: calc(100vw - 24px); box-sizing: border-box; }
-html[lang="en"] #settings.menu { width: 330px; }
+html[lang="en"] #settings.menu, html[lang="ko"] #settings.menu { width: 330px; }
 #settings .type-slider { grid-template-columns: 3em 24px minmax(0, 1fr) 24px auto; }
-html[lang="en"] #settings .type-slider { grid-template-columns: 6em 24px minmax(0, 1fr) 24px auto; }
+html[lang="en"] #settings .type-slider, html[lang="ko"] #settings .type-slider { grid-template-columns: 6em 24px minmax(0, 1fr) 24px auto; }
 #settings .type-value input { width: 4ch; }
 #settings.menu .row:not(.hintrow) { display: grid; grid-template-columns: 5.2em minmax(0, 1fr); align-items: center; gap: 12px; }
-html[lang="en"] #settings.menu .row:not(.hintrow) { grid-template-columns: 6.6em minmax(0, 1fr); }
+html[lang="en"] #settings.menu .row:not(.hintrow), html[lang="ko"] #settings.menu .row:not(.hintrow) { grid-template-columns: 6.6em minmax(0, 1fr); }
 #settings.menu .row > span { width: auto; white-space: nowrap; }
 #settings.menu .row > .seg { justify-self: end; }
 #settings.menu .row > select.input { justify-self: end; width: 100%; min-width: 0; height: 30px; font-size: 12.5px; text-overflow: ellipsis; }

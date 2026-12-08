@@ -2,6 +2,7 @@
 
     python scripts/i18n_check.py            # 列出问题，有问题时退出码 1
     python scripts/i18n_check.py --missing  # 只输出缺英文的词条（JSON，补翻译时用）
+    python scripts/i18n_check.py --missing ko  # 只输出还没有韩文的词条；也可以写 zh-Hant
 
 规则：前端界面文字写 PR.t("中文")，后端会显示到界面上的写 tr("中文")。
 确实不该翻译的中文（匹配后端输出的正则、给模型的提示词……）在那一行末尾写注释 i18n-ok。
@@ -134,6 +135,10 @@ def main():
     en = json.loads(EN.read_text(encoding="utf-8"))
     missing = sorted(k for k in keys if not en.get(k))
     if "--missing" in sys.argv:
+        locale = sys.argv[sys.argv.index("--missing") + 1:][:1]
+        if locale:  # 其他语言的词典按英文词典对账
+            have = json.loads((EN.parent / f"{locale[0]}.json").read_text(encoding="utf-8"))
+            missing = [k for k in en if not have.get(k)]
         print(json.dumps(missing, ensure_ascii=False, indent=1))
         return
     unused = sorted(set(en) - keys)
