@@ -2056,5 +2056,7 @@
   "放入关联本机文件夹的 PDF 会自动出现在这里。": "PDFs placed in the linked local folder will appear here automatically.",
   "添加分类": "Add category",
   "选择分类": "Choose category",
-  "选择或输入分类名称": "Choose or enter a category name"
+  "选择或输入分类名称": "Choose or enter a category name",
+  "引用 AI 回答：": "Quote from AI answer:",
+  "引用并追问": "Quote and ask"
 }

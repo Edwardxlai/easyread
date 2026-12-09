@@ -32,6 +32,7 @@ app.whenReady().then(async () => {
       document.querySelector('.math-body').innerHTML = katex.renderToString(String.raw\`E = \\sum_{i=1}^{n} x_i^2\`,{displayMode:true});
       document.querySelector('#b-mixed .zh').innerHTML = '运行时，' + katex.renderToString('C') + ' 编排模块 (language module)，其中 ' + katex.renderToString('M_{i}') + ' 是模型。';
     `);
+    await win.webContents.executeJavaScript(fs.readFileSync(path.join(root, 'easyread/web/js/reader/selection-text.js'), 'utf8'));
     await win.webContents.executeJavaScript(fs.readFileSync(path.join(root, 'easyread/web/js/reader/anchor.js'), 'utf8'));
     await win.webContents.executeJavaScript(`
       for(const id of ['inline','display']) {

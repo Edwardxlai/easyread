@@ -112,7 +112,8 @@ function selectionToolbar(mode, side) {
     addEventListener: (event, fn) => { events[event] = fn; },
     createTreeWalker: () => { let seen = false; return { nextNode: () => { if (seen) return null; seen = true; return text; } }; },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../easyread/web/js/reader/anchor.js'), 'utf8'), {
+  const readerSource = name => fs.readFileSync(path.join(__dirname, '../../easyread/web/js/reader/' + name + '.js'), 'utf8');
+  vm.runInNewContext(readerSource('selection-text') + '\n' + readerSource('anchor'), {
     window: { PR, getSelection: () => selection }, document, getSelection: () => selection,
     Node: { TEXT_NODE: 3 }, NodeFilter: { SHOW_TEXT: 4 }, innerWidth: 1000, innerHeight: 800, setTimeout: fn => fn(),
   });
