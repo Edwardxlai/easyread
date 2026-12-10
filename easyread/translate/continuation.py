@@ -13,6 +13,7 @@ from ..engines import engines
 from ..pdf import pdfwork
 from ..app.i18n import tr
 from ..library.paperdata import fill_zh
+from . import page_furniture
 from .prompts import _is_note
 from ..library.store import Workspace
 
@@ -104,10 +105,46 @@ def _runs(pages: list[int]) -> list[list[int]]:
     return out
 
 
+def _saved_reference_pages(ws: Workspace, empty: list[int]) -> set[int]:
+    """只读原文时整批条目记在批首页，后续页可能既没有块，也没有自己的条目页码。"""
+    if not empty:
+        return set()
+    paper = ws.load("paper")
+    refs = [r for r in paper.get("references", []) if isinstance(r, dict) and r.get("text")]
+    if not refs:
+        return set()
+    progress = paper.get("translation", {})
+    done = set(progress.get("done_pages", []))
+    candidates = set(empty) & done & set(progress.get("en_pages", []))
+    blocks = [b for b in paper.get("blocks", []) if b.get("page") and not _is_note(b)]
+    source, _ = page_furniture.source_reader(ws.root / "extract")
+
+    def letters(text):
+        # 条目编号可能只保存在 id 里，PDF 的断词、连字和标点也可能不同。
+        return "".join(c for c in _text(text).casefold() if c.isalpha())
+
+    saved = letters(" ".join(r["text"] for r in refs))
+    covered_pages = set()
+    for n in candidates:
+        prev = next((b for b in reversed(blocks) if b["page"] < n), None)
+        if n - 1 not in done or not prev or prev["type"] != "references":
+            continue
+        lines = [letters(line) for line in source(n).splitlines()]
+        if any(lines) and all(line in saved for line in lines):
+            covered_pages.add(n)
+        elif not lines and not (ws.root / "extract" / f"page-{n:03d}.txt").exists():
+            # 缺少提取缓存的旧库只认紧邻标题、且同批确实存有条目的续页。
+            if prev["page"] == n - 1 and any(r.get("page") == n - 1 for r in refs):
+                covered_pages.add(n)
+    return covered_pages
+
+
 def fill_empty(ws: Workspace, empty: list[int], wait: bool) -> None:
     """补译文时没有块的页：上一段已经有译文、续文核对得上，就移出 en_pages；
     核对不上抛错，wait（上一页还在别的段里译）时抛 WaitPrev 等全部译完再核对。在合并锁里调。"""
-    left = [n for run in _runs(empty) if not covered(ws, run, read=False) for n in run]
+    references = _saved_reference_pages(ws, empty)
+    remaining = [n for n in empty if n not in references]
+    left = [n for run in _runs(remaining) if not covered(ws, run, read=False) for n in run]
     done = [n for n in empty if n not in left]
     if done:
         fill_zh(ws, {}, done, set())

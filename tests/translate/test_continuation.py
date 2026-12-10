@@ -205,6 +205,34 @@ class ContinuationPageTest(unittest.TestCase):
         self.assertEqual((failed, calls), ({}, 0))
         self.assertEqual(self.ws.load("paper")["translation"]["en_pages"], [])
 
+    def test_fill_reference_continuation_uses_saved_entries_without_model(self):
+        heading = {"id": "refs", "page": 1, "type": "references", "en": "References"}
+        refs = [{"id": "1", "page": 1, "text": "A. Author. One paper. 2020."},
+                {"id": "2", "page": 1, "text": "B. Author. Another paper. 2021."}]
+        self.ws.update("paper", lambda p: p.update(blocks=[heading], references=refs,
+                       translation={"done_pages": [1, 2], "en_pages": [1, 2]}))
+        self.page.write_text("[2] B. Author. Anoth-\ner paper. 2021.\n2\n", encoding="utf-8")
+        self.cfg["batch_pages"] = 2
+        self.assertEqual(self.run_empty([1, 2]), ({}, 0))
+        paper = self.ws.load("paper")
+        self.assertEqual(paper["translation"]["en_pages"], [])
+        self.assertEqual(paper["references"], refs)
+        self.assertEqual(paper["blocks"], [heading])
+
+    def test_fill_references_does_not_swallow_appendix_or_absent_entries(self):
+        heading = {"id": "refs", "page": 1, "type": "references", "en": "References"}
+        refs = [{"id": "1", "page": 1, "text": "A. Author. A paper. 2020."}]
+        self.ws.update("paper", lambda p: p.update(blocks=[heading], references=refs,
+                       translation={"done_pages": [1, 2], "en_pages": [2]}))
+        self.page.write_text("[1] A. Author. A paper. 2020.\nAppendix: new results.", encoding="utf-8")
+        self.assertIn(2, self.run_empty()[0])
+        self.page.unlink()
+        self.ws.update("paper", lambda p: p.update(references=[]))
+        self.assertIn(2, self.run_empty()[0])
+        self.ws.update("paper", lambda p: p.update(references=refs))
+        self.assertEqual(self.run_empty(), ({}, 0))
+        self.assertEqual(self.ws.load("paper")["translation"]["en_pages"], [])
+
     def test_read_only_formula_page_still_completes_without_translation(self):
         block = {"id": "eq1", "type": "math", "page": 2, "tex": "x+y=1"}
         self.ws.update("paper", lambda p: p.update(blocks=[block], translation={"done_pages": [2], "en_pages": [2]}))
