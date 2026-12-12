@@ -287,6 +287,15 @@ class FigureGeometryTest(unittest.TestCase):
         self.assertEqual(layout["fig"]["src"], "graphic")
         self.assertGreater(box[1], .12)
 
+    def test_single_column_figure_does_not_pick_up_the_author_line_above_it(self):
+        layout = {"fig": loc([.52, .43, .91, .46])}
+        self.extend([{"id": "fig", "type": "figure"}], layout, images=[[.52, .25, .91, .42]],
+                    words=[("Title", .59, .20), ("Authors", .46, .23), ("University", .62, .23),
+                           ("axis", .74, .248)])
+        self.assertGreater(layout["fig"]["box"][1], .22)
+        self.assertGreater(layout["fig"]["crop"][1], .22)
+        self.assertLess(layout["fig"]["crop"][1], .235)  # 保留图边的轴标
+
     def test_header_above_rule_is_not_a_label(self):
         layout = {"fig": loc([.1, .42, .9, .46])}
         self.extend([{"id": "fig", "type": "figure"}], layout, images=[[.1, .08, .9, .4]],

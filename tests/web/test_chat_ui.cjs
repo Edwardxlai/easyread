@@ -43,13 +43,19 @@ async function reader(threads = [], options = {}) {
     esc: text => String(text || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), icon: () => "", logo: () => "", md: text => text, mdBlocks: text => text,
     throttle: fn => fn, debounce: fn => fn, usageChip: () => "", usagePop: () => "", toast() {},
   };
+  // Input behavior is exercised with the real editor in the browser regression.
+  PR.createChatComposer = st => ({
+    read: () => nodes.get("#chatInput")?.value ?? st.draft,
+    write(value) { st.draft = value; if (nodes.has("#chatInput")) nodes.get("#chatInput").value = value; },
+    mount() { nodes.get("#chatInput").value = st.draft; }, focus() {},
+  });
   if (options.markup) {
     const ctx = { window: { PR }, URL, katex: require("../../easyread/web/vendor/katex/katex.min.js") };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/vendor/markdown-it.js"), "utf8"), ctx);
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/common/markup.js"), "utf8"), ctx);
   }
   vm.runInNewContext(source("chat-effort"), { window: { PR } });
-  vm.runInNewContext(source("chat-answer-styles") + "\n" + source("chat-images") + "\n" + source("chat-documents") + "\n" + source("chat-sources") + "\n" + source("chat"), {
+  vm.runInNewContext(source("chat-answer-styles") + "\n" + source("chat-images") + "\n" + source("chat-documents") + "\n" + source("chat-sources") + "\n" + source("chat-references") + "\n" + source("chat"), {
     window: { PR, addEventListener() {} },
     document: { addEventListener(name, fn) { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(fn); } },
     navigator: { clipboard: { async writeText(text) { copied.push(text); } } },
@@ -93,12 +99,51 @@ async function reader(threads = [], options = {}) {
     await click("style-pick", null, null, { s: value });          // 选一档
   };
   return { PR, panel, nodes, requests, copied, confirmations, dispatch, click, selectThread, setStyle,
-    drop: files => panelEvents.get("drop")({ dataTransfer: { files }, preventDefault() {} }),
+    drop: files => panelEvents.get("drop")({ dataTransfer: { files }, preventDefault() {}, stopPropagation() {} }),
     choose: files => panelEvents.get("change")({ target: { id: "chatFileInput", files } }),
     finishImages: () => pendingReads.splice(0).forEach(done => done()),
     paste: files => { let prevented = false; return Promise.resolve(panelEvents.get("paste")({ target: { id: "chatInput" }, clipboardData: { items: files.map(file => ({ kind: "file", type: file.type, getAsFile: () => file })) }, preventDefault: () => { prevented = true; } })).then(() => prevented); },
     emit: async name => { await events.get(name)(); await settled(); }, finish: () => finish() };
 }
+
+test("answer quote chips preserve drafts, deduplicate, and mix with paper references", async () => {
+  const r = await reader();
+  const quote = "回答中的公式 $e^x$。";
+  r.nodes.get("#chatInput").value = "为什么？";
+  r.PR.chatQuote(quote); r.PR.chatQuote(quote);
+  r.PR.chatQuote("另一条回答");
+  assert.equal((r.panel.innerHTML.match(/class="chip-ctx"/g) || []).length, 2);
+  assert.equal(r.nodes.get("#chatInput").value, "为什么？");
+  await r.click("unref", null, null, { i: "1" });
+  r.PR.blockById.p1 = { type: "para" };
+  r.PR.chatAsk({ anchor: "p1", quote: "论文正文" });
+  await settled();
+  assert.equal((r.panel.innerHTML.match(/class="chip-ctx"/g) || []).length, 2);
+  const sending = r.click("send"); await settled();
+  assert.equal(r.requests[0].text, "为什么？\n\n引用 AI 回答：\n\n> " + quote);
+  assert.deepEqual(r.requests[0].refs, [{ anchor: "p1", quote: "论文正文" }]);
+  assert.equal(r.requests[0].anchor, "p1");
+  assert.equal(r.requests[0].context_scope, "selection");
+  r.finish(); await sending;
+  assert.doesNotMatch(r.panel.innerHTML, /class="chip-ctx"/);
+});
+
+test("failed sends retain answer quote chips without putting them into the draft or duplicating retries", async () => {
+  const r = await reader([], { failFirst: true });
+  r.nodes.get("#chatInput").value = "继续解释";
+  r.PR.chatQuote("原回答 $x_i$。");
+  await r.click("send");
+  assert.equal(r.nodes.get("#chatInput").value, "继续解释");
+  assert.match(r.panel.innerHTML, /class="chip-ctx"/);
+  assert.deepEqual(r.requests[0].refs, []);
+  assert.equal(r.requests[0].context_scope, "paper");
+  const retry = r.click("send"); await settled();
+  assert.equal(r.requests[1].text, r.requests[0].text);
+  r.finish(); await retry;
+  r.PR.chatQuote("下一条回答");
+  await r.click("new");
+  assert.doesNotMatch(r.panel.innerHTML, /class="chip-ctx"/);
+});
 
 test("dropped documents reach the request and a new thread clears picked attachments", async () => {
   const r = await reader();
@@ -327,7 +372,6 @@ test("pending image reads cannot enter a new or different conversation", async (
 
 test("clipboard images preview, can be removed, and travel with an image-only question", async () => {
   const r = await reader();
-  assert.ok(r.panel.innerHTML.includes("输入问题，或粘贴截图…"));
   assert.ok(!r.panel.innerHTML.includes('class="ch-images"'));
   assert.equal(await r.paste([pastedImage]), true);
   assert.ok(r.panel.innerHTML.includes(pastedImage.data));

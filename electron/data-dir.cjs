@@ -80,9 +80,11 @@ async function migrate(dir, legacy, log) {
 }
 
 // 返回给后端用的数据目录（设成 EASYREAD_HOME）；不用改时返回 null
-// opts 只给测试用：{ exe, home, platform }
+// opts 只给测试用：{ exe, home, platform, env }
 async function prepare(app, log = () => {}, opts = {}) {
   if (!app.isPackaged || (opts.platform || process.platform) !== "win32") return null;
+  // 后端会继承用户指定的目录，不探测安装目录，也不搬动旧文献库。
+  if ((opts.env || process.env).EASYREAD_HOME) return null;
   const dir = path.join(path.dirname(opts.exe || process.execPath), "data");
   const legacy = legacyDir(opts.home);
   if (!writable(dir)) return null;
