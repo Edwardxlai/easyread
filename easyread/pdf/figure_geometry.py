@@ -217,8 +217,14 @@ def _page_regions(page, captions, occupied, render, running=(), paragraphs=()):
         # Label flood-fill must not jump the gutter into neighboring prose.
         anchor = _bounds(selected + [caption["box"]])
         left, right = (0., .5) if anchor[2] <= .5 else ((.5, 1.) if anchor[0] >= .5 else (0., 1.))
+        # 单栏图上方横跨栏间的文字（如首页作者、单位）不属于图。
+        # 先找整行的下沿，再按栏过滤，避免只留下半行并沿着它一直连到标题。
+        label_top = 0.
+        if left or right < 1:
+            label_top = max((b[3] for b in all_words
+                             if b[0] <= .5 <= b[2] and b[3] <= anchor[1]), default=0.)
         labels, pending = [], [b for b in words + marks if not _covered(b, others)
-                               and b[0] >= left and b[2] <= right]
+                               and b[0] >= left and b[2] <= right and b[1] >= label_top]
         while True:
             near = [b for b in pending if any(_distance(b, g, aspect) <= .03 for g in selected + labels)]
             if not near:

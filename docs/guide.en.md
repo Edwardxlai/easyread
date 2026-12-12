@@ -65,9 +65,11 @@ Papers are translated one at a time by default, with parallel batches still avai
 - **macOS** (Apple silicon): `EasyRead-x.x.x-arm64.dmg`, drag EasyRead into Applications. If macOS blocks the first launch, follow the matching instructions below.
 - **Linux**: `EasyRead-x.x.x.AppImage`, `chmod +x` and run it.
 
-Where papers and settings live: the Windows installer keeps them in a `data` folder inside the install directory (kept on updates and uninstall); macOS and Linux use the `EasyRead` folder in your home directory (same place as the pip install). Reinstalling keeps them.
+Where papers and settings live: the Windows installer keeps them in a `data` folder inside the install directory (kept on updates and uninstall); macOS and Linux use the `EasyRead` folder in your home directory (same place as the pip install). Reinstalling keeps them. If you set the `EASYREAD_HOME` environment variable, the desktop app uses that directory and skips automatic migration of the old Windows data folder.
 
 Updating: the Windows and macOS apps and a directly launched Linux AppImage update in-app. When a new version is out the top bar shows it (or check from the question mark at top right); click "Update", let it download in the background, then click "Update and restart". An extracted AppImage or a source install downloads the new version from Releases. macOS and Linux users on 1.3.2 or earlier need to download 1.3.3 manually once; on macOS, keep EasyRead in Applications for in-app updates to work.
+
+If the GitHub API is unavailable, EasyRead checks the version on the [official releases page](https://github.com/Edwardxlai/easyread/releases/latest). Release notes may be missing in the app. Open that page to read them or download the installer.
 
 ### First launch on macOS
 
