@@ -260,7 +260,7 @@ async function createWindow() {
     ...state.opts,
     minWidth: 960,
     minHeight: 680,
-    icon: path.join(__dirname, "assets", "icon.ico"),
+    icon: path.join(__dirname, "assets", process.platform === "linux" ? "icon.png" : "icon.ico"),
     show: false,
     webPreferences: {
       zoomFactor: state.zoomFactor,
