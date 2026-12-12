@@ -79,6 +79,7 @@ jobs:
             dist/electron/*.dmg
             dist/electron/*.zip
             dist/electron/*.AppImage
+            dist/electron/*.deb
             dist/electron/*.blockmap
             dist/electron/latest*.yml
           if-no-files-found: error
