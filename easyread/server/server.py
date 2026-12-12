@@ -96,7 +96,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Content-Disposition", f"attachment; filename=\"export.html\"; filename*=UTF-8''{quote(filename)}")
+        fallback = f"export{Path(filename).suffix or '.html'}"
+        self.send_header("Content-Disposition", f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename)}")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
@@ -268,8 +269,13 @@ class Handler(BaseHTTPRequestHandler):
             if action == "export":
                 if app.location.status != "idle":
                     raise app.location._error()
+                qs = parse_qs(url.query)
+                if qs.get("format") == ["epub"]:
+                    from ..export.epub import build_epub
+                    out = build_epub(ws)
+                    return self._download(out.read_bytes(), out.name, "application/epub+zip")
                 from ..export.build import build
-                out = build(ws, mobile=parse_qs(url.query).get("mobile") == ["1"])
+                out = build(ws, mobile=qs.get("mobile") == ["1"])
                 return self._download(out.read_bytes(), out.name, "text/html; charset=utf-8")
             if action == "part" and len(parts) > 5 and parts[5] in ("paper", "discussion", "reader", "layout", "job"):
                 version = ws.versions()[parts[5]]

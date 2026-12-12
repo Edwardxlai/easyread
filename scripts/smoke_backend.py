@@ -1,6 +1,7 @@
 """Exercise PDF import and HTTP image resizing in the actual frozen artifact."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import zipfile
 from pathlib import Path
 
 
@@ -54,6 +56,8 @@ def main():
         assert "EasyRead packaging smoke test" in text, text
         chars = json.loads((ws / "extract" / "page-001.chars.json").read_text(encoding="utf-8"))
         assert chars, "PDFium did not extract coordinates"
+        paper["blocks"] = [{"id": "eq1", "type": "math", "page": 1, "tex": r"\frac{1}{2}"}]
+        (ws / "paper.json").write_text(json.dumps(paper), encoding="utf-8")
         output = home / "serve.log"
         with output.open("w", encoding="utf-8") as log:
             proc = subprocess.Popen([str(exe), "serve", "--port", "0"], env=env, stdout=log, stderr=log)
@@ -71,6 +75,10 @@ def main():
                 assert url, "frozen service failed to start"
                 with urllib.request.urlopen(url, timeout=10) as response:
                     assert b"EasyRead" in response.read()
+                with urllib.request.urlopen(f"{url}/api/p/{ws.name}/export?format=epub", timeout=20) as response:
+                    with zipfile.ZipFile(io.BytesIO(response.read())) as book:
+                        assert b'<path' in book.read("OEBPS/math/eq-1.svg"), "Missing EPUB formula outlines"
+                        print("PASS: frozen EPUB equation export")
                 rel = paper["meta"]["pages"][0]["img"]
                 for width in (1000, 1200, 1400, 1600):
                     with urllib.request.urlopen(f"{url}/p/{ws.name}/{rel}?w={width}", timeout=15) as response:
