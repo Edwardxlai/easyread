@@ -10,6 +10,7 @@ import re
 import threading
 import time
 import urllib.request
+from http.client import HTTPException
 
 from .. import __version__
 from . import config
@@ -19,6 +20,7 @@ from ..library.store import read_json, write_json_atomic
 
 REPO = "Edwardxlai/easyread"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
+RELEASES = f"https://github.com/{REPO}/releases"
 EVERY = 24 * 3600   # 成功问到后多久再问
 RETRY = 3 * 3600    # 没问到（没网）多久后再试
 _lock = threading.Lock()
@@ -38,10 +40,24 @@ def newer(latest: str, current: str = __version__) -> bool:
 
 
 def _fetch() -> dict:
-    req = urllib.request.Request(API, headers={"Accept": "application/vnd.github+json", "User-Agent": f"EasyRead/{__version__}"})
-    with http.urlopen(req, timeout=8) as r:
-        rel = json.loads(r.read())
-    return {"latest": (rel.get("tag_name") or "").lstrip("v"), "url": rel.get("html_url") or f"https://github.com/{REPO}/releases/latest",
+    headers = {"User-Agent": f"EasyRead/{__version__}"}
+    req = urllib.request.Request(API, headers={**headers, "Accept": "application/vnd.github+json"})
+    try:
+        with http.urlopen(req, timeout=8) as r:
+            rel = json.loads(r.read())
+        if not isinstance(rel, dict) or not isinstance(rel.get("tag_name"), str) or not rel["tag_name"]:
+            raise ValueError("missing release tag")
+    except (OSError, HTTPException, ValueError) as exc:
+        # GitHub API 限流或不可达时，官网仍可能可用。只认本仓库正式版的跳转地址，不解析网页。
+        log.info("版本接口查询失败，改查发布页：%s", exc)
+        req = urllib.request.Request(f"{RELEASES}/latest", headers=headers, method="HEAD")
+        with http.urlopen(req, timeout=5) as r:
+            url = r.geturl()
+        match = re.fullmatch(re.escape(RELEASES) + r"/tag/v([0-9]+\.[0-9]+\.[0-9]+)", url)
+        if not match:
+            raise ValueError("unexpected release URL")
+        return {"latest": match[1], "url": url, "notes": "", "published": ""}
+    return {"latest": rel["tag_name"].lstrip("v"), "url": rel.get("html_url") or f"{RELEASES}/latest",
             "notes": (rel.get("body") or "")[:6000], "published": rel.get("published_at") or ""}
 
 

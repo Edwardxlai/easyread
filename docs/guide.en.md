@@ -69,6 +69,8 @@ Where papers and settings live: the Windows installer keeps them in a `data` fol
 
 Updating: the Windows and macOS apps and a directly launched Linux AppImage update in-app. When a new version is out the top bar shows it (or check from the question mark at top right); click "Update", let it download in the background, then click "Update and restart". An extracted AppImage or a source install downloads the new version from Releases. macOS and Linux users on 1.3.2 or earlier need to download 1.3.3 manually once; on macOS, keep EasyRead in Applications for in-app updates to work.
 
+If the GitHub API is unavailable, EasyRead checks the version on the [official releases page](https://github.com/Edwardxlai/easyread/releases/latest). Release notes may be missing in the app. Open that page to read them or download the installer.
+
 ### First launch on macOS
 
 1. **“Developer cannot be verified” or “Apple cannot check it for malicious software”**: click **Done** (not **Move to Trash**), open **System Settings → Privacy & Security**, scroll down to the security message, and click **Open Anyway**. Click **Open** in the confirmation dialog, then enter your login password or use Touch ID when prompted.
