@@ -8,7 +8,8 @@ window.PR = window.PR || {};
     n = Number(n) || 0;
     if (n < 10000) return n.toLocaleString();
     if (PR.lang === "en") return n < 1e6 ? (n / 1000).toFixed(n < 1e5 ? 1 : 0).replace(/\.0$/, "") + "k" : (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
-    return (n / 10000).toFixed(n < 1e6 ? 1 : 0).replace(/\.0$/, "") + " 万";  // i18n-ok 英文走上一行
+    const wan = (n / 10000).toFixed(n < 1e6 ? 1 : 0).replace(/\.0$/, "");
+    return PR.lang === "ko" ? wan + "만" : wan + " 万";  // i18n-ok 英文走上一行，韩文同样按“万”进位
   }
   PR.fmtTokens = tokens;
 
@@ -25,6 +26,7 @@ window.PR = window.PR || {};
     const d = new Date(ts * 1000);
     const time = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
     if (PR.lang === "en") return "Resets " + ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()] + ", " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()] + " " + d.getDate() + " " + time;
+    if (PR.lang === "ko") return (d.getMonth() + 1) + "월 " + d.getDate() + "일(" + "일월화수목금토"[d.getDay()] + ") " + time + " 재설정";
     return (d.getMonth() + 1) + " 月 " + d.getDate() + " 日 周" + "日一二三四五六"[d.getDay()] + " " + time + " 重置";  // i18n-ok
   }
 

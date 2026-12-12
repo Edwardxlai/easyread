@@ -1,12 +1,12 @@
 /* 界面语言。代码里只写中文：PR.t("已导入 {n} 篇", { n })；中文原文就是键，英文在 web/i18n/en.json。
-   后端返回页面时按系统语言（或设置里选的）写好 <html lang>，英文时把词典塞进 #pr-i18n。 */
+   后端返回页面时按系统语言（或设置里选的）写好 <html lang>，不是简体中文时把词典塞进 #pr-i18n（繁体 zh-Hant.json、韩文 ko.json）。 */
 window.PR = window.PR || {};
 (function (PR) {
   "use strict";
 
   let dict = {};
   try { dict = JSON.parse((document.getElementById("pr-i18n") || {}).textContent || "{}"); } catch (e) { dict = {}; }
-  PR.lang = ["en", "zh-Hant"].includes(document.documentElement.lang) ? document.documentElement.lang : "zh";
+  PR.lang = ["en", "zh-Hant", "ko"].includes(document.documentElement.lang) ? document.documentElement.lang : "zh";
   PR.langChoice = document.documentElement.dataset.langChoice || "auto";  // 设置里选的：auto 跟随系统
   PR.target = document.documentElement.dataset.target || "zh";  // 译文语言（论文翻成什么），名字表在 util.js
 

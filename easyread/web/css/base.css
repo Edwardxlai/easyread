@@ -49,6 +49,7 @@ html[lang="en"] {
 }
 /* 译文不是中文时换正文字体（变量名沿用 -zh，指“译文”） */
 html[lang="zh-Hant"] { --ui: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei UI", "Microsoft JhengHei", system-ui, sans-serif; }
+html[lang="ko"] { --ui: "Segoe UI", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR", sans-serif; }
 html[data-target="zh-Hant"] { --serif-zh: "Source Serif 4", "Source Serif Pro", Charter, "Iowan Old Style", Georgia, "Noto Serif TC", "Source Han Serif TC", "Songti TC", PMingLiU, serif; --sans-zh: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", sans-serif; }
 html[data-target="ja"] { --serif-zh: "Noto Serif JP", "Source Han Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif; --sans-zh: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; }
 html[data-target="ko"] { --serif-zh: "Noto Serif KR", "Source Han Serif KR", AppleMyungjo, Batang, serif; --sans-zh: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
@@ -223,4 +224,8 @@ input[type=range] { accent-color: var(--accent); }
 .type-value input { width: 3ch; padding: 0; border: 0; outline: 0; background: transparent; text-align: right; appearance: textfield; }
 .type-value input::-webkit-inner-spin-button, .type-value input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
-.btn.icon.lang-btn { font: 600 12.5px/1 var(--ui); letter-spacing: .02em; }  /* 顶栏的 中 / EN */
+.btn.icon.lang-btn { width: auto; padding: 0 5px 0 9px; gap: 1px; font: 600 12.5px/1 var(--ui); letter-spacing: .02em; }  /* 顶栏的界面语言：当前语言 + 下拉箭头 */
+.btn.icon.lang-btn svg.i { opacity: .65; }
+.menu-list[data-owner="lang"] [aria-current] { color: var(--ink); font-weight: 600; }
+.menu-list[data-owner="lang"] [aria-current] .kbd { font-size: 13px; color: var(--accent); }
+html[lang="ko"] .menu-list[data-owner="lang"] [lang^="zh"] { font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", var(--ui); }  /* 韩文字体里的汉字不全，中文语言名单独指定 */

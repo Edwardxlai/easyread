@@ -21,7 +21,7 @@ _HANT = """- 忠實：保留原文的論證順序、章節編號、公式、表�
 def default(target="zh", language=None):
     """The editor and translator use the same localized factory prompt."""
     target, language = langs.valid(target), language or i18n.lang()
-    if language == "en":
+    if language in ("en", "ko"):  # 韩文界面沿用英文提示词：没有单独的韩文版，免得显示中文
         name = "Simplified Chinese" if target == "zh" else langs.TARGETS[target][2]
         term = '"English term (original-language term)"' if target == "en" else f'"{name} term (English)"'
         statistics = (' In statistics, translate standard error as "' + ("標準誤差" if target == "zh-Hant" else "标准误差") + '".') if langs.chinese(target) else ""

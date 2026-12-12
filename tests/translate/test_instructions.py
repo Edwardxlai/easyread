@@ -17,7 +17,7 @@ class InstructionsTest(unittest.TestCase):
         self.addCleanup(language.stop)
 
     def test_editor_and_translation_share_localized_defaults_including_old_saved_default(self):
-        for language, wording in (("zh", "忠实"), ("en", "Be faithful"), ("zh-Hant", "忠實")):
+        for language, wording in (("zh", "忠实"), ("en", "Be faithful"), ("zh-Hant", "忠實"), ("ko", "Be faithful")):
             for target in ("zh", "zh-Hant", "en", "ja"):
                 for saved in (None, prompt_style.DEFAULT):
                     with self.subTest(language=language, target=target, saved=saved is not None), patch.object(i18n, "lang", return_value=language):
@@ -27,13 +27,13 @@ class InstructionsTest(unittest.TestCase):
                         self.assertEqual(shown["translation_prompt_default"], shown["translation_prompt_effective"])
                         actual = instructions.apply(prompts.rules(target) + "\n" + prompts.schema(target), cfg)
                         self.assertIn(shown["translation_prompt_effective"], actual)
-                        if language == "en":
+                        if language in ("en", "ko"):
                             self.assertIn("Japanese" if target == "ja" else "English" if target == "en" else "Chinese", shown["translation_prompt_default"])
                         self.assertIn(prompts.schema(target), actual)
 
     def test_custom_prompt_is_not_rewritten_when_switching_languages(self):
         custom = "术语保留英文；Keep KV cache unchanged."
-        for language in ("zh", "en", "zh-Hant"):
+        for language in ("zh", "en", "zh-Hant", "ko"):
             with patch.object(i18n, "lang", return_value=language):
                 cfg = {"target": "ja", "translation_prompt": custom}
                 self.assertEqual(prompt_style.effective(cfg), custom)
