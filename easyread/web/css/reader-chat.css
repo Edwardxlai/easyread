@@ -55,6 +55,7 @@ body.ch-open #chatpanel { transform: none; }
 .cm.ai:hover .acts { opacity: 1; }
 .cm.ai .acts button { display: inline-flex; align-items: center; gap: 4px; font: 12px var(--ui); color: var(--ink-3); }
 .cm.ai .acts button svg { width: 13px; height: 13px; }
+.cm.ai .acts [data-copied] { color: var(--accent); }
 .cm.ai .acts button:hover { color: var(--accent); }
 .cm.ai .acts .cm-usage { margin-left: auto; font: 11.5px var(--ui); color: var(--ink-3); cursor: default; opacity: 0; transition: opacity .15s; }
 .cm.ai:hover .acts .cm-usage { opacity: 1; }
