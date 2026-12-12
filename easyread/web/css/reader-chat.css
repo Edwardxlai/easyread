@@ -80,7 +80,17 @@ body.ch-open #chatpanel { transform: none; }
 .chip-ctx svg { width: 12px; height: 12px; flex: none; color: var(--accent); }
 .chip-ctx button { width: 18px; height: 18px; border-radius: 50%; color: var(--ink-3); flex: none; line-height: 1; }
 .chip-ctx button:hover { background: var(--surface-2); color: var(--ink); }
-#chatInput { width: 100%; border: 0; outline: 0; resize: none; background: transparent; padding: 6px 0; font: 14.5px/1.6 var(--ui); color: var(--ink); min-height: 30px; max-height: 200px; display: block; }
+#chatInput { width: 100%; border: 0; outline: 0; background: transparent; padding: 6px 0; font: 14.5px/1.6 var(--ui); color: var(--ink); min-height: 30px; max-height: 200px; display: block; overflow-y: auto; overflow-wrap: anywhere; }
+#chatInput p { margin: 0 0 .4em; }
+#chatInput p:last-child { margin-bottom: 0; }
+#chatInput:has(> p:only-child > br:only-child)::before { content: attr(data-placeholder); color: var(--ink-3); pointer-events: none; position: absolute; }
+#chatInput [data-type="block-math"] { margin: .4em 0; overflow-x: auto; overflow-y: hidden; }
+#chatInput .katex-display { margin: 0; }
+#chatInput [data-type="inline-math"], #chatInput [data-type="block-math"] { cursor: pointer; }
+#chatInput blockquote { margin: .5em 0; padding-left: .8em; border-left: 2px solid var(--accent); color: var(--ink-2); }
+#chatInput .pn-quote-controls { display: none; }
+#chatInput .ch-math-source { max-width: 100%; min-width: 2ch; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink-3); font: .95em/1.6 var(--mono); vertical-align: middle; }
+#chatInput textarea.ch-math-source { display: block; width: 100%; resize: none; overflow: hidden; }
 .ch-bar { display: flex; align-items: center; gap: 6px; }
 .ch-bar .grow { flex: 1; }
 .ch-model { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px 0 10px; border-radius: 8px; font-size: 12.5px; color: var(--ink-2); }

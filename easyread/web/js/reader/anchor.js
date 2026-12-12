@@ -150,11 +150,7 @@
     const quote = text.slice(s, e);
     if (!quote.trim()) return null;
     const out = { anchor: blk.dataset.id, key: math ? blk.dataset.id : zh.dataset.key, start: s, quote, prefix: text.slice(Math.max(0, s - 32), s), suffix: text.slice(e, e + 32) };
-    const quoteRange = range.cloneRange();
-    const startMath = (range.startContainer.parentElement || range.startContainer).closest?.('.katex');
-    const endMath = (range.endContainer.parentElement || range.endContainer).closest?.('.katex');
-    if (startMath && el.contains(startMath)) quoteRange.setStartBefore(startMath);
-    if (endMath && el.contains(endMath)) quoteRange.setEndAfter(endMath);
+    const quoteRange = PR.mathSelectionRange(range);
     if (!el.contains(quoteRange.startContainer)) quoteRange.setStart(el, 0);
     if (!el.contains(quoteRange.endContainer)) quoteRange.setEnd(el, el.childNodes.length);
     const content = [];
@@ -184,6 +180,11 @@
     if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
     const range = sel.getRangeAt(0);
     const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+    const answer = startEl?.closest("#chatpanel .cm.ai .body");
+    if (answer && answer.contains(range.endContainer) && PR.canChat?.() && PR.feature("chat")) {
+      const quote = PR.selectionMarkdown(range);
+      return quote ? { chat: true, quote, markdown: quote, rect: range.getBoundingClientRect() } : null;
+    }
     // 译文 .zh 和原文 .en 都能划：原文的记 side: "en"（只读原文没译的块，.zh 里排的就是英文）
     const el = startEl && startEl.closest("#paper .zh, #paper .en, #paper .math-body");
     if (!el) return null;
@@ -198,8 +199,9 @@
     parts = parts.filter(Boolean);
     if (!parts.length || parts.length > MAX_PARTS) return null;
     const rect = range.getBoundingClientRect();
-    if (parts.length === 1) return Object.assign(parts[0], { rect });
-    return Object.assign({}, parts[0], { quote: parts.map((p) => p.quote.trim()).join("\n"), parts, rect });
+    const markdown = PR.selectionMarkdown(range);
+    if (parts.length === 1) return Object.assign(parts[0], { rect, markdown });
+    return Object.assign({}, parts[0], { quote: parts.map((p) => p.quote.trim()).join("\n"), parts, rect, markdown });
   }
   // Shared quote/offset handling for a logical paragraph split across DOM text runs.
   PR.selectionPart = function (roots, range, anchor, key, side) {
@@ -222,10 +224,10 @@
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) return;
     const range = sel.getRangeAt(0);
-    if (!PR.$$("#paper .katex").some((math) => range.intersectsNode(math))) return;
+    if (!PR.$$("#paper .katex, #chatpanel .cm .katex").some((math) => range.intersectsNode(math))) return;
     const selected = readSelection();
     if (!selected) return;
-    e.clipboardData.setData("text/plain", selected.quote);
+    e.clipboardData.setData("text/plain", selected.markdown || selected.quote);
     e.preventDefault();
   });
 
@@ -236,7 +238,9 @@
     if (!pendingSel) { bar.classList.remove("open"); return; }
     PR.hideBlockbar && PR.hideBlockbar();
     const pen = PR.prefs.pen === "underline" ? "underline" : "marker";
-    bar.innerHTML = '<span class="pens"><button data-pen="marker" class="' + (pen === "marker" ? "on" : "") + '" title="' + PR.t("荧光笔：用上次颜色划线") + '">' + PR.icon("marker", "sm") + "</button>" +
+    if (pendingSel.chat) bar.innerHTML = '<button data-s="chat-reply">' + PR.icon("sparkle", "sm") + PR.t("引用并追问") +
+      '</button><button data-s="copy" title="' + PR.t("复制") + '">' + PR.icon("copy", "sm") + '</button>';
+    else bar.innerHTML = '<span class="pens"><button data-pen="marker" class="' + (pen === "marker" ? "on" : "") + '" title="' + PR.t("荧光笔：用上次颜色划线") + '">' + PR.icon("marker", "sm") + "</button>" +
       '<button data-pen="underline" class="' + (pen === "underline" ? "on" : "") + '" title="' + PR.t("下划线：用上次颜色划线") + '">' + PR.icon("underline", "sm") + "</button></span>" +
       '<span class="dots pen-' + pen + '">' + PR.HL_COLORS.map(([c, name], i) =>
       '<button data-s="highlight" data-color="' + c + '" class="dot-' + c + '" title="' + (pen === "underline" ? PR.t("{color}色下划线", { color: name }) : PR.t("{color}色荧光笔", { color: name })) + (PR.keysOn ? PR.t("（{k}）", { k: i + 1 }) : "") + '"></button>').join("") + "</span>" +
@@ -283,7 +287,7 @@
 
   PR.selectionAction = function (kind, color, selectedPen) {
     if (!pendingSel) return;
-    const { anchor, key, start, quote, prefix, suffix, side, parts, rect, quoteContent, liveToken, originalSurface, sourceText } = pendingSel;
+    const { anchor, key, start, quote, prefix, suffix, side, parts, rect, quoteContent, liveToken, originalSurface, sourceText, markdown } = pendingSel;
     if (liveToken) PR.clearLiveSelection?.(liveToken);
     pendingSel = null;
     if (kind !== "highlight") {
@@ -291,6 +295,7 @@
       getSelection().removeAllRanges();
       PR.webClearSelection?.();
     }
+    if (kind === "chat-reply") { PR.chatQuote(quote); return; }
     if (kind === "paper-note") { PR.openPaperNote(); PR.paperNoteEditor.insertSources(parts || [{ anchor, quote, quoteContent }]); return; }
     if (kind === "translate") { PR.translateSelection({ anchor, quote, rect }); return; }
     if (kind === "en") {
@@ -298,7 +303,7 @@
       else PR.toggleEn(anchor, true);
       return;
     }
-    if (kind === "copy") { navigator.clipboard.writeText(quote).then(() => PR.toast(PR.t("已复制"))); return; }
+    if (kind === "copy") { navigator.clipboard.writeText(markdown || quote).then(() => PR.toast(PR.t("已复制"))); return; }
     if (kind === "chat") { PR.chatAsk({ anchor, quote, ...(parts ? { refs: parts.map(p => ({ anchor: p.anchor, quote: p.quote })) } : {}) }); return; }
     const pen = selectedPen || (PR.prefs.pen === "underline" ? "underline" : "marker");
     color = color || (PR.prefs.penColors || {})[pen] || "yellow";
