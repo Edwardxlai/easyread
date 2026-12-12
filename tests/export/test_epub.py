@@ -269,6 +269,27 @@ class EpubExportTest(unittest.TestCase):
         self.assertIn("这篇论文非常实用", paper_note_xhtml)
         self.assertIn("assert 1 &lt; 2", paper_note_xhtml)
 
+    def test_equations_are_offline_images_with_source_fallback(self):
+        write_json_atomic(self.ws.paper_path, {"blocks": [
+            {"type": "para", "id": "p", "zh": r"比较 $x_i$ 和 \(x_i\)，保留代码 `$x_i$`。"},
+            {"type": "math", "id": "eq", "tex": r"\frac{a}{b}", "tag": "2"},
+            {"type": "math", "id": "unknown", "tex": r"\unknowncommand{x}"},
+        ]})
+        write_json_atomic(self.ws.reader_path, {"paper_note": {"body": "$$\n\\sqrt{x}\n$$"}})
+        files = self._assert_valid_epub_archive(build_epub(self.ws).read_bytes())
+        body = files["OEBPS/ch-00.xhtml"].decode()
+        self.assertIn('<code>$x_i$</code>', body)
+        self.assertIn(r'<code class="math-tex">\unknowncommand{x}</code>', body)
+        self.assertIn('<span class="math-tag">(2)</span>', body)
+        self.assertEqual(body.count('src="math/eq-1.svg"'), 2)
+        self.assertIn(b'class="equation"', files["OEBPS/paper-note.xhtml"])
+        manifest = ET.fromstring(files["OEBPS/content.opf"])
+        images = manifest.findall(".//{*}item[@media-type='image/svg+xml']")
+        self.assertEqual(len(images), 3)
+        for image in images:
+            svg = ET.fromstring(files["OEBPS/" + image.attrib["href"]])
+            self.assertIsNotNone(svg.find(".//{http://www.w3.org/2000/svg}path"))
+
     def test_no_paper_note_omits_paper_note_chapter(self):
         write_json_atomic(self.ws.reader_path, {"schema": 2, "rev": 1, "edits": {}, "notes": {}, "paper_note": {}})
         out = build_epub(self.ws)

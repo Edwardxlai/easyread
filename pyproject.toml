@@ -1,6 +1,6 @@
 [project]
 name = "easyread"
-version = "1.5.2"
+version = "1.5.3"
 description = "EasyRead：把英文论文读成舒服的中文——后台翻译、对照原文、批注笔记、文献库"
 readme = "README.md"
 license = { text = "MIT" }
@@ -12,6 +12,7 @@ dependencies = [
   "pillow>=10",
   "pypdf>=4",
   "beautifulsoup4>=4.12",
+  "ziamath>=0.13,<0.14",
   "truststore>=0.10",
   "certifi>=2024.8.30",
 ]

@@ -1,6 +1,6 @@
 """将论文译文、原文、插图、划线与笔记导出为标准 EPUB 3.0（.epub）电子书。
 
-仅使用 Python 标准库（zipfile、xml.etree.ElementTree 等），无额外第三方依赖。
+公式随书保存为独立的 SVG 图片，无需在阅读器中运行脚本。
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from pathlib import Path
 
 from ..app.i18n import tr
 from ..library.store import Workspace
+from .epub_math import render_equation
 
 _XHTML_NS = "http://www.w3.org/1999/xhtml"
 _EPUB_NS = "http://www.idpf.org/2007/ops"
@@ -182,9 +183,16 @@ pre code {
   padding: 0;
 }
 
-.math-inline {
-  font-family: "Cambria Math", "STIX Two Math", Georgia, serif;
-  font-style: italic;
+img.equation {
+  max-width: 100%;
+  height: auto;
+  background-color: white;
+}
+
+.math-display {
+  display: block;
+  text-align: center;
+  margin: 0.5em 0;
 }
 
 .math-block {
@@ -475,7 +483,8 @@ class _EpubBuilder:
         self.references: list[dict] = [r for r in (self.paper.get("references") or []) if isinstance(r, dict)]
         self.book_lang = lang or _detect_lang(self.meta, self.blocks)
 
-        self.assets: dict[str, _Asset] = {}
+        self.assets: dict[str | tuple[str, bool], _Asset] = {}
+        self.equations: dict[tuple[str, bool], str] = {}
         self._asset_seq = 0
 
         self.block_file: dict[str, str] = {}
@@ -570,6 +579,22 @@ class _EpubBuilder:
             return frag if target_file == current_file else f"{target_file}{frag}"
         return None
 
+    def _math(self, tex: str, display: bool = False) -> str:
+        tex = _strip_ctrl(tex).strip()
+        key = (tex, display)
+        if key not in self.equations:
+            result = render_equation(tex, display)
+            if result is None:
+                html = f'<code class="math-tex">{_esc(tex)}</code>'
+            else:
+                data, style = result
+                ident = f"eq-{len(self.equations) + 1}"
+                href = f"math/{ident}.svg"
+                self.assets[key] = _Asset(href, href, "image/svg+xml", ident, data)
+                html = f'<img class="equation" src="{href}" alt="{_esc(tex)}" style="{style}"/>'
+            self.equations[key] = html
+        return self.equations[key]
+
     def _inline_md(self, text: str, current_file: str) -> str:
         raw = _strip_ctrl(str(text or ""))
         if not raw:
@@ -590,14 +615,11 @@ class _EpubBuilder:
                 return _stash(f"<pre><code>{_esc(body)}</code></pre>")
             if m.group(3):  # inline code
                 return _stash(f"<code>{_esc(m.group(4))}</code>")
-            if m.group(5) is not None:  # $$...$$
-                return _stash(f'<span class="math-display">{_esc(m.group(5).strip())}</span>')
-            if m.group(6) is not None:  # $...$
-                return _stash(f'<span class="math-inline">{_esc(m.group(6))}</span>')
-            if m.group(7) is not None:  # \[...\]
-                return _stash(f'<span class="math-display">{_esc(m.group(7).strip())}</span>')
-            if m.group(8) is not None:  # \(...\)
-                return _stash(f'<span class="math-inline">{_esc(m.group(8))}</span>')
+            if m.group(5) is not None or m.group(7) is not None:
+                math = self._math(m.group(5) or m.group(7) or "", display=True)
+                return _stash(f'<span class="math-display">{math}</span>')
+            if m.group(6) is not None or m.group(8) is not None:
+                return _stash(self._math(m.group(6) or m.group(8) or ""))
             if m.group(9) is not None:  # [label](url)
                 label = re.sub(r"\\([\[\]\\])", r"\1", m.group(9))
                 url = m.group(10)
@@ -668,7 +690,7 @@ class _EpubBuilder:
                         math_lines.append(lines[i].strip()[:-2])
                         i += 1
                     tex = "\n".join(math_lines).strip()
-                out.append(f'<div class="math-block"><code class="math-tex">{_esc(tex)}</code></div>')
+                out.append(f'<div class="math-block">{self._math(tex, display=True)}</div>')
                 continue
 
             # Headings
@@ -879,7 +901,7 @@ class _EpubBuilder:
             }.get(kind, tr("我的笔记"))
             row = f'<div class="note-item"><span class="note-label">{_esc(label)}</span>'
             if quote:
-                row += f'<span class="note-quote">「{_esc(quote)}」</span>'
+                row += f'<span class="note-quote">「{self._inline_md(quote, current_file)}」</span>'
             if body:
                 row += f'<div class="note-body">{self._block_md(body, current_file)}</div>'
             row += "</div>"
@@ -901,9 +923,9 @@ class _EpubBuilder:
                 label = f"{label}：{_strip_ctrl(title)}"
             row = f'<div class="note-item"><span class="note-label">{_esc(label)}</span>'
             if quote:
-                row += f'<span class="note-quote">「{_esc(quote)}」</span>'
+                row += f'<span class="note-quote">「{self._inline_md(quote, current_file)}」</span>'
             if q:
-                row += f'<div class="note-q">{_esc(q)}</div>'
+                row += f'<div class="note-q">{self._inline_md(q, current_file)}</div>'
             if body:
                 row += f'<div class="note-body">{self._block_md(body, current_file)}</div>'
             row += "</div>"
@@ -1101,7 +1123,7 @@ class _EpubBuilder:
         elif btype == "math":
             tex = str(b.get("tex") or "").strip()
             tag_html = f'<span class="math-tag">({_esc(b["tag"])})</span>' if b.get("tag") else ""
-            inner = f'<div class="math-block">{tag_html}<code class="math-tex">{_esc(tex)}</code></div>'
+            inner = f'<div class="math-block">{tag_html}{self._math(tex, display=True)}</div>'
 
         elif btype == "code":
             code_text = str(b.get("code") or b.get("en") or b.get("zh") or "")
