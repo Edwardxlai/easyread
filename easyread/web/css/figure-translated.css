@@ -1,0 +1,48 @@
+/* 手动译图管理弹窗（单图对比上传 + 整篇译图总览） */
+.figtr-dialog { width: min(860px, 94vw); max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
+.figtr-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.figtr-head h2 { margin: 0; }
+.figtr-sub { margin: 2px 0 0; font: 12.5px/1.5 var(--ui); color: var(--ink-3); }
+.figtr-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; font: 12.5px/1.5 var(--ui); color: var(--ink-2); }
+.figtr-badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font: 11.5px/1.6 var(--ui); background: var(--bg); color: var(--ink-2); border: 1px solid var(--rule); }
+.figtr-badge.manual { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.figtr-badge.auto { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink-2); }
+.figtr-badge.stale { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+
+.figtr-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-height: 0; overflow: auto; }
+.figtr-pane { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.figtr-pane-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 12.5px/1.4 var(--ui); color: var(--ink-2); }
+.figtr-box { position: relative; min-height: 220px; max-height: 46vh; display: flex; align-items: center; justify-content: center; padding: 10px; background: var(--bg); border: 1px solid var(--rule); border-radius: 8px; overflow: auto; }
+.figtr-box img { display: block; max-width: 100%; max-height: calc(46vh - 24px); width: auto; height: auto; object-fit: contain; background: #fff; border-radius: 3px; }
+.figtr-empty { margin: 0; text-align: center; font: 13px/1.6 var(--ui); color: var(--ink-3); padding: 16px; }
+
+.figtr-drop { cursor: pointer; border-style: dashed; border-color: var(--rule-2); transition: border-color .15s ease, background-color .15s ease; }
+.figtr-drop:hover, .figtr-drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.figtr-drop-tip { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font: 13px/1.6 var(--ui); color: var(--ink-2); padding: 16px; }
+.figtr-drop-tip small { font-size: 12px; color: var(--ink-3); }
+.figtr-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.figtr-status { margin: 10px 0 0; min-height: 1.4em; }
+.figtr-status.err { color: var(--danger); }
+.figtr-dialog .actions { margin-top: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.figtr-dialog .actions .grow { flex: 1; }
+
+/* 整篇论文译图总览列表 */
+.figtr-all-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 6px 0 10px; }
+.figtr-list { display: flex; flex-direction: column; gap: 10px; overflow: auto; min-height: 0; padding-right: 2px; }
+.figtr-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; background: var(--bg); border: 1px solid var(--rule); border-radius: 8px; transition: border-color .15s ease, background-color .15s ease; }
+.figtr-card.over { border-color: var(--accent); background: var(--accent-soft); }
+.figtr-card-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.figtr-thumbs { display: flex; align-items: center; gap: 8px; flex: none; }
+.figtr-thumb { width: 84px; height: 64px; display: flex; align-items: center; justify-content: center; background: var(--surface, #fff); border: 1px solid var(--rule); border-radius: 5px; overflow: hidden; font: 11px/1.3 var(--ui); color: var(--ink-3); text-align: center; padding: 4px; box-sizing: border-box; }
+.figtr-thumb img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.figtr-card-info { min-width: 0; flex: 1; }
+.figtr-card-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font: 600 13.5px/1.4 var(--ui); color: var(--ink); }
+.figtr-card-cap { margin: 4px 0 0; font: 12.5px/1.5 var(--ui); color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.figtr-card-hint { margin: 3px 0 0; font: 11.5px/1.4 var(--ui); color: var(--ink-3); }
+.figtr-card-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+@media (max-width: 720px) {
+  .figtr-compare { grid-template-columns: 1fr; }
+  .figtr-card { grid-template-columns: 1fr; }
+  .figtr-card-acts { justify-content: flex-start; }
+}

@@ -73,7 +73,9 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
             continue
         inputs = identity(content_block, target)
         previous = block.get("translated_image") or {}
-        if not force and all(previous.get(k) == v for k, v in inputs.items()) and previous.get("src") and (ws.root / previous["src"]).is_file():
+        if not force and previous.get("src") and (ws.root / previous["src"]).is_file() and (
+            previous.get("manual") is True or all(previous.get(k) == v for k, v in inputs.items())
+        ):
             result["skipped"] += 1
             if progress:
                 progress(index + 1, len(blocks))

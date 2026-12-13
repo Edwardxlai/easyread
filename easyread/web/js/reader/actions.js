@@ -85,7 +85,10 @@
     const b = PR.blockById[id];
     const items = actionsFor(id).map((a) => ({ label: a.label, icon: a.icon, kbd: a.kbd, fn: a.fn }));
     items.push(...PR.mediaExportItems(b, blockHost(id), target));
-    if (b?.type === "figure" && PR.store.mode === "server") items.push({label: PR.t("重新截取图片"), icon: "edit", fn: () => PR.cropFigure(id)});
+    if (b?.type === "figure" && PR.store.mode === "server") {
+      items.push({label: PR.hasTranslatedFigure(b) ? PR.t("管理译图") : PR.t("添加译图"), icon: "upload", fn: () => PR.manageFigureImage(id)});
+      items.push({label: PR.t("重新截取图片"), icon: "edit", fn: () => PR.cropFigure(id)});
+    }
     if (b?.type === "figure" && b.src && PR.store.mode === "server" && S.figure_images_enabled) items.push({label: PR.t("重新生成译图"), icon: "redo", fn: () => PR.generateFigureImages([id], true)});
     items.push("-",
       { label: PR.t("复制译文"), icon: "copy", kbd: PR.keyOf("copy"), fn: () => copyBlock(id, "zh") },

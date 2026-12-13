@@ -43,6 +43,14 @@
       const image = original.cloneNode(); image.src = translated; image.alt = PR.t("译图");
       if (mode === "translation") original.replaceWith(image);
       else if (PR.originalFirst()) original.after(image); else original.before(image);
+    } else if (!original && translated) {
+      const empty = shell.querySelector(".media-empty");
+      if (empty) {
+        const wrap = document.createElement("div");
+        wrap.className = "media-image";
+        wrap.innerHTML = '<img src="' + PR.esc(translated) + '" alt="' + PR.t("译图") + '"' + (lazy ? ' loading="lazy"' : '') + ' decoding="async"><span class="media-image-error" hidden>' + PR.t("图片未能加载，请查看原页") + '</span>';
+        empty.replaceWith(wrap);
+      }
     }
     const caption = shell.querySelector(".media-caption");
     if (caption) caption.textContent = captionText;

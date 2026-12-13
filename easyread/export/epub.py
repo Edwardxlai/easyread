@@ -556,7 +556,7 @@ class _EpubBuilder:
         t = b.get("translated_image")
         if not isinstance(t, dict) or not t.get("src"):
             return False
-        if t.get("source") and b.get("src") and t.get("source") != b.get("src"):
+        if not t.get("manual") and t.get("source") and b.get("src") and t.get("source") != b.get("src"):
             return False
         return (self.ws.root / str(t["src"])).is_file()
 
