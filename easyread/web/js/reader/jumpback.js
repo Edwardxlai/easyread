@@ -2,7 +2,9 @@
    左下角出现“返回刚才读的地方”；浏览器的后退（Alt+←、鼠标侧键、手机返回手势）也能回去。跳了几次就能回几次。 */
 (function (PR) {
   "use strict";
-  const stack = [];
+  const stack = [], forward = [];
+  let position = history.state?.easyreadBack || 0;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let btn = null;
   let group = null, dismissed = false;
   let hit = null;  // 刚才点的是哪一段（点了这段里的 [n]、“公式 (4)”），回来时高亮的就是它
@@ -20,9 +22,15 @@
     hit = null;
     const id = from ? from.id.slice(2) : PR.readingBlock();
     const el = document.getElementById("b-" + id) || document.getElementById("b-head");
+    forward.length = 0;
     stack.push({ id, off: el ? el.getBoundingClientRect().top : 0, y: scrollY, exact: !!from, origin });
     if (stack.length > 30) stack.shift();
-    try { history.pushState({ easyreadBack: stack.length }, "", location.href); } catch (e) { /* file:// 下可能不让改历史 */ }
+    try {
+      // 浏览器在 popstate 之后恢复滚动位置，会打断阅读器的平滑滚动。
+      history.scrollRestoration = "manual";
+      history.pushState({ easyreadBack: position + 1 }, "", location.href);
+      position++;
+    } catch (e) { /* file:// 下可能不让改历史 */ }
     dismissed = false;
     show();
   };
@@ -60,21 +68,36 @@
   function goBack() {
     const s = stack.pop();
     if (!s) return;
+    forward.push(s);
     const el = document.getElementById("b-" + s.id);
-    if (el && s.exact) {  // 知道是从哪段跳走的：把那段放回屏幕中间并高亮
-      PR.centerOn(s.origin?.isConnected && s.origin.getClientRects().length ? s.origin : el);
+    const instant = reducedMotion.matches;
+    if (el && s.exact) {
+      PR.centerOn(s.origin?.isConnected && s.origin.getClientRects().length ? s.origin : el, instant);
       el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
-    } else if (el) window.scrollTo({ top: scrollY + el.getBoundingClientRect().top - s.off, behavior: "smooth" });  // 不知道：回到原来的位置，不乱高亮
-    else window.scrollTo({ top: s.y, behavior: "smooth" });
+    } else if (el) PR.centerOn(el, instant, s.off);
+    else window.scrollTo({ top: s.y, behavior: instant ? "instant" : "smooth" });
     if (stack.length) show(); else group.hidden = true;
   }
-  window.addEventListener("popstate", () => { if (stack.length) goBack(); });
+  window.addEventListener("popstate", e => {
+    const next = e.state?.easyreadBack || 0;
+    const delta = next - position;
+    position = next;
+    if (delta < 0 && stack.length) {
+      for (let i = 1; i < -delta && stack.length > 1; i++) forward.push(stack.pop());
+      goBack();
+    } else if (delta > 0 && forward.length) {
+      for (let i = 0; i < delta && forward.length; i++) stack.push(forward.pop());
+      PR.jumpTo(decodeURIComponent(location.hash.slice(1)), { noBack: true, instant: reducedMotion.matches });
+      dismissed = false;
+      show();
+    }
+  });
 
   /* 自己滚回原处了，按钮就收起来 */
   window.addEventListener("scroll", PR.debounce(() => {
     const s = stack[stack.length - 1];
     if (!s || s.origin || !group || group.hidden) return;
     const el = document.getElementById("b-" + s.id);
-    if (el && Math.abs(el.getBoundingClientRect().top - s.off) < innerHeight * 0.4) { stack.pop(); if (stack.length) show(); else group.hidden = true; }
+    if (el && Math.abs(el.getBoundingClientRect().top - s.off) < innerHeight * 0.4) group.hidden = true;
   }, 300), { passive: true });
 })(window.PR);
