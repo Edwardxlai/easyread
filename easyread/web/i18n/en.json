@@ -2082,5 +2082,12 @@
   "粘贴剪贴板图片": "Paste from clipboard",
   "译图已保存": "Translated figure saved",
   "译图已删除": "Translated figure removed",
-  "请等当前任务完成后再修改译图": "Wait for the current task to finish before changing translated figures"
+  "请等当前任务完成后再修改译图": "Wait for the current task to finish before changing translated figures",
+  "请选择要上传的图片": "Choose an image to upload",
+  "图片数据无效，请重新选择": "Invalid image data. Choose another image.",
+  "图片数据为空，请重新选择": "Image data is empty. Choose another image.",
+  "图片尺寸无效": "Invalid image dimensions",
+  "图片分辨率过高，请适当缩小后再上传": "Image resolution is too high. Resize it and upload again.",
+  "无法读取图片文件，请确认图片格式有效": "Could not read the image file. Check that it is a valid image.",
+  "图片已不存在，请刷新页面后重试": "This figure no longer exists. Refresh the page and try again."
 }

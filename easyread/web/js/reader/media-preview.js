@@ -32,9 +32,8 @@
     const b = resolve(ref);
     if (!b) return '<p class="media-empty">' + PR.t("这张图表已变化或移除，请重新关联") + '</p>' + (ref.page ? '<button class="btn sm" data-media-page="' + Number(ref.page) + '">' + PR.t("查看原页") + '</button>' : "");
     let content;
-    const src = b.src || (PR.hasTranslatedFigure?.(b) ? b.translated_image.src : "");
     if (b.type === "table") content = tableHtml(b);
-    else if (src) content = '<div class="media-image"><img src="' + PR.esc(PR.imageUrl(src)) + '" alt="' + PR.esc(label(b)) + '" decoding="async"><span class="media-image-error" hidden>' + PR.t("图片未能加载，请查看原页") + '</span></div>';
+    else if (b.src) content = '<div class="media-image"><img src="' + PR.esc(PR.imageUrl(b.src)) + '" alt="' + PR.esc(label(b)) + '" decoding="async"><span class="media-image-error" hidden>' + PR.t("图片未能加载，请查看原页") + '</span></div>';
     else content = '<p class="media-empty">' + PR.t("尚无图像，可查看 PDF 原页") + '</p>';
     return '<div class="media-preview" data-media-block="' + PR.esc(b.id) + '">' + content + '<div class="media-caption">' + PR.esc(caption(b)) + '</div><div class="media-footer"><span>' + PR.t("第 {page} 页", { page: b.page || "?" }) + '</span><button class="btn sm" data-media-go="' + PR.esc(b.id) + '">' + PR.t("定位正文") + '</button>' + (b.page ? '<button class="btn sm" data-media-page="' + Number(b.page) + '" data-media-block="' + PR.esc(b.id) + '">PDF</button>' : "") + '</div></div>';
   }

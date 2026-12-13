@@ -81,7 +81,7 @@
   function open(source) {
     if (!dialog) create();
     origin = source;
-    const ref = source.closest("[data-media-block], .blk-figure");
+    const ref = source.closest?.("[data-media-block], .blk-figure");
     const block = ref ? PR.blockById?.[ref.dataset.mediaBlock || ref.dataset.id] : null;
     if (block?.type === "figure" && block.src && PR.hasTranslatedFigure?.(block)) {
       pair = { orig: PR.imageUrl(block.src), tr: PR.imageUrl(block.translated_image.src) };

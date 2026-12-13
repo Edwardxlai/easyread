@@ -99,13 +99,14 @@
   }
 
   /* One label and one short menu, shared by the paper menu, the dock menu and the dock button. */
-  PR.figureImageLabel = (b) => (b?.translated_image?.src ? PR.t("更换译图") : PR.t("添加译图"));
+  const hasTranslated = (b) => !!(PR.hasTranslatedFigure?.(b) || b?.translated_image?.manual === true);
+  PR.figureImageLabel = (b) => (hasTranslated(b) ? PR.t("更换译图") : PR.t("添加译图"));
   PR.figureImageItems = function (b) {
     if (!enabled() || b?.type !== "figure") return [];
     return [
       { label: PR.t("上传图片…"), icon: "upload", fn: () => upload(b.id) },
       { label: PR.t("粘贴剪贴板图片"), icon: "copy", fn: () => pasteFromClipboard(b.id) },
-      ...(b.translated_image?.src ? ["-", { label: PR.t("删除译图"), icon: "trash", danger: true, fn: () => remove(b.id) }] : []),
+      ...(hasTranslated(b) ? ["-", { label: PR.t("删除译图"), icon: "trash", danger: true, fn: () => remove(b.id) }] : []),
     ];
   };
 
@@ -156,6 +157,8 @@
 
   /* ---------- Hover a figure (or select it) and press Ctrl+V / Cmd+V ---------- */
   document.addEventListener("pointerover", (e) => { hoverId = figureAt(e.target)?.id || null; }, { passive: true });
+  document.addEventListener("pointerleave", () => { hoverId = null; });
+  window.addEventListener("blur", () => { hoverId = null; });
   document.addEventListener("paste", (e) => {
     if (!enabled() || document.querySelector("dialog[open]")) return;
     if (document.activeElement?.closest?.('input, textarea, select, [contenteditable="true"], .ProseMirror')) return;
