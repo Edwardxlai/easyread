@@ -58,6 +58,8 @@ When a sentence crosses a batch boundary, the first batch finishes it and the se
 
 Papers are translated one at a time by default, with parallel batches still available within each paper. In Settings → Models → Translation, choose 1–4 concurrent papers and restart EasyRead to apply. Paper concurrency multiplies batch concurrency, increasing memory use and the risk of model rate limits; keeping the default of one paper is recommended. See the [configuration notes](paper-concurrency.md).
 
+**Manual translated figures**: If you translate figures with an external image model or editor, right-click any figure in the paper or dock and choose **Add translated figure / Manage translated figures**, or open the dock **Figures** tab directly. You can choose a local file, drop an image onto a figure card, or select a card and paste with `Ctrl+V` / `Cmd+V`, then save, replace, or remove it to restore the original. The Figures tab supports filtering by translation status, and the image zoom viewer lets you switch between the original and translated figure. Manual translated figures stay active across text edits and recrops and are preserved by non-forced batch generation.
+
 ## Install
 
 **Easiest: download the installer** (no Python needed). From [Releases](https://github.com/Edwardxlai/easyread/releases/latest):

@@ -232,7 +232,7 @@
       box.innerHTML =
         '<div class="figtr-draft-preview"><img src="' + PR.esc(draft.data) + '" alt="' + PR.t("待保存译图") + '"></div>' +
         '<div class="figtr-draft-bar">' +
-          '<span class="figtr-draft-name">' + PR.esc(draft.name) + '（' + PR.esc(formatSize(draft.size)) + '）</span>' +
+          '<span class="figtr-draft-name">' + PR.esc(PR.t("{name}（{size}）", { name: draft.name, size: formatSize(draft.size) })) + '</span>' +
           '<div class="figtr-draft-acts">' +
             '<button type="button" class="btn sm" data-fig-act="cancel-draft"' + (isBusy ? ' disabled' : '') + '>' + PR.t("取消") + '</button>' +
             '<button type="button" class="btn sm primary" data-fig-act="save"' + (isBusy ? ' disabled' : '') + '>' + PR.t("保存译图") + '</button>' +
