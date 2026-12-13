@@ -23,7 +23,7 @@
     const id = from ? from.id.slice(2) : PR.readingBlock();
     const el = document.getElementById("b-" + id) || document.getElementById("b-head");
     forward.length = 0;
-    stack.push({ id, off: el ? el.getBoundingClientRect().top : 0, y: scrollY, exact: !!from, origin });
+    stack.push({ id, targetId: target.id || "", off: el ? el.getBoundingClientRect().top : 0, y: scrollY, exact: !!from, origin });
     if (stack.length > 30) stack.shift();
     try {
       // 浏览器在 popstate 之后恢复滚动位置，会打断阅读器的平滑滚动。
@@ -40,6 +40,7 @@
   PR.restoreJumpBack = function (saved) {
     if (!Array.isArray(saved)) return;
     stack.length = 0;
+    forward.length = 0;
     saved.slice(-30).forEach(s => {
       if (s && typeof s.id === "string" && Number.isFinite(s.off) && Number.isFinite(s.y)) stack.push(s);
     });
@@ -86,8 +87,12 @@
       for (let i = 1; i < -delta && stack.length > 1; i++) forward.push(stack.pop());
       goBack();
     } else if (delta > 0 && forward.length) {
-      for (let i = 0; i < delta && forward.length; i++) stack.push(forward.pop());
-      PR.jumpTo(decodeURIComponent(location.hash.slice(1)), { noBack: true, instant: reducedMotion.matches });
+      let s;
+      for (let i = 0; i < delta && forward.length; i++) stack.push(s = forward.pop());
+      let target = "";
+      try { target = decodeURIComponent(location.hash.slice(1)); } catch { /* ignore malformed hash */ }
+      target = target || s?.targetId || "";
+      if (target) PR.jumpTo(target, { noBack: true, instant: reducedMotion.matches });
       dismissed = false;
       show();
     }
