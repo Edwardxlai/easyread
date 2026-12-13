@@ -49,7 +49,9 @@
   document.addEventListener("contextmenu", event => {
     const preview = event.target.closest(".media-preview[data-media-block]");
     if (!preview || getSelection().toString()) return;
-    const items = PR.mediaExportItems(PR.blockById[preview.dataset.mediaBlock], preview, event.target);
+    const block = PR.blockById[preview.dataset.mediaBlock];
+    const items = PR.mediaExportItems(block, preview, event.target);
+    if (block?.type === "figure" && PR.store.mode === "server") items.push({label: PR.figureImageLabel(block), icon: "upload", items: PR.figureImageItems(block)});
     if (!items.length) return;
     event.preventDefault();
     PR.menu({x: event.clientX, y: event.clientY}, items);

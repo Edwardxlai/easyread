@@ -2,7 +2,7 @@
 (function (PR) {
   "use strict";
   const selector = "#paper .figure-media img, .media-preview .media-image img";
-  let dialog, image, viewport, label, origin, scale = 1, drag, suppressClick = 0;
+  let dialog, image, viewport, label, swap, origin, pair = null, showingTranslated = false, scale = 1, drag, suppressClick = 0;
   function setScale(next, center) {
     if (!image.naturalWidth) return;
     const old = scale;
@@ -30,7 +30,16 @@
     document.body.appendChild(dialog);
     const pin = document.createElement("button");
     pin.className = "btn sm"; pin.textContent = PR.t("在侧栏打开");
-    dialog.querySelector('[data-zoom="close"]').before(pin);
+    swap = document.createElement("button");
+    swap.className = "btn sm"; swap.hidden = true;
+    dialog.querySelector('[data-zoom="close"]').before(swap, pin);
+    swap.addEventListener("click", () => {
+      if (!pair) return;
+      showingTranslated = !showingTranslated;
+      image.src = showingTranslated ? pair.tr : pair.orig;
+      image.alt = showingTranslated ? PR.t("译图") : PR.t("原图");
+      swap.textContent = showingTranslated ? PR.t("查看原图") : PR.t("查看译图");
+    });
     pin.addEventListener("click", () => {
       const ref = origin?.closest("[data-media-block], .blk-figure");
       if (ref) { dialog.close(); PR.pinDockFigure(ref.dataset.mediaBlock || ref.dataset.id); }
@@ -72,6 +81,18 @@
   function open(source) {
     if (!dialog) create();
     origin = source;
+    const ref = source.closest?.("[data-media-block], .blk-figure");
+    const block = ref ? PR.blockById?.[ref.dataset.mediaBlock || ref.dataset.id] : null;
+    if (block?.type === "figure" && block.src && PR.hasTranslatedFigure?.(block)) {
+      pair = { orig: PR.imageUrl(block.src), tr: PR.imageUrl(block.translated_image.src) };
+      showingTranslated = source.hasAttribute("data-translated-figure") || source.getAttribute("src") === pair.tr;
+      swap.hidden = false;
+      swap.textContent = showingTranslated ? PR.t("查看原图") : PR.t("查看译图");
+    } else {
+      pair = null;
+      showingTranslated = false;
+      swap.hidden = true;
+    }
     image.alt = source.alt || PR.t("查看图片");
     image.src = source.currentSrc || source.src;
     scale = 1;

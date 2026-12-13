@@ -34,6 +34,11 @@ def post(app, ws, parts: list[str], body: dict):
             raise ValueError(tr("请等本篇翻译完成后再裁图"))
         from ..pdf.manual_crop import save
         return save(ws, body)
+    if action == "figure-translated-image":
+        if (ws.load("job") or {}).get("state") in ("queued", "running"):
+            raise ValueError(tr("请等当前任务完成后再修改译图"))
+        from ..pdf.manual_figure_image import save
+        return save(ws, body)
     if action == "chat" and len(parts) > 5:
         sub, tid = parts[5], body.get("thread", "")
         if sub == "pin":

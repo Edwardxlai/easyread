@@ -24,8 +24,9 @@
   function thumbnail(b) {
     if (!b) return '<span class="media-empty">' + PR.t("图表已变化或移除") + '</span>';
     if (b.type === "table") return tableHtml(b, true);
-    if (!b.src) return '<span class="media-empty">' + PR.t("尚无图像，可查看 PDF 原页") + '</span>';
-    return '<span class="media-image"><img src="' + PR.esc(PR.imageUrl(b.src)) + '" alt="' + PR.esc(label(b)) + '" loading="lazy" decoding="async"><span class="media-image-error" hidden>' + PR.t("图片未能加载，请查看原页") + '</span></span>';
+    const src = b.src || (PR.hasTranslatedFigure?.(b) ? b.translated_image.src : "");
+    if (!src) return '<span class="media-empty">' + PR.t("尚无图像，可查看 PDF 原页") + '</span>';
+    return '<span class="media-image"><img src="' + PR.esc(PR.imageUrl(src)) + '" alt="' + PR.esc(label(b)) + '" loading="lazy" decoding="async"><span class="media-image-error" hidden>' + PR.t("图片未能加载，请查看原页") + '</span></span>';
   }
   function html(ref) {
     const b = resolve(ref);

@@ -33,20 +33,29 @@
     const zh = PR.textFor(block.id + "#caption") || block.caption_zh, en = block.caption_en;
     const labels = mode === "both" ? (PR.originalFirst() ? [en, zh] : [zh, en]) : [mode === "original" ? en || zh : zh || en];
     const captionText = [...new Set(labels.filter(Boolean))].join("\n");
-    const signature = JSON.stringify([markup, mode, translated, PR.originalFirst(), captionText]);
+    const signature = JSON.stringify([markup, mode, translated, PR.originalFirst(), captionText, block.translated_image?.src || ""]);
     if (lastFigure.get(node) === signature) return;
     const shell = document.createElement("div");
     shell.innerHTML = markup;
     const original = shell.querySelector("img");
     if (original && lazy) original.loading = "lazy";
     if (original && translated) {
-      const image = original.cloneNode(); image.src = translated; image.alt = PR.t("译图");
+      const image = original.cloneNode(); image.src = translated; image.alt = PR.t("译图"); image.dataset.translatedFigure = "";
       if (mode === "translation") original.replaceWith(image);
       else if (PR.originalFirst()) original.after(image); else original.before(image);
+    } else if (!original && translated) {
+      const empty = shell.querySelector(".media-empty");
+      if (empty) {
+        const wrap = PR.el("div", { class: "media-image" });
+        wrap.innerHTML = '<img data-translated-figure src="' + PR.esc(translated) + '" alt="' + PR.t("译图") + '"' + (lazy ? ' loading="lazy"' : '') + ' decoding="async"><span class="media-image-error" hidden>' + PR.t("图片未能加载，请查看原页") + '</span>';
+        if (mode === "translation") empty.replaceWith(wrap);
+        else if (PR.originalFirst()) empty.after(wrap); else empty.before(wrap);
+      }
     }
     const caption = shell.querySelector(".media-caption");
     if (caption) caption.textContent = captionText;
     lastFigure.set(node, signature); node.replaceChildren(...shell.childNodes);
+    PR.addFigureImageButton?.(block, node);
   }
   function drawGallery(node) {
     const blocks = PR.media.blocks();

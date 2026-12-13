@@ -11,11 +11,15 @@
     PR.renderBlock(id);
     PR.applyMarks(id);
   };
+  PR.clearFailedFigureImage = function (url) {
+    if (url) failedFigureImages.delete(url);
+  };
   PR.hasTranslatedFigure = function (b) {
-    const t = b.translated_image;
-    return !!(t?.src && t.source === b.src && t.target === (S.paper.meta?.target || 'zh') &&
-      t.image_en === (b.image_en || '') && t.image_zh === (PR.editOf(b.id + '#image')?.zh ?? b.image_zh ?? '') &&
-      !failedFigureImages.has(PR.imageUrl(t.src)));
+    const t = b?.translated_image;
+    if (!t?.src || failedFigureImages.has(PR.imageUrl(t.src))) return false;
+    if (t.manual === true) return true;
+    return !!(t.source === b.src && t.target === (S.paper.meta?.target || 'zh') &&
+      t.image_en === (b.image_en || '') && t.image_zh === (PR.editOf(b.id + '#image')?.zh ?? b.image_zh ?? ''));
   };
 
   /* ---------- 译文取值：key 形如 "s1-p1"、"tab1#caption"、"s1-recs#2" ---------- */

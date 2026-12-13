@@ -1,0 +1,9 @@
+/* 把图片文件拖到正文或侧栏的图上，设为译图 */
+#paper .blk-figure.figtr-over, .media-preview.figtr-over { position: relative; outline: 2px dashed var(--accent); outline-offset: 4px; }
+.figtr-hint {
+  position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; pointer-events: none;
+  border-radius: 4px; background: color-mix(in srgb, var(--surface) 72%, transparent);
+  color: var(--accent); font: 600 13px/1.4 var(--ui);
+}
+.figtr-busy img { opacity: .45; transition: opacity .2s; }
+.figtr-busy { cursor: progress; }
