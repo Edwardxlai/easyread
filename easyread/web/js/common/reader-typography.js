@@ -22,15 +22,22 @@
       '" data-rv="' + key + '" aria-label="' + label + unit + '"' + limits + '></label></div>';
   };
 
+  PR.fontCaption = function (name) {
+    const chars = Array.from(name);
+    const split = Math.ceil(chars.length * .6);
+    return '<span>' + PR.esc(chars.slice(0, split).join('')) + '</span><span>' + PR.esc(chars.slice(split).join('')) + '</span>';
+  };
+
   PR.readingFontField = function (prefs, latin = false) {
     const local = latin ? prefs.latinFont : prefs.font === "custom" && prefs.customFont;
     const sans = prefs.font === "sans";
     const value = local ? PR.esc(local) : latin ? PR.t("跟随正文") : sans ? PR.t("黑体") : PR.t("宋体");
     const key = local ? "local:" + value : latin ? "inherit" : sans ? "sans" : "serif";
     const label = latin ? PR.t("西文与数字") : PR.t("字体");
-    return '<input class="input reading-font" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" ' +
+    return '<span class="font-choice"><input class="input reading-font" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" ' +
       'aria-label="' + label + '" placeholder="' + PR.t("搜索字体") + '" autocomplete="off" spellcheck="false" ' +
-      (latin ? 'data-latin ' : '') + 'data-choice="' + key + '" value="' + value + '">';
+      (latin ? 'data-latin ' : '') + 'data-choice="' + key + '" value="' + value + '" title="' + value + '">' +
+      '<span class="font-caption" aria-hidden="true">' + PR.fontCaption(local || value) + '</span></span>';
   };
 
   // 即使选中的西文字体也含汉字，仍由正文字体绘制中日韩文字和标点。

@@ -186,12 +186,24 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; line-height:
 .menu-list button.danger:hover, .menu-list button.danger.kb-on { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); }
 .menu-list .kbd { margin-left: auto; font: 11px var(--mono); color: var(--ink-3); }
 .menu-list hr { border: 0; border-top: 1px solid var(--rule); margin: 5px 4px; }
-.reading-font { min-width: 0; text-overflow: ellipsis; cursor: pointer; }
+.font-choice, .field > .font-choice { position: relative; display: block; min-width: 0; margin: 0; font-size: inherit; color: inherit; }
+@media (forced-colors: active) {
+  .font-choice .font-caption { display: none; }
+  .font-choice .input.reading-font[aria-expanded="false"] { color: FieldText; }
+}
+.reading-font { min-width: 0; cursor: pointer; }
+.input.reading-font[aria-expanded="false"] { color: transparent; }
+.font-caption { position: absolute; inset: 0 34px 0 10px; display: flex; align-items: center; white-space: pre; pointer-events: none; color: var(--ink); }
+.font-caption > :first-child { overflow: hidden; text-overflow: ellipsis; }
+.font-caption > :last-child { flex: none; max-width: 45%; overflow: hidden; display: flex; justify-content: flex-end; }
+.reading-font[aria-expanded="true"] + .font-caption { display: none; }
 .reading-font-preview { font: 16px/2 var(--reader-zh); overflow-wrap: anywhere; }
 .reading-font[aria-expanded="true"] { cursor: text; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .reading-font-list { min-width: 0; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .reading-font-list button { justify-content: space-between; font-family: var(--ui); }
 .reading-font-list button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#reading-font-list button { min-height: 32px; height: auto; padding-block: 6px; }
+#reading-font-list button span { white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
 .reading-font-list button[aria-selected="true"] { color: var(--accent); }
 .reading-font-list .font-empty { padding: 8px 10px; color: var(--ink-3); font-size: 13px; }
 

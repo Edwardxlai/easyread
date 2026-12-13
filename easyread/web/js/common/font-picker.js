@@ -24,9 +24,9 @@
     const left = viewport?.offsetLeft || 0, right = left + (viewport?.width || document.documentElement.clientWidth);
     const gap = 4, edge = 8;
     const below = bottom - rect.bottom - edge - gap, above = rect.top - top - edge - gap;
-    const flip = below < Math.min(200, menu.scrollHeight) && above > below;
-    const width = Math.min(rect.width, right - left - 2 * edge);
+    const width = Math.min(Math.max(rect.width, 320), right - left - 2 * edge);
     menu.style.width = width + "px";
+    const flip = below < Math.min(200, menu.scrollHeight) && above > below;
     menu.style.maxHeight = Math.max(0, Math.min(256, flip ? above : below)) + "px";
     menu.style.left = Math.max(left + edge, Math.min(rect.left, right - width - edge)) + "px";
     menu.style.top = (flip ? rect.top - gap - menu.offsetHeight : rect.bottom + gap) + "px";
@@ -74,6 +74,8 @@
     const input = field, [key, label] = option;
     input.dataset.choice = key;
     input.defaultValue = label;
+    input.title = label;
+    input.nextElementSibling.innerHTML = PR.fontCaption(label);
     close();
     const detail = input.hasAttribute("data-latin") ? {latinFont: key === "inherit" ? "" : label} :
       key.startsWith("local:") ? {font: "custom", customFont: label} : {font: key, customFont: ""};
