@@ -5,7 +5,7 @@
   let families, request;
 
   function options(query) {
-    const pinned = [["serif", PR.t("宋体")], ["sans", PR.t("黑体")]];
+    const pinned = field.hasAttribute("data-latin") ? [["inherit", PR.t("跟随正文")]] : [["serif", PR.t("宋体")], ["sans", PR.t("黑体")]];
     const names = new Set(pinned.map(([, label]) => label.toLowerCase()));
     const local = new Set(families || []);
     if (field.dataset.choice.startsWith("local:")) local.add(field.dataset.choice.slice(6));
@@ -75,7 +75,8 @@
     input.dataset.choice = key;
     input.defaultValue = label;
     close();
-    const detail = key.startsWith("local:") ? {font: "custom", customFont: label} : {font: key, customFont: ""};
+    const detail = input.hasAttribute("data-latin") ? {latinFont: key === "inherit" ? "" : label} :
+      key.startsWith("local:") ? {font: "custom", customFont: label} : {font: key, customFont: ""};
     input.dispatchEvent(new CustomEvent("change", {bubbles: true, detail}));
   }
 
@@ -88,7 +89,7 @@
     menu.className = "menu menu-list open reading-font-list";
     menu.id = "reading-font-list";
     menu.setAttribute("role", "listbox");
-    menu.setAttribute("aria-label", PR.t("字体"));
+    menu.setAttribute("aria-label", field.getAttribute("aria-label"));
     menu.addEventListener("mousedown", e => e.preventDefault());
     menu.addEventListener("click", e => {
       const row = e.target.closest("[data-index]");

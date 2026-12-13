@@ -187,6 +187,7 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; line-height:
 .menu-list .kbd { margin-left: auto; font: 11px var(--mono); color: var(--ink-3); }
 .menu-list hr { border: 0; border-top: 1px solid var(--rule); margin: 5px 4px; }
 .reading-font { min-width: 0; text-overflow: ellipsis; cursor: pointer; }
+.reading-font-preview { align-self: end; text-align: center; font: 16px/2 var(--reader-zh); overflow-wrap: anywhere; }
 .reading-font[aria-expanded="true"] { cursor: text; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .reading-font-list { min-width: 0; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .reading-font-list button { justify-content: space-between; font-family: var(--ui); }
