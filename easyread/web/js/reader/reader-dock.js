@@ -2,8 +2,8 @@
 (function (PR) {
   "use strict";
   const dock = PR.$("#readerDock"), toggle = PR.$('[data-act="dock"]');
-  const names = { pages: "PDF", gallery: PR.t("图表"), figures: PR.t("译图"), notes: PR.t("笔记"), map: PR.t("思维导图"), chat: PR.t("问 AI") };
-  const isResource = key => key === "map" || key === "gallery" || key === "figures" || key.startsWith("fig:");
+  const names = { pages: "PDF", gallery: PR.t("图表"), notes: PR.t("笔记"), map: PR.t("思维导图"), chat: PR.t("问 AI") };
+  const isResource = key => key === "map" || key === "gallery" || key.startsWith("fig:");
   const views = new Map([["pages", PR.$("#pageview")], ["notes", PR.$("#notespanel")], ["chat", PR.$("#chatpanel")]]);
   const MIME = "application/x-easyread-panel", MEDIA = "application/x-easyread-media";
   let current = 0, shown = new Set(), ratio = 50;
@@ -26,9 +26,9 @@
   dock.insertBefore(divider, groups[1].el);
   PR.side = null;
   PR.dockVisible = key => shown.has(key);
+  PR.dockHasTab = key => owner(key) >= 0;
   const owner = key => groups.findIndex(g => g.tabs.includes(key));
   const allowed = key => (key !== "pages" || (PR.feature("pages") && PR.state.paper?.meta?.source_type !== "web")) &&
-    (key !== "figures" || PR.store.mode === "server") &&
     (key !== "chat" || (PR.feature("chat") && PR.chatView?.()));
   function title(key) {
     const block = PR.blockById?.[key.slice(4)];

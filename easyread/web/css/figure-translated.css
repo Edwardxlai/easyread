@@ -1,44 +1,65 @@
-/* 侧栏「译图」管理面板：与正文左右对照管理每张图的翻译图片 */
-.figtr-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; font: 13px/1.5 var(--ui); color: var(--ink); }
-.figtr-sticky { position: sticky; top: 0; z-index: 2; padding: 12px 14px 10px; background: var(--surface); border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 8px; }
-.figtr-summary-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.figtr-summary { font: 12.5px/1.4 var(--ui); color: var(--ink-2); }
-.figtr-tip { margin: 0; font: 12px/1.45 var(--ui); color: var(--ink-3); }
-.figtr-status { margin: 0; font: 12px/1.45 var(--ui); color: var(--accent); }
+/* 侧栏「图表」与单图标签页内嵌的译图管理样式 */
+.figtr-toolbar {
+  position: sticky; top: 0; z-index: 2;
+  padding: 10px 16px 9px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  display: flex; flex-direction: column; gap: 6px;
+  font: 12.5px/1.45 var(--ui);
+}
+.figtr-toolbar-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.figtr-summary { color: var(--ink-2); }
+.figtr-tip { margin: 0; font-size: 11.5px; color: var(--ink-3); }
+.figtr-status { margin: 0; font-size: 12px; color: var(--accent); }
 .figtr-status.err { color: var(--danger); }
+.figtr-empty { margin: 24px 16px; text-align: center; font: 13px/1.6 var(--ui); color: var(--ink-3); }
 
-.figtr-list { flex: 1; overflow: auto; padding: 12px 14px 20px; display: flex; flex-direction: column; gap: 12px; }
-.figtr-empty { margin: 24px 0; text-align: center; font: 13px/1.6 var(--ui); color: var(--ink-3); }
+/* 卡片选中与拖拽反馈 */
+.dock-gallery-entry { transition: background-color .15s ease, box-shadow .15s ease; border-radius: 6px; }
+.dock-gallery-entry.figtr-selected {
+  margin: 0 8px; padding: 14px 8px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.dock-gallery-entry.figtr-over,
+.dock-resource > .media-preview.figtr-over {
+  background: var(--accent-soft);
+  outline: 1.5px dashed var(--accent);
+  outline-offset: -4px;
+}
 
-.figtr-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--rule); border-radius: 8px; transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease; }
-.figtr-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
-.figtr-card.over { border-color: var(--accent); background: var(--accent-soft); }
-.figtr-card-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.figtr-card-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font: 600 13px/1.4 var(--ui); color: var(--ink); }
-.figtr-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font: 11px/1.55 var(--ui); background: var(--surface); color: var(--ink-2); border: 1px solid var(--rule); }
+/* 译图操作行 */
+.figtr-controls {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin-top: 8px; padding-top: 8px;
+  border-top: 1px dashed var(--rule);
+  font: 12px/1.4 var(--ui);
+}
+.figtr-controls .grow { flex: 1; }
+.figtr-meta { font-size: 11.5px; color: var(--ink-3); }
+.figtr-badge {
+  display: inline-flex; align-items: center;
+  padding: 1px 7px; border-radius: 999px;
+  font: 11px/1.55 var(--ui);
+  background: var(--bg); color: var(--ink-2); border: 1px solid var(--rule);
+}
 .figtr-badge.manual { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
 .figtr-badge.auto { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink-2); }
 .figtr-badge.stale { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
 
-.figtr-card-cap { margin: 0; font: 12px/1.5 var(--ui); color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.figtr-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.figtr-slot { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.figtr-slot-lbl { font: 11.5px/1.3 var(--ui); color: var(--ink-3); display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.figtr-box { position: relative; height: 128px; display: flex; align-items: center; justify-content: center; padding: 6px; background: var(--surface, #fff); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; box-sizing: border-box; }
-.figtr-box img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; background: #fff; border-radius: 2px; }
-.figtr-box-empty { font: 11.5px/1.45 var(--ui); color: var(--ink-3); text-align: center; padding: 6px; }
-
-.figtr-drop { cursor: pointer; border-style: dashed; border-color: var(--rule-2); transition: border-color .15s ease, background-color .15s ease; }
-.figtr-drop:hover, .figtr-card.over .figtr-drop { border-color: var(--accent); background: var(--accent-soft); }
-.figtr-drop.draft { border-style: solid; border-color: var(--accent); }
-
-.figtr-card-ft { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.figtr-card-ft .grow { flex: 1; }
-.figtr-card-meta { font: 11.5px/1.4 var(--ui); color: var(--ink-3); }
-.figtr-draft-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 8px; border-radius: 6px; background: var(--accent-soft); font: 12px/1.4 var(--ui); color: var(--ink); }
-.figtr-draft-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-.figtr-draft-acts { display: flex; align-items: center; gap: 6px; flex: none; }
-
-@media (max-width: 420px) {
-  .figtr-pair { grid-template-columns: 1fr; }
+/* 待保存译图预览区 */
+.figtr-draft {
+  margin-top: 8px; padding: 8px;
+  border-radius: 6px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft);
+  display: flex; flex-direction: column; gap: 8px;
 }
+.figtr-draft-preview {
+  display: flex; align-items: center; justify-content: center;
+  background: var(--surface, #fff); border: 1px solid var(--rule); border-radius: 4px;
+  padding: 6px; max-height: 220px; overflow: hidden;
+}
+.figtr-draft-preview img { max-width: 100%; max-height: 206px; width: auto; height: auto; object-fit: contain; background: #fff; }
+.figtr-draft-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font: 12px/1.4 var(--ui); }
+.figtr-draft-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; color: var(--ink); }
+.figtr-draft-acts { display: flex; align-items: center; gap: 6px; flex: none; }

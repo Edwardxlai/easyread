@@ -1,4 +1,4 @@
-/* Dock panel for managing manual translated figures side by side with the paper. */
+/* Integrate manual translated figure management into the existing dock gallery & pinned figure views. */
 (function (PR) {
   "use strict";
   const MAX_BYTES = 20 * 1024 * 1024;
@@ -12,26 +12,18 @@
   const jobBusy = () => ["queued", "running"].includes((PR.state.job || {}).state);
   const figureBlocks = () => (PR.state.paper.blocks || []).filter((b) => b && b.type === "figure");
 
-  let panelNode = null;
-  let filter = "all";
+  let filter = "all"; // all | missing | has
   let selectedId = null;
   let busyId = null;
   let statusText = "";
   let statusErr = false;
+  let fileInput = null;
+  let pickTargetId = null;
   const drafts = new Map(); // blockId -> { data, name, size }
-
-  function figureTitle(b, index) {
-    const label = b.num ? PR.t("图 {n}", { n: b.num }) : PR.t("图 {n}", { n: index + 1 });
-    return b.page ? label + " · " + PR.t("第 {page} 页", { page: b.page }) : label;
-  }
-
-  function figureCaption(b) {
-    return PR.plain(PR.textFor(b.id + "#caption") || b.caption_zh || b.caption_en || "").trim();
-  }
 
   function statusOf(b) {
     const t = b?.translated_image;
-    if (!t?.src) return { kind: "none", label: PR.t("未添加译图") };
+    if (!t?.src) return { kind: "none", label: "" };
     if (t.manual === true && PR.hasTranslatedFigure(b)) return { kind: "manual", label: PR.t("手动译图") };
     if (PR.hasTranslatedFigure(b)) return { kind: "auto", label: PR.t("自动译图") };
     return { kind: "stale", label: PR.t("译图已过期") };
@@ -42,6 +34,23 @@
     if (bytes < 1024) return bytes + " B";
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
     return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+  }
+
+  function ensureFileInput() {
+    if (fileInput) return fileInput;
+    fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = ACCEPT;
+    fileInput.hidden = true;
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files && fileInput.files[0];
+      const target = pickTargetId;
+      fileInput.value = "";
+      pickTargetId = null;
+      if (file && target) stageFile(target, file);
+    });
+    document.body.appendChild(fileInput);
+    return fileInput;
   }
 
   function readImageFile(file) {
@@ -83,12 +92,7 @@
   function setStatus(text, isErr) {
     statusText = text || "";
     statusErr = !!isErr;
-    if (!panelNode) return;
-    const el = panelNode.querySelector("[data-figtr-status]");
-    if (!el) return;
-    el.textContent = statusText;
-    el.hidden = !statusText;
-    el.classList.toggle("err", statusErr);
+    PR.refreshDockResource?.();
   }
 
   async function stageFile(id, file) {
@@ -98,219 +102,193 @@
       const loaded = await readImageFile(file);
       drafts.set(id, loaded);
       setStatus(PR.t("已加载：{name}（{size}），确认无误后点击“保存译图”", { name: loaded.name, size: formatSize(loaded.size) }), false);
-      render();
     } catch (err) {
       setStatus(err.message, true);
+      PR.toast(err.message);
     }
   }
 
   async function saveDraft(id) {
     const draft = drafts.get(id);
     if (!draft || busyId) return;
-    if (jobBusy()) return setStatus(PR.t("请等当前任务完成后再修改译图"), true);
+    if (jobBusy()) {
+      const msg = PR.t("请等当前任务完成后再修改译图");
+      setStatus(msg, true);
+      return PR.toast(msg);
+    }
     busyId = id;
     setStatus(PR.t("正在保存译图…"), false);
-    render();
     try {
       await uploadImage(id, draft.data);
       drafts.delete(id);
       busyId = null;
       setStatus(PR.t("译图已保存"), false);
       PR.toast(PR.t("译图已保存"));
-      render();
     } catch (err) {
       busyId = null;
       setStatus(err.message, true);
-      render();
+      PR.toast(err.message);
     }
   }
 
   async function clearTranslated(id) {
     if (busyId) return;
-    if (jobBusy()) return setStatus(PR.t("请等当前任务完成后再修改译图"), true);
+    if (jobBusy()) {
+      const msg = PR.t("请等当前任务完成后再修改译图");
+      setStatus(msg, true);
+      return PR.toast(msg);
+    }
     busyId = id;
     setStatus(PR.t("正在移除译图…"), false);
-    render();
     try {
       await removeImage(id);
       drafts.delete(id);
       busyId = null;
       setStatus(PR.t("译图已删除，已恢复显示原图"), false);
       PR.toast(PR.t("译图已删除，已恢复显示原图"));
-      render();
     } catch (err) {
       busyId = null;
       setStatus(err.message, true);
-      render();
+      PR.toast(err.message);
     }
   }
 
-  function cardHtml(b, idx) {
-    const st = statusOf(b);
-    const cap = figureCaption(b);
-    const trSrc = b.translated_image?.src || "";
-    const trUrl = trSrc ? PR.imageUrl(trSrc) : "";
-    const draft = drafts.get(b.id);
-    const isBusy = busyId === b.id;
-    const isSelected = selectedId === b.id;
-    const rightUrl = draft ? draft.data : trUrl;
-    const rightLabel = draft ? PR.t("待保存译图") : (trUrl ? PR.t("当前译图") : PR.t("翻译后图片"));
-
-    return '<article class="figtr-card' + (isSelected ? ' selected' : '') + '" data-fig-id="' + PR.esc(b.id) + '">' +
-      '<div class="figtr-card-hd">' +
-        '<div class="figtr-card-title">' +
-          '<span>' + PR.esc(figureTitle(b, idx)) + '</span>' +
-          '<span class="figtr-badge ' + st.kind + '">' + PR.esc(st.label) + '</span>' +
-        '</div>' +
-        '<button type="button" class="btn sm" data-fig-act="jump">' + PR.t("定位正文") + '</button>' +
-      '</div>' +
-      (cap ? '<p class="figtr-card-cap">' + PR.esc(cap) + '</p>' : '') +
-      '<div class="figtr-pair">' +
-        '<div class="figtr-slot">' +
-          '<span class="figtr-slot-lbl">' + PR.t("原始图片") + '</span>' +
-          '<div class="figtr-box">' +
-            (b.src
-              ? '<img src="' + PR.esc(PR.imageUrl(b.src)) + '" alt="' + PR.t("原图") + '" loading="lazy">'
-              : '<span class="figtr-box-empty">' + PR.t("暂无原图截图") + '</span>') +
-          '</div>' +
-        '</div>' +
-        '<div class="figtr-slot">' +
-          '<span class="figtr-slot-lbl">' + PR.esc(rightLabel) + '</span>' +
-          '<div class="figtr-box figtr-drop' + (draft ? ' draft' : '') + '" data-fig-act="pick" role="button" tabindex="0" title="' + PR.t("点击选择图片或拖放到这里") + '">' +
-            (rightUrl
-              ? '<img src="' + PR.esc(rightUrl) + '" alt="' + PR.t("译图") + '" loading="lazy">'
-              : '<span class="figtr-box-empty">' + PR.t("点击选图、拖放或粘贴") + '</span>') +
-          '</div>' +
-        '</div>' +
-      '</div>' +
-      (draft
-        ? '<div class="figtr-draft-bar">' +
-            '<span class="figtr-draft-info">' + PR.esc(draft.name) + '（' + PR.esc(formatSize(draft.size)) + '）</span>' +
-            '<div class="figtr-draft-acts">' +
-              '<button type="button" class="btn sm" data-fig-act="cancel-draft"' + (isBusy ? ' disabled' : '') + '>' + PR.t("取消") + '</button>' +
-              '<button type="button" class="btn sm primary" data-fig-act="save"' + (isBusy ? ' disabled' : '') + '>' + PR.t("保存译图") + '</button>' +
-            '</div>' +
-          '</div>'
-        : '') +
-      '<div class="figtr-card-ft">' +
-        '<button type="button" class="btn sm line" data-fig-act="pick"' + (isBusy ? ' disabled' : '') + '>' + (trUrl || draft ? PR.t("替换图片") : PR.t("选择图片")) + '</button>' +
-        (trSrc ? '<button type="button" class="btn sm danger" data-fig-act="remove"' + (isBusy ? ' disabled' : '') + '>' + PR.t("删除译图") + '</button>' : '') +
-        '<span class="grow"></span>' +
-        (b.translated_image?.updated ? '<span class="figtr-card-meta">' + PR.t("更新于 {time}", { time: PR.shortTime(b.translated_image.updated) }) + '</span>' : '') +
-      '</div>' +
-    '</article>';
+  function scrollToGalleryEntry(id) {
+    if (!id) return;
+    const dock = PR.$("#readerDock");
+    const entry = dock?.querySelector('.dock-gallery-entry[data-id="' + CSS.escape(id) + '"]');
+    if (entry) entry.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
-  function render() {
-    if (!panelNode) return;
-    const blocks = figureBlocks();
-    if (selectedId && !blocks.some((b) => b.id === selectedId)) selectedId = null;
-    if (!selectedId && blocks.length) selectedId = blocks[0].id;
-
-    const total = blocks.length;
-    const translatedCount = blocks.filter((b) => PR.hasTranslatedFigure(b)).length;
-    const manualCount = blocks.filter((b) => b.translated_image?.manual === true && PR.hasTranslatedFigure(b)).length;
-
-    const visible = blocks.filter((b) => {
-      const has = PR.hasTranslatedFigure(b);
-      if (filter === "has") return has;
-      if (filter === "missing") return !has;
-      return true;
-    });
-
-    const listScroll = panelNode.querySelector(".figtr-list")?.scrollTop || 0;
-    const summary = panelNode.querySelector("[data-figtr-summary]");
-    const listEl = panelNode.querySelector(".figtr-list");
-    const statusEl = panelNode.querySelector("[data-figtr-status]");
-    if (!summary || !listEl || !statusEl) return;
-
-    summary.textContent = PR.t("共 {total} 张图，已有译图 {done} 张（手动 {manual} 张）", {
-      total, done: translatedCount, manual: manualCount,
-    });
-    panelNode.querySelectorAll("[data-fig-filter]").forEach((btn) => {
+  /* ---------- 提供给 dock-resources.js 的挂钩 ---------- */
+  PR.syncGalleryToolbar = function (node) {
+    const figures = figureBlocks();
+    let bar = node.querySelector(":scope > .figtr-toolbar");
+    if (!figures.length) {
+      bar?.remove();
+      return null;
+    }
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.className = "figtr-toolbar";
+      bar.innerHTML =
+        '<div class="figtr-toolbar-row">' +
+          '<span class="figtr-summary" data-figtr-summary></span>' +
+          '<div class="seg" role="group" aria-label="' + PR.t("筛选译图状态") + '">' +
+            '<button type="button" data-fig-filter="all">' + PR.t("全部") + '</button>' +
+            '<button type="button" data-fig-filter="missing">' + PR.t("未添加") + '</button>' +
+            '<button type="button" data-fig-filter="has">' + PR.t("已有译图") + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<p class="figtr-tip">' + PR.t("可将译图拖到任意图片上，或点选后按 Ctrl+V / Cmd+V 粘贴（最大 20 MB）") + '</p>' +
+        '<p class="figtr-status" role="status" data-figtr-status hidden></p>';
+      node.prepend(bar);
+    }
+    const done = figures.filter((b) => PR.hasTranslatedFigure(b)).length;
+    bar.querySelector("[data-figtr-summary]").textContent = PR.t("图片 {done}/{total} 已译", { done, total: figures.length });
+    bar.querySelectorAll("[data-fig-filter]").forEach((btn) => {
       btn.classList.toggle("on", btn.dataset.figFilter === filter);
     });
-    statusEl.textContent = statusText;
-    statusEl.hidden = !statusText;
-    statusEl.classList.toggle("err", statusErr);
+    const st = bar.querySelector("[data-figtr-status]");
+    st.textContent = statusText;
+    st.hidden = !statusText;
+    st.classList.toggle("err", statusErr);
+    return bar;
+  };
 
-    if (!total) {
-      listEl.innerHTML = '<p class="figtr-empty">' + PR.t("这篇论文还没有识别到图片") + '</p>';
-    } else if (!visible.length) {
-      listEl.innerHTML = '<p class="figtr-empty">' + PR.t("当前筛选下没有图片") + '</p>';
-    } else {
-      listEl.innerHTML = visible.map((b) => cardHtml(b, blocks.indexOf(b))).join("");
-      listEl.scrollTop = listScroll;
-    }
-  }
+  PR.galleryMatchesFilter = function (block) {
+    if (filter === "all") return true;
+    if (block.type !== "figure") return false;
+    const has = PR.hasTranslatedFigure(block);
+    return filter === "has" ? has : !has;
+  };
 
-  function scrollToCard(id) {
-    if (!panelNode || !id) return;
-    const card = panelNode.querySelector('.figtr-card[data-fig-id="' + CSS.escape(id) + '"]');
-    if (card) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }
+  PR.figureControlSignature = function (block) {
+    const draft = drafts.get(block.id);
+    const t = block.translated_image;
+    return [
+      selectedId === block.id ? 1 : 0,
+      busyId === block.id ? 1 : 0,
+      draft ? draft.name + ":" + draft.size : "",
+      t?.manual ? "m" : (t?.src ? "a" : ""),
+      t?.updated || "",
+    ].join("|");
+  };
 
-  function mount(node) {
-    panelNode = node;
-    if (node.dataset.figtrReady) return;
-    node.dataset.figtrReady = "1";
-    node.innerHTML =
-      '<div class="figtr-panel">' +
-        '<div class="figtr-sticky">' +
-          '<div class="figtr-summary-row">' +
-            '<span class="figtr-summary" data-figtr-summary></span>' +
-            '<div class="seg" role="group" aria-label="' + PR.t("筛选译图状态") + '">' +
-              '<button type="button" data-fig-filter="all" class="on">' + PR.t("全部") + '</button>' +
-              '<button type="button" data-fig-filter="has">' + PR.t("已有译图") + '</button>' +
-              '<button type="button" data-fig-filter="missing">' + PR.t("未添加") + '</button>' +
-            '</div>' +
+  PR.decorateFigureControls = function (block, host) {
+    const preview = host.querySelector(".media-preview[data-media-block]");
+    if (!preview) return;
+    const entry = host.closest(".dock-gallery-entry");
+    if (entry) entry.classList.toggle("figtr-selected", selectedId === block.id);
+
+    const st = statusOf(block);
+    const trSrc = block.translated_image?.src || "";
+    const draft = drafts.get(block.id);
+    const isBusy = busyId === block.id;
+
+    if (draft) {
+      const box = document.createElement("div");
+      box.className = "figtr-draft";
+      box.innerHTML =
+        '<div class="figtr-draft-preview"><img src="' + PR.esc(draft.data) + '" alt="' + PR.t("待保存译图") + '"></div>' +
+        '<div class="figtr-draft-bar">' +
+          '<span class="figtr-draft-name">' + PR.esc(draft.name) + '（' + PR.esc(formatSize(draft.size)) + '）</span>' +
+          '<div class="figtr-draft-acts">' +
+            '<button type="button" class="btn sm" data-fig-act="cancel-draft"' + (isBusy ? ' disabled' : '') + '>' + PR.t("取消") + '</button>' +
+            '<button type="button" class="btn sm primary" data-fig-act="save"' + (isBusy ? ' disabled' : '') + '>' + PR.t("保存译图") + '</button>' +
           '</div>' +
-          '<p class="figtr-tip">' + PR.t("点选下方图片卡片后可直接 Ctrl+V / Cmd+V 粘贴译图，或拖图到卡片上；单张最大 20 MB。") + '</p>' +
-          '<p class="figtr-status" role="status" data-figtr-status hidden></p>' +
-        '</div>' +
-        '<div class="figtr-list"></div>' +
-        '<input type="file" accept="' + ACCEPT + '" hidden data-figtr-file>' +
-      '</div>';
+        '</div>';
+      const footer = preview.querySelector(".media-footer");
+      if (footer) preview.insertBefore(box, footer);
+      else preview.append(box);
+    }
 
-    const fileInput = node.querySelector("[data-figtr-file]");
-    let pickTargetId = null;
+    const row = document.createElement("div");
+    row.className = "figtr-controls";
+    row.innerHTML =
+      (st.label ? '<span class="figtr-badge ' + st.kind + '">' + PR.esc(st.label) + '</span>' : '') +
+      '<button type="button" class="btn sm line" data-fig-act="pick"' + (isBusy ? ' disabled' : '') + '>' +
+        (trSrc || draft ? PR.t("替换译图") : PR.t("添加译图")) +
+      '</button>' +
+      (trSrc ? '<button type="button" class="btn sm danger" data-fig-act="remove"' + (isBusy ? ' disabled' : '') + '>' + PR.t("删除译图") + '</button>' : '') +
+      '<span class="grow"></span>' +
+      (block.translated_image?.updated ? '<span class="figtr-meta">' + PR.t("更新于 {time}", { time: PR.shortTime(block.translated_image.updated) }) + '</span>' : '');
+    preview.append(row);
+  };
 
-    fileInput.addEventListener("change", () => {
-      const file = fileInput.files && fileInput.files[0];
-      const target = pickTargetId;
-      fileInput.value = "";
-      pickTargetId = null;
-      if (file && target) stageFile(target, file);
-    });
-
-    node.addEventListener("click", (e) => {
+  /* ---------- 侧栏事件委托 ---------- */
+  const dock = PR.$("#readerDock");
+  if (dock) {
+    dock.addEventListener("click", (e) => {
+      if (PR.store.mode !== "server") return;
       const filterBtn = e.target.closest("[data-fig-filter]");
       if (filterBtn) {
         filter = filterBtn.dataset.figFilter;
-        render();
+        PR.refreshDockResource?.();
         return;
       }
-      const card = e.target.closest(".figtr-card[data-fig-id]");
-      if (!card) return;
-      const id = card.dataset.figId;
+      const preview = e.target.closest(".media-preview[data-media-block]");
+      if (!preview) return;
+      const id = preview.dataset.mediaBlock;
+      const block = PR.blockById?.[id];
+      if (!block || block.type !== "figure") return;
+
       if (selectedId !== id) {
         selectedId = id;
-        node.querySelectorAll(".figtr-card.selected").forEach((el) => el.classList.remove("selected"));
-        card.classList.add("selected");
+        dock.querySelectorAll(".dock-gallery-entry.figtr-selected").forEach((el) => el.classList.remove("figtr-selected"));
+        preview.closest(".dock-gallery-entry")?.classList.add("figtr-selected");
       }
+
       const actEl = e.target.closest("[data-fig-act]");
       if (!actEl) return;
       const act = actEl.dataset.figAct;
-      if (act === "jump") {
-        PR.jumpTo("b-" + id);
-      } else if (act === "pick") {
+      if (act === "pick") {
         if (busyId) return;
         pickTargetId = id;
-        fileInput.click();
+        ensureFileInput().click();
       } else if (act === "cancel-draft") {
         drafts.delete(id);
         setStatus("", false);
-        render();
       } else if (act === "save") {
         saveDraft(id);
       } else if (act === "remove") {
@@ -318,73 +296,89 @@
       }
     });
 
-    node.addEventListener("keydown", (e) => {
-      const drop = e.target.closest('.figtr-drop[data-fig-act="pick"]');
-      if (!drop || (e.key !== "Enter" && e.key !== " ")) return;
-      e.preventDefault();
-      drop.click();
-    });
+    const dropHostOf = (target) => {
+      const entry = target.closest(".dock-gallery-entry[data-id]");
+      if (entry) {
+        const b = PR.blockById?.[entry.dataset.id];
+        return b?.type === "figure" ? { el: entry, id: b.id } : null;
+      }
+      const preview = target.closest(".dock-resource > .media-preview[data-media-block]");
+      if (preview) {
+        const b = PR.blockById?.[preview.dataset.mediaBlock];
+        return b?.type === "figure" ? { el: preview, id: b.id } : null;
+      }
+      return null;
+    };
 
-    node.addEventListener("dragover", (e) => {
-      const card = e.target.closest(".figtr-card[data-fig-id]");
-      if (!card || busyId) return;
+    dock.addEventListener("dragover", (e) => {
+      if (PR.store.mode !== "server" || busyId) return;
       if (!Array.from(e.dataTransfer?.types || []).includes("Files")) return;
+      const host = dropHostOf(e.target);
+      if (!host) return;
       e.preventDefault();
-      card.classList.add("over");
+      host.el.classList.add("figtr-over");
     });
 
-    node.addEventListener("dragleave", (e) => {
-      const card = e.target.closest(".figtr-card[data-fig-id]");
-      if (card && !card.contains(e.relatedTarget)) card.classList.remove("over");
+    dock.addEventListener("dragleave", (e) => {
+      const host = dropHostOf(e.target);
+      if (host && !host.el.contains(e.relatedTarget)) host.el.classList.remove("figtr-over");
     });
 
-    node.addEventListener("drop", (e) => {
-      const card = e.target.closest(".figtr-card[data-fig-id]");
-      if (!card || busyId) return;
+    dock.addEventListener("drop", (e) => {
+      if (PR.store.mode !== "server" || busyId) return;
+      if (!Array.from(e.dataTransfer?.types || []).includes("Files")) return;
+      const host = dropHostOf(e.target);
+      if (!host) return;
+      host.el.classList.remove("figtr-over");
       const file = e.dataTransfer?.files?.[0];
-      card.classList.remove("over");
       if (!file) return;
       e.preventDefault();
-      stageFile(card.dataset.figId, file);
+      stageFile(host.id, file);
     });
   }
 
-  // 侧栏「译图」可见且焦点不在文本输入框内时，支持直接 Ctrl+V / Cmd+V 粘贴到当前选中卡片。
+  // 侧栏「图表」或单图标签页可见且焦点不在输入区时，Ctrl+V / Cmd+V 直接粘贴译图
   document.addEventListener("paste", (e) => {
-    if (PR.store.mode !== "server" || !PR.dockVisible?.("figures") || busyId) return;
+    if (PR.store.mode !== "server" || busyId) return;
     const active = document.activeElement;
     if (active && active.closest('input, textarea, [contenteditable="true"], .ProseMirror')) return;
+    const side = PR.side || "";
+    const targetFromPinned = side.startsWith("fig:") && PR.blockById?.[side.slice(4)]?.type === "figure" ? side.slice(4) : null;
+    if (!targetFromPinned && !PR.dockVisible?.("gallery")) return;
     const item = Array.from(e.clipboardData?.items || []).find((it) => it.kind === "file" && it.type.startsWith("image/"));
     if (!item) return;
     const file = item.getAsFile();
     if (!file) return;
     const blocks = figureBlocks();
-    const targetId = selectedId && blocks.some((b) => b.id === selectedId) ? selectedId : blocks[0]?.id;
+    const targetId = targetFromPinned || (selectedId && blocks.some((b) => b.id === selectedId) ? selectedId : blocks[0]?.id);
     if (!targetId) return;
     e.preventDefault();
     stageFile(targetId, file);
-    scrollToCard(targetId);
+    if (!targetFromPinned) scrollToGalleryEntry(targetId);
   });
 
-  PR.renderFiguresPanel = function (node) {
-    mount(node);
-    render();
-  };
-
+  /* ---------- 统一入口 ---------- */
   PR.manageFigureImage = function (id) {
     if (PR.store.mode !== "server") return;
     selectedId = id || selectedId;
+    if (id && PR.dockHasTab?.("fig:" + id)) {
+      PR.openSide("fig:" + id);
+      PR.refreshDockResource?.();
+      return;
+    }
     if (id && filter !== "all") {
-      const b = PR.blockById[id];
+      const b = PR.blockById?.[id];
       const has = PR.hasTranslatedFigure(b);
       if ((filter === "has" && !has) || (filter === "missing" && has)) filter = "all";
     }
-    PR.openSide("figures");
-    requestAnimationFrame(() => scrollToCard(selectedId));
+    PR.openSide("gallery");
+    PR.refreshDockResource?.();
+    requestAnimationFrame(() => scrollToGalleryEntry(selectedId));
   };
 
   PR.manageAllFigureImages = function () {
     if (PR.store.mode !== "server") return;
-    PR.openSide("figures");
+    PR.openSide("gallery");
+    PR.refreshDockResource?.();
   };
 })(window.PR);

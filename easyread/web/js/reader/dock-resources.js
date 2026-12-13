@@ -33,7 +33,8 @@
     const zh = PR.textFor(block.id + "#caption") || block.caption_zh, en = block.caption_en;
     const labels = mode === "both" ? (PR.originalFirst() ? [en, zh] : [zh, en]) : [mode === "original" ? en || zh : zh || en];
     const captionText = [...new Set(labels.filter(Boolean))].join("\n");
-    const signature = JSON.stringify([markup, mode, translated, PR.originalFirst(), captionText]);
+    const ctrlSig = block.type === "figure" && PR.store.mode === "server" ? (PR.figureControlSignature?.(block) || "") : "";
+    const signature = JSON.stringify([markup, mode, translated, PR.originalFirst(), captionText, ctrlSig]);
     if (lastFigure.get(node) === signature) return;
     const shell = document.createElement("div");
     shell.innerHTML = markup;
@@ -55,30 +56,39 @@
     const caption = shell.querySelector(".media-caption");
     if (caption) caption.textContent = captionText;
     lastFigure.set(node, signature); node.replaceChildren(...shell.childNodes);
+    if (block.type === "figure" && PR.store.mode === "server") PR.decorateFigureControls?.(block, node);
   }
   function drawGallery(node) {
-    const blocks = PR.media.blocks();
-    if (!blocks.length) {
+    const allBlocks = PR.media.blocks();
+    if (!allBlocks.length) {
       const hint = document.createElement("p"); hint.className = "hint"; hint.textContent = PR.t("没有找到图表");
       node.replaceChildren(hint); return;
     }
-    const existing = new Map(Array.from(node.children, child => [child.dataset.id, child]));
-    blocks.forEach((block, i) => {
+    const toolbar = PR.store.mode === "server" ? PR.syncGalleryToolbar?.(node) : null;
+    const blocks = toolbar && PR.galleryMatchesFilter ? allBlocks.filter(PR.galleryMatchesFilter) : allBlocks;
+    const existing = new Map(Array.from(node.querySelectorAll(":scope > .dock-gallery-entry"), child => [child.dataset.id, child]));
+    node.querySelectorAll(":scope > .figtr-empty, :scope > .hint").forEach(el => el.remove());
+    let anchor = toolbar ? toolbar.nextSibling : node.firstChild;
+    blocks.forEach((block) => {
       let entry = existing.get(block.id);
       if (!entry) {
         entry = document.createElement("article"); entry.className = "dock-gallery-entry"; entry.dataset.id = block.id;
         entry.append(document.createElement("h3"), document.createElement("div"));
       }
       existing.delete(block.id);
-      if (entry !== node.children[i]) node.insertBefore(entry, node.children[i] || null);
+      if (entry !== anchor) node.insertBefore(entry, anchor || null);
+      anchor = entry.nextSibling;
       entry.firstElementChild.textContent = PR.media.label(block);
       drawFigure(block, entry.lastElementChild, true);
     });
     existing.forEach(entry => entry.remove());
+    if (!blocks.length) {
+      const empty = document.createElement("p"); empty.className = "figtr-empty"; empty.textContent = PR.t("当前筛选下没有图片");
+      node.append(empty);
+    }
   }
   PR.renderDockResource = (key, node) => key === "map" ? drawMap(node)
     : key === "gallery" ? drawGallery(node)
-    : key === "figures" ? PR.renderFiguresPanel?.(node)
     : drawFigure(PR.blockById[key.slice(4)], node);
   const refresh = PR.debounce(() => PR.refreshDockResource(), 100);
   PR.on("reader", refresh); PR.on("remote", refresh); PR.on("rendered", refresh);

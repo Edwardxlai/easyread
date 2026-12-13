@@ -2121,5 +2121,8 @@
   "点击选图、拖放或粘贴": "Choose, drop, or paste",
   "替换图片": "Replace image",
   "这篇论文还没有识别到图片": "No figures detected in this paper yet",
-  "点选下方图片卡片后可直接 Ctrl+V / Cmd+V 粘贴译图，或拖图到卡片上；单张最大 20 MB。": "Select a figure card to paste with Ctrl+V / Cmd+V, or drop an image onto a card (max 20 MB)."
+  "点选下方图片卡片后可直接 Ctrl+V / Cmd+V 粘贴译图，或拖图到卡片上；单张最大 20 MB。": "Select a figure card to paste with Ctrl+V / Cmd+V, or drop an image onto a card (max 20 MB).",
+  "图片 {done}/{total} 已译": "{done}/{total} figures translated",
+  "替换译图": "Replace translated figure",
+  "可将译图拖到任意图片上，或点选后按 Ctrl+V / Cmd+V 粘贴（最大 20 MB）": "Drop an image onto any figure, or select one and press Ctrl+V / Cmd+V to paste (max 20 MB)"
 }
