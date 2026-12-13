@@ -2114,5 +2114,12 @@
   "图片尺寸无效": "Invalid image dimensions",
   "图片分辨率过高，请适当缩小后再上传": "Image resolution is too high; please resize before uploading",
   "无法读取图片文件，请确认图片格式有效": "Could not read the image file; please verify the format",
-  "图片已不存在，请刷新页面后重试": "Figure no longer exists; reload the paper and try again"
+  "图片已不存在，请刷新页面后重试": "Figure no longer exists; reload the paper and try again",
+  "已加载：{name}（{size}），确认无误后点击“保存译图”": "Loaded {name} ({size}). Click “Save translated figure” to apply.",
+  "暂无原图截图": "No original crop",
+  "点击选择图片或拖放到这里": "Click to choose or drop an image here",
+  "点击选图、拖放或粘贴": "Choose, drop, or paste",
+  "替换图片": "Replace image",
+  "这篇论文还没有识别到图片": "No figures detected in this paper yet",
+  "点选下方图片卡片后可直接 Ctrl+V / Cmd+V 粘贴译图，或拖图到卡片上；单张最大 20 MB。": "Select a figure card to paste with Ctrl+V / Cmd+V, or drop an image onto a card (max 20 MB)."
 }

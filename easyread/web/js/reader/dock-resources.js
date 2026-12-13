@@ -77,7 +77,9 @@
     existing.forEach(entry => entry.remove());
   }
   PR.renderDockResource = (key, node) => key === "map" ? drawMap(node)
-    : key === "gallery" ? drawGallery(node) : drawFigure(PR.blockById[key.slice(4)], node);
+    : key === "gallery" ? drawGallery(node)
+    : key === "figures" ? PR.renderFiguresPanel?.(node)
+    : drawFigure(PR.blockById[key.slice(4)], node);
   const refresh = PR.debounce(() => PR.refreshDockResource(), 100);
   PR.on("reader", refresh); PR.on("remote", refresh); PR.on("rendered", refresh);
   document.addEventListener("input", e => { if (e.target.id === "paperNote") refresh(); });

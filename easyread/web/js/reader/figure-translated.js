@@ -1,4 +1,4 @@
-/* Manual translated figure upload and management (single figure + whole paper overview). */
+/* Dock panel for managing manual translated figures side by side with the paper. */
 (function (PR) {
   "use strict";
   const MAX_BYTES = 20 * 1024 * 1024;
@@ -11,6 +11,14 @@
 
   const jobBusy = () => ["queued", "running"].includes((PR.state.job || {}).state);
   const figureBlocks = () => (PR.state.paper.blocks || []).filter((b) => b && b.type === "figure");
+
+  let panelNode = null;
+  let filter = "all";
+  let selectedId = null;
+  let busyId = null;
+  let statusText = "";
+  let statusErr = false;
+  const drafts = new Map(); // blockId -> { data, name, size }
 
   function figureTitle(b, index) {
     const label = b.num ? PR.t("图 {n}", { n: b.num }) : PR.t("图 {n}", { n: index + 1 });
@@ -27,6 +35,13 @@
     if (t.manual === true && PR.hasTranslatedFigure(b)) return { kind: "manual", label: PR.t("手动译图") };
     if (PR.hasTranslatedFigure(b)) return { kind: "auto", label: PR.t("自动译图") };
     return { kind: "stale", label: PR.t("译图已过期") };
+  }
+
+  function formatSize(bytes) {
+    if (!bytes) return "";
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(2) + " MB";
   }
 
   function readImageFile(file) {
@@ -65,424 +80,311 @@
     return res;
   }
 
-  function formatSize(bytes) {
-    if (!bytes) return "";
-    if (bytes < 1024) return bytes + " B";
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-    return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+  function setStatus(text, isErr) {
+    statusText = text || "";
+    statusErr = !!isErr;
+    if (!panelNode) return;
+    const el = panelNode.querySelector("[data-figtr-status]");
+    if (!el) return;
+    el.textContent = statusText;
+    el.hidden = !statusText;
+    el.classList.toggle("err", statusErr);
   }
 
-  function trapFocus(wrap, onClose) {
-    const key = (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        onClose();
-      } else if (e.key === "Tab") {
-        const list = [...wrap.querySelectorAll('button:not(:disabled), input:not(:disabled):not([hidden]), select:not(:disabled)')];
-        if (!list.length) return;
-        const next = list[(list.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1) + list.length) % list.length];
-        if (next) { e.preventDefault(); next.focus(); }
-      }
-    };
-    document.addEventListener("keydown", key, true);
-    return () => document.removeEventListener("keydown", key, true);
+  async function stageFile(id, file) {
+    if (busyId || !id || !file) return;
+    selectedId = id;
+    try {
+      const loaded = await readImageFile(file);
+      drafts.set(id, loaded);
+      setStatus(PR.t("已加载：{name}（{size}），确认无误后点击“保存译图”", { name: loaded.name, size: formatSize(loaded.size) }), false);
+      render();
+    } catch (err) {
+      setStatus(err.message, true);
+    }
   }
 
-  /* ---------- 单图管理弹窗 ---------- */
-  PR.manageFigureImage = function (id, opts) {
-    if (PR.store.mode !== "server") return;
+  async function saveDraft(id) {
+    const draft = drafts.get(id);
+    if (!draft || busyId) return;
+    if (jobBusy()) return setStatus(PR.t("请等当前任务完成后再修改译图"), true);
+    busyId = id;
+    setStatus(PR.t("正在保存译图…"), false);
+    render();
+    try {
+      await uploadImage(id, draft.data);
+      drafts.delete(id);
+      busyId = null;
+      setStatus(PR.t("译图已保存"), false);
+      PR.toast(PR.t("译图已保存"));
+      render();
+    } catch (err) {
+      busyId = null;
+      setStatus(err.message, true);
+      render();
+    }
+  }
+
+  async function clearTranslated(id) {
+    if (busyId) return;
+    if (jobBusy()) return setStatus(PR.t("请等当前任务完成后再修改译图"), true);
+    busyId = id;
+    setStatus(PR.t("正在移除译图…"), false);
+    render();
+    try {
+      await removeImage(id);
+      drafts.delete(id);
+      busyId = null;
+      setStatus(PR.t("译图已删除，已恢复显示原图"), false);
+      PR.toast(PR.t("译图已删除，已恢复显示原图"));
+      render();
+    } catch (err) {
+      busyId = null;
+      setStatus(err.message, true);
+      render();
+    }
+  }
+
+  function cardHtml(b, idx) {
+    const st = statusOf(b);
+    const cap = figureCaption(b);
+    const trSrc = b.translated_image?.src || "";
+    const trUrl = trSrc ? PR.imageUrl(trSrc) : "";
+    const draft = drafts.get(b.id);
+    const isBusy = busyId === b.id;
+    const isSelected = selectedId === b.id;
+    const rightUrl = draft ? draft.data : trUrl;
+    const rightLabel = draft ? PR.t("待保存译图") : (trUrl ? PR.t("当前译图") : PR.t("翻译后图片"));
+
+    return '<article class="figtr-card' + (isSelected ? ' selected' : '') + '" data-fig-id="' + PR.esc(b.id) + '">' +
+      '<div class="figtr-card-hd">' +
+        '<div class="figtr-card-title">' +
+          '<span>' + PR.esc(figureTitle(b, idx)) + '</span>' +
+          '<span class="figtr-badge ' + st.kind + '">' + PR.esc(st.label) + '</span>' +
+        '</div>' +
+        '<button type="button" class="btn sm" data-fig-act="jump">' + PR.t("定位正文") + '</button>' +
+      '</div>' +
+      (cap ? '<p class="figtr-card-cap">' + PR.esc(cap) + '</p>' : '') +
+      '<div class="figtr-pair">' +
+        '<div class="figtr-slot">' +
+          '<span class="figtr-slot-lbl">' + PR.t("原始图片") + '</span>' +
+          '<div class="figtr-box">' +
+            (b.src
+              ? '<img src="' + PR.esc(PR.imageUrl(b.src)) + '" alt="' + PR.t("原图") + '" loading="lazy">'
+              : '<span class="figtr-box-empty">' + PR.t("暂无原图截图") + '</span>') +
+          '</div>' +
+        '</div>' +
+        '<div class="figtr-slot">' +
+          '<span class="figtr-slot-lbl">' + PR.esc(rightLabel) + '</span>' +
+          '<div class="figtr-box figtr-drop' + (draft ? ' draft' : '') + '" data-fig-act="pick" role="button" tabindex="0" title="' + PR.t("点击选择图片或拖放到这里") + '">' +
+            (rightUrl
+              ? '<img src="' + PR.esc(rightUrl) + '" alt="' + PR.t("译图") + '" loading="lazy">'
+              : '<span class="figtr-box-empty">' + PR.t("点击选图、拖放或粘贴") + '</span>') +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      (draft
+        ? '<div class="figtr-draft-bar">' +
+            '<span class="figtr-draft-info">' + PR.esc(draft.name) + '（' + PR.esc(formatSize(draft.size)) + '）</span>' +
+            '<div class="figtr-draft-acts">' +
+              '<button type="button" class="btn sm" data-fig-act="cancel-draft"' + (isBusy ? ' disabled' : '') + '>' + PR.t("取消") + '</button>' +
+              '<button type="button" class="btn sm primary" data-fig-act="save"' + (isBusy ? ' disabled' : '') + '>' + PR.t("保存译图") + '</button>' +
+            '</div>' +
+          '</div>'
+        : '') +
+      '<div class="figtr-card-ft">' +
+        '<button type="button" class="btn sm line" data-fig-act="pick"' + (isBusy ? ' disabled' : '') + '>' + (trUrl || draft ? PR.t("替换图片") : PR.t("选择图片")) + '</button>' +
+        (trSrc ? '<button type="button" class="btn sm danger" data-fig-act="remove"' + (isBusy ? ' disabled' : '') + '>' + PR.t("删除译图") + '</button>' : '') +
+        '<span class="grow"></span>' +
+        (b.translated_image?.updated ? '<span class="figtr-card-meta">' + PR.t("更新于 {time}", { time: PR.shortTime(b.translated_image.updated) }) + '</span>' : '') +
+      '</div>' +
+    '</article>';
+  }
+
+  function render() {
+    if (!panelNode) return;
     const blocks = figureBlocks();
-    const index = blocks.findIndex((b) => b.id === id);
-    const block = index >= 0 ? blocks[index] : PR.blockById[id];
-    if (!block || block.type !== "figure") return;
-    if (jobBusy()) return PR.toast(PR.t("请等当前任务完成后再修改译图"));
+    if (selectedId && !blocks.some((b) => b.id === selectedId)) selectedId = null;
+    if (!selectedId && blocks.length) selectedId = blocks[0].id;
 
-    const focus = document.activeElement;
-    const onDone = opts && opts.onDone;
-    const wrap = document.createElement("div");
-    wrap.className = "dialog-backdrop open figtr-backdrop";
-    const status = statusOf(block);
-    const caption = figureCaption(block);
-    const existingSrc = block.translated_image?.src || "";
-    const existingUrl = existingSrc ? PR.imageUrl(existingSrc) : "";
-    const updatedText = block.translated_image?.updated ? PR.shortTime(block.translated_image.updated) : "";
+    const total = blocks.length;
+    const translatedCount = blocks.filter((b) => PR.hasTranslatedFigure(b)).length;
+    const manualCount = blocks.filter((b) => b.translated_image?.manual === true && PR.hasTranslatedFigure(b)).length;
 
-    wrap.innerHTML =
-      '<div class="dialog figtr-dialog" role="dialog" aria-modal="true" aria-labelledby="figtrTitle">' +
-        '<div class="figtr-head">' +
-          '<div>' +
-            '<h2 id="figtrTitle">' + PR.esc(existingSrc ? PR.t("管理译图") : PR.t("添加译图")) + '</h2>' +
-            '<p class="figtr-sub">' + PR.esc(figureTitle(block, Math.max(index, 0))) + (caption ? " · " + PR.esc(caption.slice(0, 90)) : "") + '</p>' +
-          '</div>' +
-          (blocks.length > 1 && !opts?.fromOverview ? '<button type="button" class="btn sm line" data-figtr="all">' + PR.t("管理全部译图") + '</button>' : '') +
-        '</div>' +
-        '<div class="figtr-meta">' +
-          '<span class="figtr-badge ' + status.kind + '">' + PR.esc(status.label) + '</span>' +
-          (updatedText ? '<span>' + PR.t("更新于 {time}", { time: updatedText }) + '</span>' : '') +
-          '<span>' + PR.t("支持选择文件、拖拽到右侧区域，或直接 Ctrl+V / Cmd+V 粘贴图片") + '</span>' +
-        '</div>' +
-        '<div class="figtr-compare">' +
-          '<div class="figtr-pane">' +
-            '<div class="figtr-pane-hd"><span>' + PR.t("原始图片") + '</span></div>' +
-            '<div class="figtr-box">' +
-              (block.src
-                ? '<img src="' + PR.esc(PR.imageUrl(block.src)) + '" alt="' + PR.t("原图") + '">'
-                : '<p class="figtr-empty">' + PR.t("该图暂无原图截图，上传译图后仍可在正文直接显示") + '</p>') +
+    const visible = blocks.filter((b) => {
+      const has = PR.hasTranslatedFigure(b);
+      if (filter === "has") return has;
+      if (filter === "missing") return !has;
+      return true;
+    });
+
+    const listScroll = panelNode.querySelector(".figtr-list")?.scrollTop || 0;
+    const summary = panelNode.querySelector("[data-figtr-summary]");
+    const listEl = panelNode.querySelector(".figtr-list");
+    const statusEl = panelNode.querySelector("[data-figtr-status]");
+    if (!summary || !listEl || !statusEl) return;
+
+    summary.textContent = PR.t("共 {total} 张图，已有译图 {done} 张（手动 {manual} 张）", {
+      total, done: translatedCount, manual: manualCount,
+    });
+    panelNode.querySelectorAll("[data-fig-filter]").forEach((btn) => {
+      btn.classList.toggle("on", btn.dataset.figFilter === filter);
+    });
+    statusEl.textContent = statusText;
+    statusEl.hidden = !statusText;
+    statusEl.classList.toggle("err", statusErr);
+
+    if (!total) {
+      listEl.innerHTML = '<p class="figtr-empty">' + PR.t("这篇论文还没有识别到图片") + '</p>';
+    } else if (!visible.length) {
+      listEl.innerHTML = '<p class="figtr-empty">' + PR.t("当前筛选下没有图片") + '</p>';
+    } else {
+      listEl.innerHTML = visible.map((b) => cardHtml(b, blocks.indexOf(b))).join("");
+      listEl.scrollTop = listScroll;
+    }
+  }
+
+  function scrollToCard(id) {
+    if (!panelNode || !id) return;
+    const card = panelNode.querySelector('.figtr-card[data-fig-id="' + CSS.escape(id) + '"]');
+    if (card) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function mount(node) {
+    panelNode = node;
+    if (node.dataset.figtrReady) return;
+    node.dataset.figtrReady = "1";
+    node.innerHTML =
+      '<div class="figtr-panel">' +
+        '<div class="figtr-sticky">' +
+          '<div class="figtr-summary-row">' +
+            '<span class="figtr-summary" data-figtr-summary></span>' +
+            '<div class="seg" role="group" aria-label="' + PR.t("筛选译图状态") + '">' +
+              '<button type="button" data-fig-filter="all" class="on">' + PR.t("全部") + '</button>' +
+              '<button type="button" data-fig-filter="has">' + PR.t("已有译图") + '</button>' +
+              '<button type="button" data-fig-filter="missing">' + PR.t("未添加") + '</button>' +
             '</div>' +
           '</div>' +
-          '<div class="figtr-pane">' +
-            '<div class="figtr-pane-hd">' +
-              '<span data-figtr-label>' + PR.esc(existingUrl ? PR.t("当前译图") : PR.t("翻译后图片")) + '</span>' +
-              '<div class="figtr-tools">' +
-                '<button type="button" class="btn sm line" data-figtr="pick">' + PR.t("选择图片") + '</button>' +
-                '<button type="button" class="btn sm line" data-figtr="clear-draft" hidden>' + PR.t("取消已选") + '</button>' +
-              '</div>' +
-            '</div>' +
-            '<div class="figtr-box figtr-drop" data-figtr-drop tabindex="0" role="button" aria-label="' + PR.t("点击选择或拖拽翻译后的图片") + '">' +
-              '<div class="figtr-drop-tip" data-figtr-empty' + (existingUrl ? ' hidden' : '') + '>' +
-                '<span>' + PR.t("点击选择图片、拖放到这里，或按 Ctrl+V 粘贴") + '</span>' +
-                '<small>' + PR.t("支持 PNG、JPEG、WebP、GIF、BMP，单张最大 20 MB") + '</small>' +
-              '</div>' +
-              '<img data-figtr-preview alt="' + PR.t("译图") + '"' + (existingUrl ? ' src="' + PR.esc(existingUrl) + '"' : ' hidden') + '>' +
-            '</div>' +
-            '<input type="file" accept="' + ACCEPT + '" hidden data-figtr-input>' +
-          '</div>' +
+          '<p class="figtr-tip">' + PR.t("点选下方图片卡片后可直接 Ctrl+V / Cmd+V 粘贴译图，或拖图到卡片上；单张最大 20 MB。") + '</p>' +
+          '<p class="figtr-status" role="status" data-figtr-status hidden></p>' +
         '</div>' +
-        '<p class="hint figtr-status" role="status" data-figtr-status></p>' +
-        '<div class="actions">' +
-          (existingSrc ? '<button type="button" class="btn danger" data-figtr="remove">' + PR.t("删除译图") + '</button>' : '') +
-          '<span class="grow"></span>' +
-          '<button type="button" class="btn" data-figtr="close">' + PR.t("取消") + '</button>' +
-          '<button type="button" class="btn primary" data-figtr="save" disabled>' + PR.t("保存译图") + '</button>' +
-        '</div>' +
+        '<div class="figtr-list"></div>' +
+        '<input type="file" accept="' + ACCEPT + '" hidden data-figtr-file>' +
       '</div>';
 
-    document.body.appendChild(wrap);
-    const input = wrap.querySelector("[data-figtr-input]");
-    const drop = wrap.querySelector("[data-figtr-drop]");
-    const preview = wrap.querySelector("[data-figtr-preview]");
-    const emptyTip = wrap.querySelector("[data-figtr-empty]");
-    const paneLabel = wrap.querySelector("[data-figtr-label]");
-    const statusEl = wrap.querySelector("[data-figtr-status]");
-    const saveBtn = wrap.querySelector('[data-figtr="save"]');
-    const removeBtn = wrap.querySelector('[data-figtr="remove"]');
-    const clearDraftBtn = wrap.querySelector('[data-figtr="clear-draft"]');
+    const fileInput = node.querySelector("[data-figtr-file]");
+    let pickTargetId = null;
 
-    let pending = null;
-    let busy = false;
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files && fileInput.files[0];
+      const target = pickTargetId;
+      fileInput.value = "";
+      pickTargetId = null;
+      if (file && target) stageFile(target, file);
+    });
 
-    function setStatus(text, isErr) {
-      statusEl.textContent = text || "";
-      statusEl.classList.toggle("err", !!isErr);
-    }
-
-    function sync() {
-      if (pending) {
-        preview.src = pending.data;
-        preview.hidden = false;
-        emptyTip.hidden = true;
-        paneLabel.textContent = PR.t("待保存译图");
-        clearDraftBtn.hidden = false;
-      } else if (existingUrl) {
-        preview.src = existingUrl;
-        preview.hidden = false;
-        emptyTip.hidden = true;
-        paneLabel.textContent = PR.t("当前译图");
-        clearDraftBtn.hidden = true;
-      } else {
-        preview.removeAttribute("src");
-        preview.hidden = true;
-        emptyTip.hidden = false;
-        paneLabel.textContent = PR.t("翻译后图片");
-        clearDraftBtn.hidden = true;
+    node.addEventListener("click", (e) => {
+      const filterBtn = e.target.closest("[data-fig-filter]");
+      if (filterBtn) {
+        filter = filterBtn.dataset.figFilter;
+        render();
+        return;
       }
-      saveBtn.disabled = busy || !pending;
-      if (removeBtn) removeBtn.disabled = busy;
-    }
-
-    async function pickFile(file) {
-      if (busy || !file) return;
-      try {
-        pending = await readImageFile(file);
-        setStatus(PR.t("已选择：{name}（{size}），点击“保存译图”生效", { name: pending.name, size: formatSize(pending.size) }), false);
-        sync();
-      } catch (err) {
-        setStatus(err.message, true);
+      const card = e.target.closest(".figtr-card[data-fig-id]");
+      if (!card) return;
+      const id = card.dataset.figId;
+      if (selectedId !== id) {
+        selectedId = id;
+        node.querySelectorAll(".figtr-card.selected").forEach((el) => el.classList.remove("selected"));
+        card.classList.add("selected");
       }
-    }
-
-    const onPaste = (e) => {
-      if (busy) return;
-      const item = Array.from(e.clipboardData?.items || []).find((it) => it.kind === "file" && it.type.startsWith("image/"));
-      if (!item) return;
-      const file = item.getAsFile();
-      if (!file) return;
-      e.preventDefault();
-      pickFile(file);
-    };
-    document.addEventListener("paste", onPaste);
-
-    let untrap = () => {};
-    const close = (changed) => {
-      if (busy) return;
-      document.removeEventListener("paste", onPaste);
-      untrap();
-      wrap.remove();
-      if (onDone) onDone(!!changed);
-      else focus?.focus();
-    };
-    untrap = trapFocus(wrap, () => close(false));
-
-    input.onchange = () => {
-      const file = input.files && input.files[0];
-      input.value = "";
-      if (file) pickFile(file);
-    };
-
-    drop.onclick = () => { if (!busy) input.click(); };
-    drop.onkeydown = (e) => {
-      if ((e.key === "Enter" || e.key === " ") && !busy) { e.preventDefault(); input.click(); }
-    };
-    drop.ondragover = (e) => { e.preventDefault(); if (!busy) drop.classList.add("over"); };
-    drop.ondragleave = () => drop.classList.remove("over");
-    drop.ondrop = (e) => {
-      e.preventDefault();
-      drop.classList.remove("over");
-      const file = e.dataTransfer?.files?.[0];
-      if (file) pickFile(file);
-    };
-
-    wrap.onclick = async (e) => {
-      if (e.target === wrap) return close(false);
-      const act = e.target.closest("[data-figtr]")?.dataset.figtr;
-      if (!act || busy) return;
-      if (act === "close") return close(false);
-      if (act === "pick") return input.click();
-      if (act === "clear-draft") {
-        pending = null;
+      const actEl = e.target.closest("[data-fig-act]");
+      if (!actEl) return;
+      const act = actEl.dataset.figAct;
+      if (act === "jump") {
+        PR.jumpTo("b-" + id);
+      } else if (act === "pick") {
+        if (busyId) return;
+        pickTargetId = id;
+        fileInput.click();
+      } else if (act === "cancel-draft") {
+        drafts.delete(id);
         setStatus("", false);
-        sync();
-        return;
+        render();
+      } else if (act === "save") {
+        saveDraft(id);
+      } else if (act === "remove") {
+        clearTranslated(id);
       }
-      if (act === "all") {
-        close(false);
-        PR.manageAllFigureImages();
-        return;
-      }
-      if (act === "save" && pending) {
-        busy = true; sync(); setStatus(PR.t("正在保存译图…"), false);
-        try {
-          await uploadImage(id, pending.data);
-          busy = false;
-          close(true);
-          PR.toast(PR.t("译图已保存"));
-        } catch (err) {
-          busy = false; sync(); setStatus(err.message, true);
-        }
-        return;
-      }
-      if (act === "remove") {
-        busy = true; sync(); setStatus(PR.t("正在移除译图…"), false);
-        try {
-          await removeImage(id);
-          busy = false;
-          close(true);
-          PR.toast(PR.t("译图已删除，已恢复显示原图"));
-        } catch (err) {
-          busy = false; sync(); setStatus(err.message, true);
-        }
-      }
-    };
+    });
 
-    sync();
-    wrap.querySelector('[data-figtr="pick"]')?.focus();
-  };
+    node.addEventListener("keydown", (e) => {
+      const drop = e.target.closest('.figtr-drop[data-fig-act="pick"]');
+      if (!drop || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      drop.click();
+    });
 
-  /* ---------- 整篇论文译图总览弹窗 ---------- */
-  PR.manageAllFigureImages = function () {
-    if (PR.store.mode !== "server") return;
-    if (jobBusy()) return PR.toast(PR.t("请等当前任务完成后再修改译图"));
-    const focus = document.activeElement;
-    const wrap = document.createElement("div");
-    wrap.className = "dialog-backdrop open figtr-backdrop";
-    wrap.innerHTML =
-      '<div class="dialog figtr-dialog" role="dialog" aria-modal="true" aria-labelledby="figtrAllTitle">' +
-        '<div class="figtr-head">' +
-          '<div>' +
-            '<h2 id="figtrAllTitle">' + PR.t("管理译图") + '</h2>' +
-            '<p class="figtr-sub" data-figtr-summary></p>' +
-          '</div>' +
-          '<button type="button" class="btn sm" data-figtr-all="close">' + PR.t("关闭") + '</button>' +
-        '</div>' +
-        '<div class="figtr-all-bar">' +
-          '<div class="seg" role="group" aria-label="' + PR.t("筛选译图状态") + '">' +
-            '<button type="button" data-filter="all" class="on">' + PR.t("全部") + '</button>' +
-            '<button type="button" data-filter="has">' + PR.t("已有译图") + '</button>' +
-            '<button type="button" data-filter="missing">' + PR.t("未添加") + '</button>' +
-          '</div>' +
-          '<span class="hint">' + PR.t("可将译图文件直接拖放到对应卡片上快速替换") + '</span>' +
-        '</div>' +
-        '<div class="figtr-list" data-figtr-list></div>' +
-        '<p class="hint figtr-status" role="status" data-figtr-all-status></p>' +
-      '</div>';
-
-    document.body.appendChild(wrap);
-    const summaryEl = wrap.querySelector("[data-figtr-summary]");
-    const listEl = wrap.querySelector("[data-figtr-list]");
-    const statusEl = wrap.querySelector("[data-figtr-all-status]");
-    let filter = "all";
-    let busy = false;
-
-    function setStatus(text, isErr) {
-      statusEl.textContent = text || "";
-      statusEl.classList.toggle("err", !!isErr);
-    }
-
-    function render() {
-      const blocks = figureBlocks();
-      const total = blocks.length;
-      const translatedCount = blocks.filter((b) => PR.hasTranslatedFigure(b)).length;
-      const manualCount = blocks.filter((b) => b.translated_image?.manual === true && PR.hasTranslatedFigure(b)).length;
-      summaryEl.textContent = PR.t("共 {total} 张图，已有译图 {done} 张（手动 {manual} 张）", {
-        total, done: translatedCount, manual: manualCount,
-      });
-
-      const visible = blocks.filter((b) => {
-        const has = PR.hasTranslatedFigure(b);
-        if (filter === "has") return has;
-        if (filter === "missing") return !has;
-        return true;
-      });
-
-      if (!visible.length) {
-        listEl.innerHTML = '<p class="figtr-empty">' + PR.t("当前筛选下没有图片") + '</p>';
-        return;
-      }
-
-      listEl.innerHTML = visible.map((b) => {
-        const idx = blocks.indexOf(b);
-        const st = statusOf(b);
-        const cap = figureCaption(b);
-        const trSrc = b.translated_image?.src || "";
-        return '<article class="figtr-card" data-fig-id="' + PR.esc(b.id) + '">' +
-          '<div class="figtr-card-main">' +
-            '<div class="figtr-thumbs">' +
-              '<div class="figtr-thumb" title="' + PR.t("原始图片") + '">' +
-                (b.src ? '<img src="' + PR.esc(PR.imageUrl(b.src)) + '" alt="' + PR.t("原图") + '" loading="lazy">' : '<span>' + PR.t("无原图") + '</span>') +
-              '</div>' +
-              '<div class="figtr-thumb" title="' + PR.t("翻译后图片") + '">' +
-                (trSrc ? '<img src="' + PR.esc(PR.imageUrl(trSrc)) + '" alt="' + PR.t("译图") + '" loading="lazy">' : '<span>' + PR.t("未添加") + '</span>') +
-              '</div>' +
-            '</div>' +
-            '<div class="figtr-card-info">' +
-              '<div class="figtr-card-title">' +
-                '<span>' + PR.esc(figureTitle(b, idx)) + '</span>' +
-                '<span class="figtr-badge ' + st.kind + '">' + PR.esc(st.label) + '</span>' +
-              '</div>' +
-              (cap ? '<p class="figtr-card-cap">' + PR.esc(cap) + '</p>' : '') +
-              (b.translated_image?.updated ? '<p class="figtr-card-hint">' + PR.t("更新于 {time}", { time: PR.shortTime(b.translated_image.updated) }) + '</p>' : '') +
-            '</div>' +
-          '</div>' +
-          '<div class="figtr-card-acts">' +
-            '<button type="button" class="btn sm line" data-card-act="edit">' + (trSrc ? PR.t("替换 / 查看") : PR.t("添加译图")) + '</button>' +
-            (trSrc ? '<button type="button" class="btn sm danger" data-card-act="remove">' + PR.t("删除") + '</button>' : '') +
-            '<button type="button" class="btn sm" data-card-act="jump">' + PR.t("定位") + '</button>' +
-          '</div>' +
-        '</article>';
-      }).join("");
-    }
-
-    let untrap = () => {};
-    const close = () => {
-      if (busy) return;
-      untrap();
-      wrap.remove();
-      focus?.focus();
-    };
-    untrap = trapFocus(wrap, close);
-
-    wrap.addEventListener("dragover", (e) => {
-      const card = e.target.closest(".figtr-card");
-      if (!card || busy) return;
+    node.addEventListener("dragover", (e) => {
+      const card = e.target.closest(".figtr-card[data-fig-id]");
+      if (!card || busyId) return;
+      if (!Array.from(e.dataTransfer?.types || []).includes("Files")) return;
       e.preventDefault();
       card.classList.add("over");
     });
-    wrap.addEventListener("dragleave", (e) => {
-      const card = e.target.closest(".figtr-card");
+
+    node.addEventListener("dragleave", (e) => {
+      const card = e.target.closest(".figtr-card[data-fig-id]");
       if (card && !card.contains(e.relatedTarget)) card.classList.remove("over");
     });
-    wrap.addEventListener("drop", async (e) => {
-      const card = e.target.closest(".figtr-card");
-      if (!card || busy) return;
-      e.preventDefault();
-      card.classList.remove("over");
+
+    node.addEventListener("drop", (e) => {
+      const card = e.target.closest(".figtr-card[data-fig-id]");
+      if (!card || busyId) return;
       const file = e.dataTransfer?.files?.[0];
+      card.classList.remove("over");
       if (!file) return;
-      const id = card.dataset.figId;
-      busy = true;
-      setStatus(PR.t("正在上传译图…"), false);
-      try {
-        const loaded = await readImageFile(file);
-        await uploadImage(id, loaded.data);
-        setStatus(PR.t("译图已保存"), false);
-        render();
-      } catch (err) {
-        setStatus(err.message, true);
-      } finally {
-        busy = false;
-      }
+      e.preventDefault();
+      stageFile(card.dataset.figId, file);
     });
+  }
 
-    wrap.onclick = async (e) => {
-      if (e.target === wrap) return close();
-      if (e.target.closest('[data-figtr-all="close"]')) return close();
-      const filterBtn = e.target.closest("[data-filter]");
-      if (filterBtn) {
-        filter = filterBtn.dataset.filter;
-        wrap.querySelectorAll("[data-filter]").forEach((btn) => btn.classList.toggle("on", btn === filterBtn));
-        render();
-        return;
-      }
-      const actBtn = e.target.closest("[data-card-act]");
-      if (!actBtn || busy) return;
-      const card = actBtn.closest(".figtr-card");
-      const id = card && card.dataset.figId;
-      if (!id) return;
-      const act = actBtn.dataset.cardAct;
-      if (act === "jump") {
-        close();
-        PR.jumpTo("b-" + id);
-        return;
-      }
-      if (act === "edit") {
-        wrap.style.display = "none";
-        PR.manageFigureImage(id, {
-          fromOverview: true,
-          onDone: (changed) => {
-            wrap.style.display = "";
-            if (changed) setStatus(PR.t("已更新译图列表"), false);
-            render();
-          },
-        });
-        return;
-      }
-      if (act === "remove") {
-        busy = true;
-        setStatus(PR.t("正在移除译图…"), false);
-        try {
-          await removeImage(id);
-          setStatus(PR.t("译图已删除，已恢复显示原图"), false);
-          render();
-        } catch (err) {
-          setStatus(err.message, true);
-        } finally {
-          busy = false;
-        }
-      }
-    };
+  // 侧栏「译图」可见且焦点不在文本输入框内时，支持直接 Ctrl+V / Cmd+V 粘贴到当前选中卡片。
+  document.addEventListener("paste", (e) => {
+    if (PR.store.mode !== "server" || !PR.dockVisible?.("figures") || busyId) return;
+    const active = document.activeElement;
+    if (active && active.closest('input, textarea, [contenteditable="true"], .ProseMirror')) return;
+    const item = Array.from(e.clipboardData?.items || []).find((it) => it.kind === "file" && it.type.startsWith("image/"));
+    if (!item) return;
+    const file = item.getAsFile();
+    if (!file) return;
+    const blocks = figureBlocks();
+    const targetId = selectedId && blocks.some((b) => b.id === selectedId) ? selectedId : blocks[0]?.id;
+    if (!targetId) return;
+    e.preventDefault();
+    stageFile(targetId, file);
+    scrollToCard(targetId);
+  });
 
+  PR.renderFiguresPanel = function (node) {
+    mount(node);
     render();
-    wrap.querySelector('[data-figtr-all="close"]')?.focus();
+  };
+
+  PR.manageFigureImage = function (id) {
+    if (PR.store.mode !== "server") return;
+    selectedId = id || selectedId;
+    if (id && filter !== "all") {
+      const b = PR.blockById[id];
+      const has = PR.hasTranslatedFigure(b);
+      if ((filter === "has" && !has) || (filter === "missing" && has)) filter = "all";
+    }
+    PR.openSide("figures");
+    requestAnimationFrame(() => scrollToCard(selectedId));
+  };
+
+  PR.manageAllFigureImages = function () {
+    if (PR.store.mode !== "server") return;
+    PR.openSide("figures");
   };
 })(window.PR);

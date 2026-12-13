@@ -110,10 +110,15 @@ def save(ws, body: dict) -> dict:
         previous = block.get("translated_image")
         if isinstance(previous, dict):
             state["old_src"] = str(previous.get("src") or "")
+        reader = ws.load("reader") or {}
+        edit = (reader.get("edits") or {}).get(f"{block_id}#image") or {}
+        image_zh = edit["zh"] if edit.get("zh") is not None else block.get("image_zh", "")
         block["translated_image"] = {
             "src": rel,
             "source": str(block.get("src") or ""),
             "target": str((paper.get("meta") or {}).get("target") or "zh"),
+            "image_en": str(block.get("image_en") or ""),
+            "image_zh": str(image_zh or ""),
             "manual": True,
             "updated": updated_at,
         }
