@@ -7,6 +7,30 @@ const { test } = require("node:test");
 const read = file => fs.readFileSync(path.join(__dirname, "../../easyread/web", file), "utf8");
 const rules = "js/common/reader-typography.js";
 
+test("取消西文字体时保留原有的自定义正文，恢复默认时清除两者", () => {
+  const PR = {};
+  const faces = [];
+  const style = new Map();
+  const root = { style: { setProperty: style.set.bind(style), removeProperty: style.delete.bind(style) } };
+  vm.runInNewContext(read(rules), {
+    window: { PR }, CSS: { escape: s => s }, document: { fonts: { add: face => faces.push(face) } },
+    FontFace: class { constructor(family, source) { Object.assign(this, { family, source }); } },
+  });
+  const prefs = { font: "custom", customFont: "SimSun" };
+  PR.applyReadingFont(prefs, root);
+  const original = new Map(style);
+  PR.applyReadingFont({ ...prefs, latinFont: "Georgia" }, root);
+  assert.equal(faces[0].source, 'local("Georgia")');
+  for (const role of ["--reader-zh", "--reader-en", "--reader-table"]) {
+    assert.ok(style.get(role).startsWith(faces[0].family + ", SimSun, "));
+  }
+  assert.ok(!style.has("--reader-code"));
+  PR.applyReadingFont({ ...prefs, latinFont: "" }, root);
+  assert.deepEqual(style, original);
+  PR.applyReadingFont(PR.TYPE_DEFAULTS, root);
+  assert.equal(style.size, 0);
+});
+
 test("both pages load typography before its consumers and CSS matches the first render", () => {
   const PR = {};
   vm.runInNewContext(read(rules), { window: { PR } });
@@ -27,7 +51,7 @@ test("Aa, settings, shortcuts and mobile export follow the same typography limit
   const node = { addEventListener() {} };
   const PR = {
     state: {}, store: {}, features: {}, FEATURES: [], settingsTabs: {}, ls: { get: () => ({}), set() {} },
-    $: () => node, icon: () => "", logo: () => "", t: s => s, viewSegHtml: () => "", on() {}, toast() {},
+    $: () => node, icon: () => "", logo: () => "", t: s => s, esc: s => s, viewSegHtml: () => "", on() {}, toast() {},
     debounce: fn => fn, opt: options => options.map(([value]) => value).join(","),
   };
   const context = vm.createContext({

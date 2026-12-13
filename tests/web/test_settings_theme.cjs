@@ -8,7 +8,7 @@ test("reading settings keep the old theme out of the typography save", () => {
   const saved = { theme: "light", fs: 24, mode: "bi", lead: "original", biOrder: "original" };
   const PR = {
     settingsTabs: {}, ls: { get: (key, fallback) => key === "easyread-prefs" ? saved : fallback },
-    FEATURES: [], t: key => key, opt: () => "", applyTheme() {},
+    FEATURES: [], t: key => key, esc: s => s, opt: () => "", applyTheme() {},
   };
   const context = { window: { PR }, location: { protocol: "file:" } };
   for (const name of ["reader-typography.js", "settings-tabs.js"]) {

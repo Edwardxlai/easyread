@@ -60,6 +60,8 @@
       '<div class="row view-row-narrow">' + PR.viewSegHtml(true) + "</div>" +
       slider("fs", PR.t("字号"), " px") + slider("measure", PR.t("版心"), PR.t(" 字")) + slider("lh", PR.t("行距"), "") +
       '<div class="row"><span>' + PR.t("字体") + "</span>" + PR.readingFontField(PR.prefs) + "</div>" +
+      '<div class="row"><span>' + PR.t("西文与数字") + "</span>" + PR.readingFontField(PR.prefs, true) + "</div>" +
+      '<div class="row"><span>' + PR.t("预览") + "</span>" + PR.readingFontPreview() + "</div>" +
       '<div class="row"><span>' + PR.t("边注") + "</span>" + segHtml("margin", [[true, PR.t("显示")], [false, PR.t("收起")]]) + "</div>" +
       '<div class="row dock-position"><span>' + PR.t("侧栏位置") + "</span>" + segHtml("dockSide", [["left", PR.t("左侧")], ["right", PR.t("右侧")]]) + "</div>" +
       '<div class="row hintrow"><button class="linkish" data-reset-type>' + PR.t("恢复默认") + '</button><span class="grow"></span>' +
@@ -90,8 +92,11 @@
       return PR.setPref(slider.dataset.r, slider.valueAsNumber, true);
     }
     if (e.target.matches(".reading-font") && e.detail) {
-      PR.prefs.customFont = e.detail.customFont;
-      PR.setPref("font", e.detail.font, true);
+      if ("latinFont" in e.detail) PR.setPref("latinFont", e.detail.latinFont, true);
+      else {
+        PR.prefs.customFont = e.detail.customFont;
+        PR.setPref("font", e.detail.font, true);
+      }
     }
   });
   PR.$("#settings").addEventListener("click", (e) => {

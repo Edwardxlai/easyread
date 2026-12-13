@@ -5,7 +5,7 @@
   let families, request;
 
   function options(query) {
-    const pinned = [["serif", PR.t("宋体")], ["sans", PR.t("黑体")]];
+    const pinned = field.hasAttribute("data-latin") ? [["inherit", PR.t("跟随正文")]] : [["serif", PR.t("宋体")], ["sans", PR.t("黑体")]];
     const names = new Set(pinned.map(([, label]) => label.toLowerCase()));
     const local = new Set(families || []);
     if (field.dataset.choice.startsWith("local:")) local.add(field.dataset.choice.slice(6));
@@ -24,9 +24,9 @@
     const left = viewport?.offsetLeft || 0, right = left + (viewport?.width || document.documentElement.clientWidth);
     const gap = 4, edge = 8;
     const below = bottom - rect.bottom - edge - gap, above = rect.top - top - edge - gap;
-    const flip = below < Math.min(200, menu.scrollHeight) && above > below;
-    const width = Math.min(rect.width, right - left - 2 * edge);
+    const width = Math.min(Math.max(rect.width, 320), right - left - 2 * edge);
     menu.style.width = width + "px";
+    const flip = below < Math.min(200, menu.scrollHeight) && above > below;
     menu.style.maxHeight = Math.max(0, Math.min(256, flip ? above : below)) + "px";
     menu.style.left = Math.max(left + edge, Math.min(rect.left, right - width - edge)) + "px";
     menu.style.top = (flip ? rect.top - gap - menu.offsetHeight : rect.bottom + gap) + "px";
@@ -74,8 +74,11 @@
     const input = field, [key, label] = option;
     input.dataset.choice = key;
     input.defaultValue = label;
+    input.title = label;
+    input.nextElementSibling.innerHTML = PR.fontCaption(label);
     close();
-    const detail = key.startsWith("local:") ? {font: "custom", customFont: label} : {font: key, customFont: ""};
+    const detail = input.hasAttribute("data-latin") ? {latinFont: key === "inherit" ? "" : label} :
+      key.startsWith("local:") ? {font: "custom", customFont: label} : {font: key, customFont: ""};
     input.dispatchEvent(new CustomEvent("change", {bubbles: true, detail}));
   }
 
@@ -88,7 +91,7 @@
     menu.className = "menu menu-list open reading-font-list";
     menu.id = "reading-font-list";
     menu.setAttribute("role", "listbox");
-    menu.setAttribute("aria-label", PR.t("字体"));
+    menu.setAttribute("aria-label", field.getAttribute("aria-label"));
     menu.addEventListener("mousedown", e => e.preventDefault());
     menu.addEventListener("click", e => {
       const row = e.target.closest("[data-index]");

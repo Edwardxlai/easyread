@@ -119,6 +119,7 @@ body.pv-open .blk.pv-pair::before { background: rgba(214, 160, 40, .8); opacity:
 #settings { top: calc(var(--bar-h) + 6px); right: 12px; width: 300px; padding: 14px 16px; font-size: 13px; }
 #settings .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; }
 #settings .row:last-child { margin-bottom: 0; }
+#settings.menu { max-height: calc(100dvh - var(--bar-h) - 16px); overflow-y: auto; }
 #settings .row > span { color: var(--ink-3); font-size: 12.5px; flex: none; width: 34px; }
 #settings .dock-position > span { width: auto; }
 @media (max-width: 760px) { #settings .dock-position { display: none; } }
