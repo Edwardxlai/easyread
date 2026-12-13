@@ -253,7 +253,6 @@
     return '<div class="about"><h3>' + (en ? PR.t("英文原文") : PR.t("译文")) + "</h3><p>" + (en ? PR.t("{done} / {n} 页，其中 {en} 页没有翻译。", { done, n: (m.pages || []).length, en }) : PR.t("{done} / {n} 页。", { done, n: (m.pages || []).length })) + PR.esc(tr.note || "") + "</p>" +
       "<h3>" + PR.t("保存") + "</h3><p>" + status + "</p>" + (PR.store.pending ? "<p>" + PR.t("还有 {n} 条修改在等待写入。", { n: PR.store.pending }) + "</p>" : "") +
       '<div class="row">' + (pdf ? '<a class="btn sm line" href="' + pdf + '" target="_blank" rel="noopener">' + PR.t("打开原 PDF") + "</a>" : "") +
-      (PR.store.mode === "server" && (S.paper.blocks || []).some((b) => b.type === "figure") ? '<button class="btn sm line" data-x="figures">' + PR.t("管理译图") + "</button>" : "") +
       '<button class="btn sm line" data-x="md">' + PR.t("导出笔记…") + "</button>" +
       (PR.store.mode === "server" ? '<button class="btn sm line" data-x="epub">' + PR.t("导出 EPUB（电纸书）") + "</button>" : "") +
       (PR.store.mode === "static" && !S.demo ? '<button class="btn sm line" data-x="ops">' + PR.t("导出我的修改") + "</button>" : "") + "</div>" +
@@ -283,7 +282,6 @@
     const x = e.target.closest("[data-x]");
     if (x) {
       if (x.dataset.x === "keys") PR.openSettings("keys");
-      else if (x.dataset.x === "figures") { PR.toggleDrawer(false); PR.manageAllFigureImages?.(); }
       else if (x.dataset.x === "md") PR.openExport();
       else if (x.dataset.x === "epub") { PR.toast(PR.t("正在打包…")); location.href = "/api/p/" + PR.pid + "/export?format=epub"; }
       else PR.download(x.dataset.x);

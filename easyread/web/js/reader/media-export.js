@@ -51,9 +51,7 @@
     if (!preview || getSelection().toString()) return;
     const block = PR.blockById[preview.dataset.mediaBlock];
     const items = PR.mediaExportItems(block, preview, event.target);
-    if (block?.type === "figure" && PR.store.mode === "server" && PR.manageFigureImage) {
-      items.push({label: PR.hasTranslatedFigure(block) ? PR.t("管理译图") : PR.t("添加译图"), icon: "upload", fn: () => PR.manageFigureImage(block.id)});
-    }
+    if (block?.type === "figure" && PR.store.mode === "server") items.push({label: PR.figureImageLabel(block), icon: "upload", items: PR.figureImageItems(block)});
     if (!items.length) return;
     event.preventDefault();
     PR.menu({x: event.clientX, y: event.clientY}, items);

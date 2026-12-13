@@ -26,7 +26,6 @@
   dock.insertBefore(divider, groups[1].el);
   PR.side = null;
   PR.dockVisible = key => shown.has(key);
-  PR.dockHasTab = key => owner(key) >= 0;
   const owner = key => groups.findIndex(g => g.tabs.includes(key));
   const allowed = key => (key !== "pages" || (PR.feature("pages") && PR.state.paper?.meta?.source_type !== "web")) &&
     (key !== "chat" || (PR.feature("chat") && PR.chatView?.()));

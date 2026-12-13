@@ -1,65 +1,9 @@
-/* 侧栏「图表」与单图标签页内嵌的译图管理样式 */
-.figtr-toolbar {
-  position: sticky; top: 0; z-index: 2;
-  padding: 10px 16px 9px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--rule);
-  display: flex; flex-direction: column; gap: 6px;
-  font: 12.5px/1.45 var(--ui);
+/* 把图片文件拖到正文或侧栏的图上，设为译图 */
+#paper .blk-figure.figtr-over, .media-preview.figtr-over { position: relative; outline: 2px dashed var(--accent); outline-offset: 4px; }
+.figtr-hint {
+  position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; pointer-events: none;
+  border-radius: 4px; background: color-mix(in srgb, var(--surface) 72%, transparent);
+  color: var(--accent); font: 600 13px/1.4 var(--ui);
 }
-.figtr-toolbar-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.figtr-summary { color: var(--ink-2); }
-.figtr-tip { margin: 0; font-size: 11.5px; color: var(--ink-3); }
-.figtr-status { margin: 0; font-size: 12px; color: var(--accent); }
-.figtr-status.err { color: var(--danger); }
-.figtr-empty { margin: 24px 16px; text-align: center; font: 13px/1.6 var(--ui); color: var(--ink-3); }
-
-/* 卡片选中与拖拽反馈 */
-.dock-gallery-entry { transition: background-color .15s ease, box-shadow .15s ease; border-radius: 6px; }
-.dock-gallery-entry.figtr-selected {
-  margin: 0 8px; padding: 14px 8px;
-  background: color-mix(in srgb, var(--accent) 5%, transparent);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-.dock-gallery-entry.figtr-over,
-.dock-resource > .media-preview.figtr-over {
-  background: var(--accent-soft);
-  outline: 1.5px dashed var(--accent);
-  outline-offset: -4px;
-}
-
-/* 译图操作行 */
-.figtr-controls {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  margin-top: 8px; padding-top: 8px;
-  border-top: 1px dashed var(--rule);
-  font: 12px/1.4 var(--ui);
-}
-.figtr-controls .grow { flex: 1; }
-.figtr-meta { font-size: 11.5px; color: var(--ink-3); }
-.figtr-badge {
-  display: inline-flex; align-items: center;
-  padding: 1px 7px; border-radius: 999px;
-  font: 11px/1.55 var(--ui);
-  background: var(--bg); color: var(--ink-2); border: 1px solid var(--rule);
-}
-.figtr-badge.manual { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
-.figtr-badge.auto { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink-2); }
-.figtr-badge.stale { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
-
-/* 待保存译图预览区 */
-.figtr-draft {
-  margin-top: 8px; padding: 8px;
-  border-radius: 6px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  background: var(--accent-soft);
-  display: flex; flex-direction: column; gap: 8px;
-}
-.figtr-draft-preview {
-  display: flex; align-items: center; justify-content: center;
-  background: var(--surface, #fff); border: 1px solid var(--rule); border-radius: 4px;
-  padding: 6px; max-height: 220px; overflow: hidden;
-}
-.figtr-draft-preview img { max-width: 100%; max-height: 206px; width: auto; height: auto; object-fit: contain; background: #fff; }
-.figtr-draft-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font: 12px/1.4 var(--ui); }
-.figtr-draft-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; color: var(--ink); }
-.figtr-draft-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+.figtr-busy img { opacity: .45; transition: opacity .2s; }
+.figtr-busy { cursor: progress; }
