@@ -228,7 +228,7 @@
 
   /* 所有跳转都用这个：目标放在屏幕正中（比一屏还高的才顶到上面），不被顶栏挡住 */
   let cancelCentering = null;
-  PR.centerOn = function (el, instant) {
+  PR.centerOn = function (el, instant, savedTop) {
     if (cancelCentering) cancelCentering();
     // Deferred blocks change height during a long scroll. Keep the destination
     // laid out and measure again after scrolling and late image/layout changes.
@@ -239,7 +239,8 @@
     const destination = () => {
       const r = rectOf(el), bar = (PR.$("#bar") || {}).offsetHeight || 0;
       const room = innerHeight - bar;
-      const delta = r.height > room * 0.85 ? r.top - bar - 16 : r.top - bar - (room - r.height) / 2;
+      const delta = savedTop != null ? r.top - savedTop :
+        r.height > room * 0.85 ? r.top - bar - 16 : r.top - bar - (room - r.height) / 2;
       return Math.max(0, Math.min(document.documentElement.scrollHeight - innerHeight, scrollY + delta));
     };
     function align() {
