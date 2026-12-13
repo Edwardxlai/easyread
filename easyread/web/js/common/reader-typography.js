@@ -31,21 +31,23 @@
   PR.readingFontField = function (prefs, latin = false) {
     const local = latin ? prefs.latinFont : prefs.font === "custom" && prefs.customFont;
     const sans = prefs.font === "sans";
-    const value = local ? PR.esc(local) : latin ? PR.t("跟随正文") : sans ? PR.t("黑体") : PR.t("宋体");
+    const text = local || (latin ? PR.t("跟随正文") : sans ? PR.t("黑体") : PR.t("宋体"));
+    const value = PR.esc(text);
     const key = local ? "local:" + value : latin ? "inherit" : sans ? "sans" : "serif";
     const label = latin ? PR.t("西文与数字") : PR.t("字体");
     return '<span class="font-choice"><input class="input reading-font" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" ' +
-      'aria-label="' + label + '" placeholder="' + PR.t("搜索字体") + '" autocomplete="off" spellcheck="false" ' +
+      'aria-label="' + PR.esc(label) + '" placeholder="' + PR.esc(PR.t("搜索字体")) + '" autocomplete="off" spellcheck="false" ' +
       (latin ? 'data-latin ' : '') + 'data-choice="' + key + '" value="' + value + '" title="' + value + '">' +
-      '<span class="font-caption" aria-hidden="true">' + PR.fontCaption(local || value) + '</span></span>';
+      '<span class="font-caption" aria-hidden="true">' + PR.fontCaption(text) + '</span></span>';
   };
 
   // 即使选中的西文字体也含汉字，仍由正文字体绘制中日韩文字和标点。
   const latinFaces = new Map();
   function latinFamily(name) {
+    if (typeof FontFace !== "function" || !document?.fonts) return CSS.escape(name);
     if (!latinFaces.has(name)) {
       const family = "EasyReadLatin" + latinFaces.size;
-      const face = new FontFace(family, 'local("' + CSS.escape(name) + '")', {
+      const face = new FontFace(family, "local(" + JSON.stringify(name) + ")", {
         unicodeRange: "U+0020-007E, U+00A0-024F, U+0300-036F, U+1E00-1EFF",
       });
       document.fonts.add(face);
