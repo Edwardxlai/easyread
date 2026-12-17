@@ -2,10 +2,8 @@
   "name": "easyread-desktop",
   "version": "1.5.3",
   "description": "EasyRead desktop application powered by Electron",
-  "author": {
-    "name": "Edwardxlai",
-    "email": "edwardxlaime@gmail.com"
-  },
+  "author": "Edwardxlai",
+  "homepage": "https://edwardxlai.github.io/easyread/",
   "desktopName": "easyread.desktop",
   "main": "electron/main.cjs",
   "private": true,
@@ -125,6 +123,8 @@
       "category": "Office"
     },
     "deb": {
+      "maintainer": "Edwardxlai <130557749+Edwardxlai@users.noreply.github.com>",
+      "publish": null,
       "artifactName": "EasyRead-${version}.deb"
     }
   },
