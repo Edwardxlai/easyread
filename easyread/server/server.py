@@ -42,6 +42,12 @@ def _safe(base: Path, rel: str) -> Path | None:
     return target if target.is_relative_to(base.resolve()) and target.is_file() else None
 
 
+def _figure_settings(cfg):
+    options = cfg.get("figure_images") or {}
+    return {"figure_images_enabled": options.get("enabled") is True,
+            "figure_provider": options.get("provider", "codex")}
+
+
 class App:
     def __init__(self, cfg: dict):
         self.lib = Library(config.library_dir(cfg))
@@ -244,7 +250,7 @@ class Handler(BaseHTTPRequestHandler):
                 cfg = config.load()
                 state = {**{n: ws.load(n) for n in ("paper", "discussion", "reader", "layout", "item", "job")},
                          "versions": versions, "token": app.token, "id": ws.id, "library_status": app.location.status,
-                         "engine": cfg.get("engine"), "figure_images_enabled": (cfg.get("figure_images") or {}).get("enabled") is True}
+                         "engine": cfg.get("engine"), **_figure_settings(cfg)}
                 self._json(200, state)
                 # Existing layout is usable immediately. Upgrade only after the
                 # response has been sent; polling picks up the new layout/crops.
@@ -258,7 +264,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if action == "versions":
                 return self._json(200, {**ws.versions(), "library_status": app.location.status,
-                                        "figure_images_enabled": (config.load().get("figure_images") or {}).get("enabled") is True})
+                                        **_figure_settings(config.load())})
             if action == "chat":
                 return self._json(200, {"threads": chat_store.threads(ws), **chat_models.listing(config.load()), "limits": usage.latest()})
             if action == "answer-templates":
@@ -283,6 +289,14 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/p/"):
             _, _, pid, rel = path.split("/", 3)
             ws = lib.ws(pid)
+            if ws and rel == "figure-view":
+                from ..pdf.figure_layers import variant
+                try:
+                    body, mime = variant(ws, parse_qs(url.query))
+                except Exception:
+                    log.debug("High resolution figure unavailable", exc_info=True)
+                    return self._json(404, {"error": "Figure unavailable"})
+                return self._send(200, body, mime, cache=True)
             if ws and rel == "source.html" and (ws.load("paper") or {}).get("meta", {}).get("source_type") == "web":
                 return self._file(ws.root / "source.html", ctype="text/html; charset=utf-8")
             if ws and re.fullmatch(r"extract/page-[0-9]{3,6}\.chars\.json", rel):

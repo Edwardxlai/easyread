@@ -56,3 +56,15 @@ test("changing image endpoints does not carry a key typed for the old service", 
   assert.equal(state.cfg.figure_images.base_url, url.value);
   assert.equal(state.cfg.figure_images.api_key, '');
 });
+
+test('in-place translation can be selected without changing the saved image provider', () => {
+  const output = {dataset: {}, value: 'inline', matches: s => s === '[data-figure-output]'};
+  const PR = {settingsTabs: {}, $: () => ({addEventListener() {}}), $$: () => [], saveModelSettings() {}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../easyread/web/js/common/settings-chat.js'), 'utf8'), {window: {PR}});
+  const state = {cfg: {figure_images: {enabled: false, provider: 'api'}}};
+  PR.settingsTabs.chat.change({target: output}, state);
+  assert.deepEqual(state.cfg.figure_images, {enabled: true, inline: true, provider: 'api'});
+  output.value = 'image';
+  PR.settingsTabs.chat.change({target: output}, state);
+  assert.deepEqual(state.cfg.figure_images, {enabled: true, inline: false, provider: 'api'});
+});

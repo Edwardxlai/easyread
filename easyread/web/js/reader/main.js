@@ -4,6 +4,7 @@
   const S = PR.state;
   const body = document.body;
   PR.on("settings-saved", state => {
+    S.figure_provider = state.cfg.figure_images?.provider;
     const enabled = state.cfg.figure_images?.enabled === true;
     if (S.figure_images_enabled !== enabled) {
       S.figure_images_enabled = enabled;

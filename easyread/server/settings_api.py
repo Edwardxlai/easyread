@@ -38,6 +38,8 @@ def save_config(patch: dict) -> dict:
             raise ValueError("figure_images must be an object")
         if "enabled" in options and type(options["enabled"]) is not bool:
             raise ValueError("figure_images.enabled must be a boolean")
+        if "inline" in options and type(options["inline"]) is not bool:
+            raise ValueError("figure_images.inline must be a boolean")
         if "provider" in options and options["provider"] not in ("codex", "api"):
             raise ValueError("figure_images.provider must be codex or api")
         for key in ("base_url", "api_key", "model"):

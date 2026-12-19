@@ -58,6 +58,16 @@ When a sentence crosses a batch boundary, the first batch finishes it and the se
 
 Papers are translated one at a time by default, with parallel batches still available within each paper. In Settings → Models → Translation, choose 1–4 concurrent papers and restart EasyRead to apply. Paper concurrency multiplies batch concurrency, increasing memory use and the risk of model rate limits; keeping the default of one paper is recommended. See the [configuration notes](paper-concurrency.md).
 
+### Zoom and translate figures
+
+Open a figure in the paper or sidebar to zoom. EasyRead renders sharper details from the original PDF on demand. Raster photos retain their original resolution. Offline HTML and papers without a local PDF use the saved image.
+
+In Settings → Models → Translation, choose **Translate in place** to translate future PDF figures automatically. EasyRead positions labels using the PDF text and reuses matching translations. Missing labels use the paper translation model, which may consume its quota. Text-only models work. Scanned or outlined text has no selectable labels. If translation fails, EasyRead keeps the original and available text without calling an image generator.
+
+When either in-place translation or image generation is enabled, use the paper action to fill missing or outdated figures, or the figure button or context menu to redo one. Manual actions and retries ask you to choose in-place translation or the configured image generator. Cancel to send nothing. This choice leaves your settings and paper text unchanged.
+
+Hover over a translated label to see the original. In the enlarged view, tap a label, switch versions or hold Space to compare without moving the view. Offline HTML retains these controls.
+
 ## Install
 
 **Easiest: download the installer** (no Python needed). From [Releases](https://github.com/Edwardxlai/easyread/releases/latest):

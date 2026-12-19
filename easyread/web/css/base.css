@@ -177,7 +177,7 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; line-height:
 .confirm .cf-title { font-size: 14px; font-weight: 600; line-height: 1.45; }
 .confirm .cf-body { margin-top: 5px; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
 .confirm .cf-input { width: 100%; margin-top: 10px; box-sizing: border-box; }
-.confirm .cf-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.confirm .cf-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .btn.danger-fill { background: var(--danger); color: #fff; }
 .btn.danger-fill:hover { background: var(--danger); opacity: .9; }
 .menu-list button, .menu-list a { display: flex; align-items: center; gap: 9px; width: 100%; height: 32px; padding: 0 10px; border-radius: 7px; font-size: 13.5px; color: var(--ink-2); text-align: left; text-decoration: none; }
