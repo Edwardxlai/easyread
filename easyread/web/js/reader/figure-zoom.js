@@ -2,25 +2,32 @@
 (function (PR) {
   "use strict";
   const selector = "#paper .figure-media img, .media-preview .media-image img";
+  let detail, baseWidth, baseHeight;
   let dialog, image, viewport, label, origin, scale = 1, drag, suppressClick = 0;
   function setScale(next, center) {
-    if (!image.naturalWidth) return;
+    if (!baseWidth) return;
     const old = scale;
     const x = (viewport.scrollLeft + viewport.clientWidth / 2) / old;
     const y = (viewport.scrollTop + viewport.clientHeight / 2) / old;
     scale = Math.max(.05, Math.min(4, next));
-    image.style.width = Math.round(image.naturalWidth * scale) + "px";
-    image.style.height = Math.round(image.naturalHeight * scale) + "px";
+    image.style.width = Math.round(baseWidth * scale) + "px";
+    image.style.height = Math.round(baseHeight * scale) + "px";
     label.textContent = Math.round(scale * 100) + "%";
     if (center) { viewport.scrollLeft = 0; viewport.scrollTop = 0; }
     else {
       viewport.scrollLeft = x * scale - viewport.clientWidth / 2;
       viewport.scrollTop = y * scale - viewport.clientHeight / 2;
     }
+    detail?.update();
   }
   function fit() {
-    setScale(Math.min(1, (viewport.clientWidth - 24) / image.naturalWidth,
-      (viewport.clientHeight - 24) / image.naturalHeight), true);
+    if (!image.naturalWidth) return;
+    if (!baseWidth) {
+      baseWidth = image.naturalWidth;
+      baseHeight = image.naturalHeight;
+    }
+    setScale(Math.min(1, (viewport.clientWidth - 24) / baseWidth,
+      (viewport.clientHeight - 24) / baseHeight), true);
   }
   function create() {
     dialog = document.createElement("dialog");
@@ -38,7 +45,8 @@
     image = dialog.querySelector("img");
     viewport = dialog.querySelector(".figure-viewer-scroll");
     label = dialog.querySelector(".figure-viewer-scale");
-    image.onload = fit;
+    detail = PR.figureDetail?.(dialog, image, viewport);
+    image.onload = () => { if (!baseWidth && dialog.open) fit(); };
     image.onerror = () => { dialog.close(); PR.toast(PR.t("图片未能加载，请查看原页")); };
     dialog.addEventListener("close", () => { drag = null; origin?.focus({ preventScroll: true }); });
     dialog.addEventListener("click", e => {
@@ -72,6 +80,8 @@
   function open(source) {
     if (!dialog) create();
     origin = source;
+    baseWidth = baseHeight = 0;
+    detail?.start(source);
     image.alt = source.alt || PR.t("查看图片");
     image.src = source.currentSrc || source.src;
     scale = 1;
@@ -106,6 +116,7 @@
       // Reader shortcuts must not run underneath the modal; Tab stays native.
       e.stopImmediatePropagation();
       if (e.key === "Escape") { e.preventDefault(); dialog.close(); }
+      else if (e.key === " ") { e.preventDefault(); detail?.compare(true); }
       else if (["+", "=", "-", "0"].includes(e.key)) {
         e.preventDefault();
         if (e.key === "0") fit(); else setScale(scale * (e.key === "-" ? .8 : 1.25));

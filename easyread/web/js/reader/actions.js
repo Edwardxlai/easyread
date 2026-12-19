@@ -156,8 +156,17 @@
     if (["queued", "running"].includes((S.job || {}).state)) return PR.toast(PR.t("这篇论文已有任务在排队或运行，请等它结束，或先取消再重试。"));
     submittingImages = true;
     try {
+      const provider = S.figure_provider === "api" ? "api" : "codex";
+      const choice = await PR.confirm({
+        title: ids ? PR.t("选择图片翻译方式") : PR.t("为本文补齐译图"),
+        body: PR.t("原位翻译使用正文翻译模型，保留图形和照片。生图会重绘整张图。本次选择不改变设置。"),
+        ok: PR.t("原位翻译"),
+        alt: provider === "api" ? PR.t("图片 API（单独计费）") : PR.t("Codex 生图（订阅额度）"),
+      });
+      if (!choice || !S.figure_images_enabled) return;
+      const method = choice === "alt" ? provider : "inline";
       if (PR.flushPending && !await PR.flushPending()) throw new Error(PR.t("请先保存文字修改，再生成译图"));
-      await PR.api("/api/p/" + PR.pid + "/figure-images", {method: "POST", body: {...(ids ? {ids} : {}), force}});
+      await PR.api("/api/p/" + PR.pid + "/figure-images", {method: "POST", body: {...(ids ? {ids} : {}), force, method}});
       PR.toast(PR.t("已开始生成译图，正文和笔记保持不变"));
       await PR.poll();
     } catch (error) { PR.toast(error.message); }
