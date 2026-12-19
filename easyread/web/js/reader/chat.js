@@ -17,7 +17,7 @@
   const imageDraft = PR.createChatImages(st, panel, render, () => focusInput());
   const imagesHtml = imageDraft.html;
   const fileDraft = PR.createChatDocuments(st, panel, render, imageDraft.add);
-  const references = PR.createChatReferences(st, panel, render, () => focusInput(), files => fileDraft.add(files));
+  const references = PR.createChatReferences(st, panel, renderReferences, () => focusInput(), files => fileDraft.add(files));
   const addRef = references.add;
   const composer = PR.createChatComposer(st, text => send(text));
   const reading = PR.chatReading;
@@ -163,6 +163,16 @@
     return '<div class="ch-empty">' + PR.logo("hero") + "<b>" + PR.t("边读边问") + "</b><p>" + PR.t("直接提问参考论文正文，长文按段节选。选中文字提问时，只附引用段落和相邻内容。") + "</p>" +
       '<div class="chips">' + sug.map((q) => '<button data-c="suggest">' + PR.esc(q) + "</button>").join("") + "</div></div>";
   }
+  function referenceChips() {
+    return st.refs.length ? '<div class="ch-chips">' + st.refs.map(references.chip).join("") + '</div>' : "";
+  }
+  function renderReferences() {
+    // 引用只改草稿，保留正在阅读的消息列表及其滚动位置。
+    const compose = PR.$("#chatpanel .ch-compose");
+    if (!compose) return render();
+    compose.querySelector(".ch-chips")?.remove();
+    if (st.refs.length) compose.insertAdjacentHTML("afterbegin", referenceChips());
+  }
   function composerHtml() {
     if (!PR.canChat()) {
       const repo = (S.demo && S.demo.repo) || "https://github.com/Edwardxlai/easyread";
@@ -170,7 +180,6 @@
         '<a class="btn sm accent" href="' + repo + '" target="_blank" rel="noopener">' + PR.t("去 GitHub 安装 ↗") + "</a></div>";
     }
     const m = modelOf(st.model);
-    const chips = st.refs.map(references.chip).join("");
     const menu = st.menuOpen ? '<div class="ch-menu">' + st.models.map((x) => '<button data-c="model" data-m="' + PR.esc(x.id) + '" class="' + (x.id === st.model ? "on" : "") + '"' + (x.ready === false ? ' disabled title="' + PR.esc(x.hint) + '"' : "") + ">" +
       "<b>" + PR.esc(x.label) + (x.id === st.model ? '<span class="ch-model-check">✓</span>' : '') + "</b><small>" + PR.esc(x.ready === false ? x.hint : [x.source, x.id === st.def ? PR.t("默认") : ""].filter(Boolean).join(" · ")) + "</small></button>").join("") +
       PR.chatEffort.section(st, m) + '<hr><button data-c="manage">' + PR.icon("gear", "sm") + PR.t("管理模型…") + "</button></div>" : "";
@@ -179,7 +188,7 @@
     const attach = '<input id="chatFileInput" type="file" accept=".pdf,.txt,.md,.png,.jpg,.jpeg,.webp" multiple hidden>' +
       '<button type="button" class="ch-pill" data-c="attach" title="' + PR.t("选择或拖入 PDF、TXT、Markdown 或图片") + '"' +
       (st.streaming || st.fileLoading || st.imageLoading ? ' disabled' : '') + '>' + PR.t("附件") + '</button>';
-    return '<div class="ch-compose" data-drop-file="' + PR.t("松开以添加附件") + '" data-drop-quote="' + PR.t("松开以引用选段") + '">' + (chips ? '<div class="ch-chips">' + chips + "</div>" : "") +
+    return '<div class="ch-compose" data-drop-file="' + PR.t("松开以添加附件") + '" data-drop-quote="' + PR.t("松开以引用选段") + '">' + referenceChips() +
       fileDraft.html(st.documents, true) + (fileStatus ? '<div class="ch-attach-status" role="status">' + PR.esc(fileStatus) + '</div>' : '') +
       imagesHtml(st.images, true) + (imageStatus ? '<div class="ch-attach-status" role="' + (st.imageError ? 'alert' : 'status') + '">' + PR.esc(imageStatus) + '</div>' : '') +
       '<button class="ch-pill ch-scope" type="button" data-c="scope" aria-haspopup="dialog"' + (st.streaming ? " disabled" : "") + '>' +
@@ -342,7 +351,7 @@
     if (c === "send") return send(composer.read());
     if (c === "stop" && st.streaming) return st.streaming.ctrl.abort();
     if (c === "suggest") return send(b.textContent);
-    if (c === "unref") { st.refs.splice(+b.dataset.i, 1); return render(); }
+    if (c === "unref") { st.refs.splice(+b.dataset.i, 1); return renderReferences(); }
     if (c === "go") return PR.jumpTo("b-" + b.dataset.anchor);
     if ((c === "rename" || c === "del") && st.streaming) return PR.toast(PR.t("请先停止当前回答，再修改对话"));
     if (c === "rename" && row) {
