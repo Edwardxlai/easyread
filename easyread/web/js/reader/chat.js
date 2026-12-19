@@ -20,6 +20,7 @@
   const references = PR.createChatReferences(st, panel, render, () => focusInput(), files => fileDraft.add(files));
   const addRef = references.add;
   const composer = PR.createChatComposer(st, text => send(text));
+  const reading = PR.chatReading;
   function resetAttachments() { imageDraft.reset(); fileDraft.reset(); }
 
   PR.canChat = () => PR.store.mode === "server";
@@ -54,14 +55,18 @@
   }
   async function loadChat(modelsOnly) {
     if (!PR.canChat()) {
-      st.threads = (S.chat && S.chat.threads) || []; st.cur = st.cur || (st.threads[0] || {}).id || null; st.loaded = true;
+      st.threads = (S.chat && S.chat.threads) || [];
+      st.cur = st.cur || reading.last(st.threads) || st.threads[0]?.id || null; st.loaded = true;
       st.answerStyle = styleOfThread(thread());
       return;
     }
     try {
       const d = await PR.api("/api/p/" + PR.pid + "/chat");
       // 设置变更只刷新模型，不能覆盖尚未发送的模式或正在流式回答的对话。
-      if (!modelsOnly) st.threads = d.threads || [];
+      if (!modelsOnly) {
+        st.threads = d.threads || [];
+        if (!st.loaded) st.cur = reading.last(st.threads);
+      }
       defaultStyle = styles.configure(d.answer_prompts);
       st.answerStyle = !st.cur && !pickedStyle ? defaultStyle : styles.resolve(st.answerStyle);
       st.models = d.models || []; st.def = d.default; st.limits = d.limits || null;
@@ -69,7 +74,7 @@
       if (!st.model || !st.models.some((m) => m.id === st.model)) st.model = st.def;
       if (!modelsOnly) {
         if (st.cur && !st.threads.some((t) => t.id === st.cur)) st.cur = null;
-        if (st.cur) { st.scope = lastScope(thread()); st.answerStyle = styleOfThread(thread()); st.chatOptions = { ...(thread().chat_options || {}) }; }
+        if (st.cur) selectThread(thread());
       }
       st.loaded = true;
     } catch (e) { PR.toast(PR.t("读不到对话记录：{msg}", { msg: PR.esc(e.message) })); }
@@ -88,6 +93,12 @@
     return papers.length ? {papers} : null;
   }
   const thread = () => st.threads.find((t) => t.id === st.cur) || null;
+  function selectThread(t) {
+    if (t.model && st.models.some(m => m.id === t.model)) st.model = t.model;
+    st.answerStyle = styleOfThread(t);
+    st.scope = lastScope(t);
+    st.chatOptions = { ...t.chat_options }; st.effortOpen = false;
+  }
   const modelOf = (id) => st.models.find((m) => m.id === id) || st.models[0] || { label: PR.t("模型") };
 
   function markCounts() {
@@ -179,15 +190,14 @@
       (st.usageOpen ? PR.usagePop(st.limits, thread() && thread().messages) : "") + (st.streaming ? '<button class="ch-send stop" data-c="stop" title="' + PR.t("停止") + '">' + PR.icon("stop", "sm") + "</button>"
         : '<button class="ch-send" data-c="send" title="' + PR.t("发送（Enter）；换行用 Shift+Enter") + '">' + PR.icon("arrowUp", "sm") + "</button>") + "</div></div>";
   }
-  function render() {
+  function render(startTurn = false) {
     const el = panel();
     if (!el) return;
+    reading.remember();
     st.draft = composer.read();
     const t = thread();
     const msgs = t ? t.messages || [] : [];
-    el.innerHTML = headHtml() + '<div class="ch-scroll" id="chatList">' + (msgs.length ? msgs.map(msgHtml).join("") : st.loaded ? emptyHtml() : '<p class="hint" style="padding:20px">' + PR.t("加载中…") + "</p>") + "</div>" + composerHtml();
-    const box = PR.$("#chatList");
-    box.scrollTop = box.scrollHeight;
+    el.innerHTML = headHtml() + '<div class="ch-view"><div class="ch-scroll" id="chatList">' + (msgs.length ? msgs.map(msgHtml).join("") : st.loaded ? emptyHtml() : '<p class="hint" style="padding:20px">' + PR.t("加载中…") + "</p>") + "</div></div>" + composerHtml();
     const styleMenu = PR.$(".ch-style-menu");
     if (styleMenu?.offsetParent) {
       const trigger = PR.$('[data-c="style"]');
@@ -195,13 +205,13 @@
       styleMenu.style.left = Math.max(8, Math.min(trigger.offsetLeft, rightLimit)) + "px";
     }
     composer.mount(PR.$("#chatInputHost"));
+    reading.mount(PR.$("#chatList"), t, startTurn === true, st.loaded);
   }
   function renderLive() {
     const node = st.streaming && PR.$("#chatList .cm.ai:last-child .body");
     if (!node) return;
     node.innerHTML = st.streaming.msg.content ? PR.chatSources.body(st.streaming.msg) : '<p class="thinking"><i></i><i></i><i></i></p>';
-    const box = PR.$("#chatList");
-    if (box.scrollHeight - box.scrollTop - box.clientHeight < 160) box.scrollTop = box.scrollHeight;
+    reading.follow();
   }
   const renderLiveSoon = PR.throttle(renderLive, 60);
 
@@ -240,7 +250,7 @@
     st.draft = ""; st.listOpen = false; st.menuOpen = false; st.effortOpen = false;
     composer.write("");
     if (noteId) { PR.asking.add(noteId); PR.renderMargin(); }
-    render();
+    render(true);
     try {
       const res = await fetch("/api/p/" + PR.pid + "/chat", {
         method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json", "X-Token": PR.token || "" },
@@ -285,6 +295,7 @@
     if (noteId) { PR.asking.delete(noteId); setTimeout(() => PR.poll && PR.poll(), 300); }
     if (!only && !msg.error) st.refs = [];
     render();
+    reading.pause();
   }
 
   /* ---------- 事件 ---------- */
@@ -348,7 +359,8 @@
       if (!t.local) await PR.api("/api/p/" + PR.pid + "/chat/delete", { method: "POST", body: { thread: t.id } });
       st.threads = st.threads.filter((x) => x !== t);
       if (st.cur === t.id) { resetAttachments(); st.cur = null; st.scope = null; st.answerStyle = defaultStyle; pickedStyle = false; }
-      return render();
+      render();
+      return reading.forget(t);
     }
     const card = b.closest(".cm.ai");
     const m = card && thread() && thread().messages.find((x) => x.id === card.dataset.id);
@@ -366,11 +378,7 @@
     if (!row || e.target.closest("[data-c]") || st.streaming) return;
     if (st.cur !== row.dataset.t) resetAttachments();
     st.cur = row.dataset.t; st.listOpen = false;
-    const t = thread();
-    if (t && t.model && st.models.some((m) => m.id === t.model)) st.model = t.model;
-    st.answerStyle = styleOfThread(t);
-    st.scope = lastScope(t);
-    st.chatOptions = { ...((t && t.chat_options) || {}) }; st.effortOpen = false;
+    selectThread(thread());
     render();
   });
   document.addEventListener("keydown", (e) => {
