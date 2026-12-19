@@ -12,6 +12,17 @@ module.exports = async function chatComposer(page) {
   };
   await page.press('#chatInput', 'ControlOrMeta+a');
   await page.press('#chatInput', 'Backspace');
+  const placeholder = () => page.evaluate(() => getComputedStyle(document.getElementById('chatInput'), '::before').content);
+  const emptyHint = await placeholder();
+  assert.match(emptyHint, /输入问题/);
+  for (const line of ['第一行', '第二行', '第三行']) {
+    if (line !== '第一行') await page.press('#chatInput', 'Shift+Enter');
+    await page.keyboard.insertText(line);
+    assert.equal(await placeholder(), 'none', 'No placeholder over ' + line);
+  }
+  await page.press('#chatInput', 'ControlOrMeta+a');
+  await page.press('#chatInput', 'Backspace');
+  assert.equal(await placeholder(), emptyHint);
   await paste(String.raw`请解释 $\frac{a+b}{c}$ 和 \(\alpha_i^2\)。`);
   assert.equal(await page.evaluate(() => document.querySelectorAll('#chatInput .katex').length), 2);
   const copied = await page.evaluate(() => {
