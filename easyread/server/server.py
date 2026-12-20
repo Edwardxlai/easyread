@@ -77,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
     def _file(self, path: Path | None, cache=False, ctype=None):
         if not path:
             return self._json(404, {"error": "not found"})
-        ctype = ctype or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        ctype = ctype or ("text/javascript" if path.suffix == ".mjs" else mimetypes.guess_type(path.name)[0]) or "application/octet-stream"
         if ctype.startswith("text/") or ctype.endswith("javascript"):
             ctype += "; charset=utf-8"
         self._send(200, path.read_bytes(), ctype, cache)
@@ -112,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError(tr("文件太大"))
         return self.rfile.read(n) if n else b""
 
-    def _import_result(self, ws, fresh, translate_after, scope, read=False, model="", target="", translation_extra="", citation=None, category="", interactive=False):
+    def _import_result(self, ws, fresh, translate_after, scope, read=False, model="", target="", translation_extra="", citation=None, category="", interactive=False, native_pdf=False):
         fw = getattr(self.app, "folder_watch", None)
         added_cat = fw.apply_import_category(ws, category) if fw else False
         # A failed first preparation still leaves a library entry. Re-importing
@@ -120,6 +120,11 @@ class Handler(BaseHTTPRequestHandler):
         paper = ws.load("paper") or {}
         job = ws.load("job") or {}
         active = job.get("state") in ("queued", "running")
+        if native_pdf and not translate_after and not active and not paper.get("blocks") and paper.get("meta", {}).get("pdf"):
+            # No page images, layout extraction or model job. A later translation
+            # still goes through the normal preparation path (meta.pages absent).
+            ws.update("paper", lambda data: data["meta"].update(native_pdf=True))
+            return self._json(200, {"id": ws.id, "new": fresh, "queued": False})
         queued = fresh or (not paper.get("meta", {}).get("pages") and not active)
         if not queued and added_cat and translate_after and not read and fw and fw.maybe_translate_joined(ws, [category]):
             return self._json(200, {"id": ws.id, "new": fresh, "queued": True})
@@ -359,14 +364,14 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("这篇文献正在生成 PDF，不能重复上传")
             ws, fresh = lib.create_from_pdf(data, q.get("name", "paper.pdf"), keep_filename=q.get("keep_filename") == "1")
             return self._import_result(ws, fresh, q.get("translate", "1") == "1", q.get("scope"),
-                                       read=q.get("read") == "1", model=q.get("model", ""), target=q.get("target", ""),
+                                       native_pdf=q.get("native_pdf") == "1", read=q.get("read") == "1", model=q.get("model", ""), target=q.get("target", ""),
                                        translation_extra=q.get("translation_extra", ""), category=q.get("category", "") if q.get("babeldoc") != "1" else "")
         if path in ("/api/import-url", "/api/import-arxiv"):
             body = json.loads(self._body() or b"{}")
             kind = body.get("kind", "auto")
             ws, fresh = lib.import_reference(body.get("ref", ""), kind)
             return self._import_result(ws, fresh, bool(body.get("translate", True)), body.get("scope"),
-                                       read=bool(body.get("read")), model=str(body.get("model") or ""), target=str(body.get("target") or ""),
+                                       native_pdf=body.get("native_pdf") is True, read=bool(body.get("read")), model=str(body.get("model") or ""), target=str(body.get("target") or ""),
                                        translation_extra=body.get("translation_extra", ""), category=str(body.get("category") or ""), interactive=kind == "interactive")
         if path in settings_api.POST:  # 设置页：保存配置、模型名单、试一下、取模型列表
             return self._json(200, settings_api.POST[path](json.loads(self._body() or b"{}")))

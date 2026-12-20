@@ -124,6 +124,7 @@
     const seen = new Set(), miss = new Set();  // 跨段的划线有一段找不到就算丢了
     for (const { id, p, attrs } of items) {
       if (onlyBlock && p.anchor !== onlyBlock) continue;
+      if (PR.blockById?.[p.anchor]?.type === "pdf" && !zhFor(p)) continue; // Page outside the render window.
       seen.add(id);
       const at = locate(p);
       if (!at) { miss.add(id); continue; }

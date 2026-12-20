@@ -25,6 +25,7 @@
   };
 
   function sectionOf(id) {
+    if (/^pdf-\d+$/.test(id)) return PR.t("原文第 {n} 页", { n: id.slice(4) });
     let cur = null;
     for (const b of S.paper.blocks || []) {
       if (b.type === "heading" || b.type === "references") cur = b;
@@ -93,7 +94,7 @@
       h += '<div class="np-filters">' + chips + '</div><div class="np-list">';
       let lastSec = null;
       for (const it of list) {
-        const sec = it.anchor === "head" ? PR.t("论文开头") : PR.t("第 {page} 页", { page: (PR.blockById[it.anchor] || {}).page }) + " · " + sectionOf(it.anchor);
+        const sec = it.anchor === "head" ? PR.t("论文开头") : /^pdf-\d+$/.test(it.anchor) ? sectionOf(it.anchor) : PR.t("第 {page} 页", { page: (PR.blockById[it.anchor] || {}).page }) + " · " + sectionOf(it.anchor);
         if (sec !== lastSec) { h += '<div class="np-sec">' + PR.esc(sec) + "</div>"; lastSec = sec; }
         h += PR.cardHtml(it, editing).replace('<div class="card ', '<div tabindex="0" aria-current="' + (itemId(it) === active) + '" title="' + PR.t("点击定位正文，编辑请点编辑按钮") + '" class="card ');
       }

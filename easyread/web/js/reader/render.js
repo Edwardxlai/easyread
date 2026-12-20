@@ -40,7 +40,7 @@
     if (b.type === "list") return (Array.isArray(b.items) ? b.items : []).map((_, i) => b.id + "#" + i);
     if (b.type === "table") return [b.id + "#caption"];
     if (b.type === "figure") return [b.id + "#caption"].concat(b.image_zh || b.image_en ? [b.id + "#image"] : []);
-    if (b.type === "math" || b.type === "references" || b.type === "note") return [];
+    if (b.type === "pdf" || b.type === "math" || b.type === "references" || b.type === "note") return [];
     return [b.id];
   };
 
@@ -244,7 +244,7 @@
     return '<header class="paper-head" id="b-head" data-id="head">' + (kicker ? '<div class="kicker">' + kicker + "</div>" : "") +
       "<h1>" + PR.titleHtml(m.title_zh || m.title_en || PR.t("（正在识别标题）")) + "</h1>" +
       (m.title_zh && m.title_en && m.title_zh !== m.title_en ? '<p class="title-en" lang="' + (m.target === "en" ? "" : "en") + '">' + PR.titleHtml(m.title_en) + "</p>" : "") +
-      (by ? '<p class="byline">' + by + "</p>" : "") + '<p class="scope">' + scope + "</p>" + figureJobsHtml() + creditHtml() + "</header>";
+      (by ? '<p class="byline">' + by + "</p>" : "") + (PR.nativePdfActive?.() ? "" : '<p class="scope">' + scope + "</p>") + figureJobsHtml() + creditHtml() + "</header>";
   }
 
   function figureJobsHtml() {
@@ -343,9 +343,9 @@
     const chunks = defer && PR.openPaperChunks(sections.map(entry => entry.block), range);
     if (defer) html += chunks ? chunks.html : range(0, sections.length);
     if (missingReferences) html += sectionHtml(missingReferences, "", false);
-    PR.updatePaperHtml(PR.$("#paper"), html + pendingHtml(lastPage));
+    PR.updatePaperHtml(PR.$("#paper"), html + (PR.nativePdfHtml?.() || pendingHtml(lastPage)));
     // 一段译文都没有（只读原文）：顶栏的“译文 / 对照”没意义，藏起来
-    document.body.classList.toggle("en-only", (S.paper.blocks || []).length > 0 && !(S.paper.blocks || []).some((b) => b && PR.hasZh(b)));
+    document.body.classList.toggle("en-only", PR.nativePdfActive?.() || (S.paper.blocks || []).length > 0 && !(S.paper.blocks || []).some((b) => b && PR.hasZh(b)));
     // 译文语言决定正文字体（base.css 按 data-target 换字体）；1.3 以前译的论文没记语言，都是中文
     const target = (S.paper.meta || {}).target || ((S.paper.blocks || []).some((b) => b && PR.hasZh(b)) ? "zh" : PR.target);
     document.documentElement.dataset.target = target;

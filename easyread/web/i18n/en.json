@@ -1,4 +1,13 @@
 {
+  "原生 PDF": "Native PDF",
+  "按需显示 PDF，可划词、框选提问和记笔记，阅读不调用模型": "Read the original PDF on demand, select text, ask about a region or take notes. Reading uses no AI.",
+  "正在打开 PDF…": "Opening PDF…",
+  "无法打开 PDF，请检查文件是否损坏或加密。": "Could not open the PDF. Check whether it is damaged or encrypted.",
+  "下载原文": "Download original",
+  "框选问 AI": "Ask about a region",
+  "原生 PDF · 划词可提问或做笔记。提问会附上本页及前后各一页的文字。": "Native PDF · Select text to ask or take notes. Questions include text from the selected page and its neighbors.",
+  "本页显示失败，请重新打开 PDF。": "Could not render this page. Reopen the PDF.",
+  "取消框选": "Cancel selection",
   "粘贴链接、arXiv 编号、DOI 或论文标题": "Paste a link, arXiv ID, DOI, or paper title",
   "单句补译未返回译文": "No sentence translation was returned",
   "正文已变更，请重试单句补译": "The saved text changed. Retry the sentence repair.",

@@ -27,7 +27,7 @@
   PR.side = null;
   PR.dockVisible = key => shown.has(key);
   const owner = key => groups.findIndex(g => g.tabs.includes(key));
-  const allowed = key => (key !== "pages" || (PR.feature("pages") && PR.state.paper?.meta?.source_type !== "web")) &&
+  const allowed = key => (key !== "pages" || (PR.feature("pages") && PR.state.paper?.meta?.source_type !== "web" && (!PR.state.paper?.meta?.native_pdf || !!PR.state.paper.meta.pages?.length))) &&
     (key !== "chat" || (PR.feature("chat") && PR.chatView?.()));
   function title(key) {
     const block = PR.blockById?.[key.slice(4)];

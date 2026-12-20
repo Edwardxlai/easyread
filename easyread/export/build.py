@@ -9,6 +9,7 @@ import html as htmllib
 import json
 import mimetypes
 import re
+import tempfile
 from pathlib import Path
 
 from ..app import i18n
@@ -49,6 +50,15 @@ def build(ws: Workspace, out: Path | None = None, assets: Path | None = None, ex
     page = page.replace('<link rel="icon" href="/web/favicon.svg">', f'<link rel="icon" href="{_data_uri(WEB / "favicon.svg", "image/svg+xml")}">')
     paper = ws.load("paper")
     images = {}
+    # A single-file export cannot load the PDF.js worker from the local server.
+    # Produce the legacy fallback only on explicit export, outside the library.
+    if paper.get("meta", {}).get("native_pdf") and not paper["meta"].get("pages"):
+        from ..pdf.pdfwork import render_pages
+        with tempfile.TemporaryDirectory() as tmp:
+            pages = render_pages(ws.source_pdf, Path(tmp))
+            for p in pages:
+                images[p["img"]] = _data_uri(Path(tmp) / Path(p["img"]).name, "image/webp")
+            paper["meta"]["pages"] = pages
     done = set((paper.get("translation") or {}).get("done_pages") or []) if mobile else set()
     rels = [p["img"] for p in paper.get("meta", {}).get("pages", []) if p.get("img") and p.get("n") not in done] + [b["src"] for b in paper.get("blocks", []) if b.get("src")]
     rels += [b["translated_image"]["src"] for b in paper.get("blocks", []) if (b.get("translated_image") or {}).get("src")]

@@ -27,6 +27,23 @@ class ImportRetryTest(unittest.TestCase):
         self.lib = Library(self.root / "lib")
         self.ws, _ = self.lib.create_from_pdf(self.pdf.read_bytes(), self.pdf.name)
 
+    def test_native_pdf_skips_preparation_until_translation(self):
+        handler = object.__new__(Handler)
+        handler.app = types.SimpleNamespace(jobs=Mock())
+        handler._json = lambda code, obj: obj
+        result = handler._import_result(self.ws, True, False, "all", native_pdf=True)
+        self.assertFalse(result["queued"])
+        handler.app.jobs.enqueue.assert_not_called()
+        meta = self.ws.load("paper")["meta"]
+        self.assertTrue(meta["native_pdf"])
+        self.assertNotIn("pages", meta)
+        from easyread.library import reader_files
+        with patch.object(reader_files.threading, "Thread") as thread:
+            reader_files.prepare_later(self.ws)
+            thread.assert_not_called()
+        self.assertTrue(handler._import_result(self.ws, False, True, "all")["queued"])
+        handler.app.jobs.enqueue.assert_called_once()
+
     def test_reimport_after_cli_prepare_failure_retries(self):
         args = argparse.Namespace(source=str(self.pdf), no_translate=True)
         with patch.object(cli, "lib", return_value=self.lib), patch.object(cli, "out"), \

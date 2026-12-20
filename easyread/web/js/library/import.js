@@ -4,9 +4,10 @@
   const L = PR.lib;
   const dlg = PR.$("#importDlg");
   const SCOPES = [["all", PR.t("全文")], ["body", PR.t("正文（到参考文献为止）")], ["range", PR.t("指定页")]];
-  // 导入后做什么：翻译成中文 / 只读英文原文（模型把版面排好，不翻译）/ 只放原页图
+  // 导入后做什么：翻译成中文 / 只读英文原文（模型把版面排好，不翻译）/ 原生 PDF / 只放原页图
   const AFTER = [["translate", PR.t("翻译成"), PR.t("后台逐页翻译，随时对照原文；译成哪种语言在右边选")],
     ["read", PR.t("读英文原文"), PR.t("不翻译：模型只把公式、表格、段落排好，正文就是英文，比翻译省用量；想看译文了随时点“翻译成{lang}”", { lang: PR.targetName(PR.target) })],
+    ["native", PR.t("原生 PDF"), PR.t("按需显示 PDF，可划词、框选提问和记笔记，阅读不调用模型")],
     ["none", PR.t("先不处理"), PR.t("不用模型，阅读页先放原页图片")]];
   const BULK = 5;  // 一次超过这么多篇，先问要不要翻译
 
@@ -21,7 +22,7 @@
   const savePref = (p) => PR.ls.set("easyread-import", Object.assign(pref(), p));
 
   function defaultAfter(p) {
-    if (L.engine === "none") return "none";
+    if (L.engine === "none") return p.after === "native" ? "native" : "none";
     return L.tag && L.folderAutoTranslate?.(L.tag) && p.after === "none" ? "translate" : p.after;
   }
 
@@ -40,15 +41,15 @@
       '<div class="imp-bulk"><button class="linkish" id="folderGo">' + PR.icon("folder", "sm") + PR.t("导入整个文件夹") + "</button>" +
       '<button class="linkish" id="zoteroGo">' + PR.icon("upload", "sm") + PR.t("从 Zotero 迁移整个文献库") + "</button></div>" +
       '<div class="imp-section">' +
-      '<div class="imp-opts"><span class="imp-lbl">' + PR.t("导入后") + '</span><div class="seg" id="afterSeg">' + AFTER.map(([k, l, tip]) => '<button data-after="' + k + '" title="' + PR.esc(tip) + '" class="' + (after === k ? "on" : "") + '"' + (off && k !== "none" ? " disabled" : "") + ">" + l + "</button>").join("") + "</div>" +
+      '<div class="imp-opts"><span class="imp-lbl">' + PR.t("导入后") + '</span><div class="seg" id="afterSeg">' + AFTER.map(([k, l, tip]) => '<button data-after="' + k + '" title="' + PR.esc(tip) + '" class="' + (after === k ? "on" : "") + '"' + (off && k !== "none" && k !== "native" ? " disabled" : "") + ">" + l + "</button>").join("") + "</div>" +
         '<select class="input imp-target" id="impTarget" title="' + PR.t("译成哪种语言") + '"' + (after === "translate" ? "" : " hidden") + ">" + PR.opt(PR.TARGETS, PR.target) + "</select></div>" +
       '<p class="hint" id="enTargetHint"' + (after === "translate" && PR.target === "en" ? "" : " hidden") + '>' + PR.t("原文本来就是英文的话，选“读英文原文”就行，不用翻译，更省用量。") + "</p>" +
       '<p class="hint" id="originalModelHint"' + (after === "read" ? "" : " hidden") + '>' + PR.t("读英文原文仍需可用模型整理段落、公式和表格，会消耗模型额度；只看 PDF 可选“先不处理”。") + "</p>" +
-      '<div class="imp-opts' + (after === "none" ? " dim" : "") + '" id="modelRow"><span class="imp-lbl">' + PR.t("模型") + '</span><select class="input" id="impModel">' +
+      '<div class="imp-opts' + (["native", "none"].includes(after) ? " dim" : "") + '" id="modelRow"><span class="imp-lbl">' + PR.t("模型") + '</span><select class="input" id="impModel">' +
       '<option value="">' + PR.esc(L.engineLabel || PR.t("未设置")) + "</option></select>" +
       '<button class="linkish" id="impEngine" title="' + PR.t("增删模型在设置 → 模型") + '">' + PR.t("管理模型") + "</button></div>" +
       '<details class="imp-more"><summary>' + PR.t("更多选项") + "</summary>" +
-      '<div class="imp-opts' + (after === "none" ? " dim" : "") + '" id="scopeRow"><span class="imp-lbl">' + PR.t("范围") + '</span><div class="seg" id="scopeSeg">' + SCOPES.map(([k, l]) => '<button data-scope="' + k + '" class="' + (p.scope === k ? "on" : "") + '">' + l + "</button>").join("") + "</div>" +
+      '<div class="imp-opts' + (["native", "none"].includes(after) ? " dim" : "") + '" id="scopeRow"><span class="imp-lbl">' + PR.t("范围") + '</span><div class="seg" id="scopeSeg">' + SCOPES.map(([k, l]) => '<button data-scope="' + k + '" class="' + (p.scope === k ? "on" : "") + '">' + l + "</button>").join("") + "</div>" +
       '<span class="first-n"' + (p.scope === "range" ? "" : " hidden") + '>' + PR.t("第 {from} 到 {to} 页", { from: '<input class="input" id="pgFrom" type="number" min="1" value="' + p.from + '">', to: '<input class="input" id="pgTo" type="number" min="1" value="' + p.to + '">' }) + "</span></div>" +
       '<label class="zt-opt"><input type="checkbox" id="impKeepFilename"' + (p.keepFilename ? " checked" : "") + ">" + PR.t("用原文件名作为文献库标题") + "</label>" +
       '<div id="impExtra"' + (after === 'translate' ? '' : ' hidden') + '>' + PR.translationExtraHtml() + '</div>' +
@@ -56,6 +57,7 @@
       "</details></div>" +
       '<div class="actions"><button class="btn" id="impClose">' + PR.t("关闭") + "</button></div>";
     dlg.classList.add("open");
+    PR.$("#impPdfExport").disabled = after === "native";
     setTimeout(() => {
       if (!dlg.classList.contains("open")) return;
       const i = PR.$("#arxivRef"); if (ref) i.value = ref; i.focus();
@@ -80,12 +82,13 @@
   function opts(pdfOnly = false) {
     const p = pref();
     const selected = dlg.classList.contains("open") && PR.$("#afterSeg [data-after].on", dlg)?.dataset.after;
-    const after = pdfOnly || L.engine === "none" ? "none" : selected || defaultAfter(p);
+    const after = pdfOnly ? "none" : selected || defaultAfter(p);
     const from = Math.max(1, +p.from || 1), to = Math.max(1, +p.to || from);
     const scope = p.scope === "range" ? "range:" + Math.min(from, to) + "-" + Math.max(from, to) : p.scope;
     const sel = PR.$("#impModel"), tgt = PR.$("#impTarget");  // 拖进来导入时对话框没开，用设置里的译文语言
     const pdfExport = pdfOnly || (dlg.classList.contains('open') && !!PR.$('#impPdfExport')?.checked);
-    return { translate: after !== "none", read: after === "read", scope, model: after === "none" && !pdfExport ? "" : sel ? sel.value : "",
+    const translate = after === "read" || after === "translate";
+    return { native_pdf: after === "native", translate, read: after === "read", scope, model: !translate && !pdfExport ? "" : sel ? sel.value : "",
       target: after === "translate" ? (tgt ? tgt.value : PR.target) : "",
       pdf_export: pdfExport,
       pdf_output_dir: pdfExport ? PR.$('#impPdfDirectory').value : '',
@@ -102,10 +105,16 @@
     const a = e.target.closest("[data-after]");
     if (a && !a.disabled) {
       savePref({ after: a.dataset.after });
+      const exportPdf = PR.$("#impPdfExport");
+      exportPdf.disabled = a.dataset.after === "native";
+      if (exportPdf.disabled && exportPdf.checked) {
+        exportPdf.checked = false;
+        exportPdf.dispatchEvent(new Event("change", {bubbles:true}));
+      }
       PR.$('#impExtra').hidden = a.dataset.after !== 'translate';
       PR.$$("[data-after]", dlg).forEach((b) => b.classList.toggle("on", b === a));
-      PR.$("#scopeRow").classList.toggle("dim", a.dataset.after === "none");
-      PR.$("#modelRow").classList.toggle("dim", a.dataset.after === "none" && !PR.$('#impPdfExport').checked);
+      PR.$("#scopeRow").classList.toggle("dim", ["native", "none"].includes(a.dataset.after));
+      PR.$("#modelRow").classList.toggle("dim", ["native", "none"].includes(a.dataset.after) && !PR.$('#impPdfExport').checked);
       PR.$("#impTarget").hidden = a.dataset.after !== "translate";
       PR.$("#originalModelHint").hidden = a.dataset.after !== "read";
       enHint();
@@ -181,7 +190,7 @@
     for (const [k, f] of pdfs.entries()) {
       PR.toast(PR.t("正在导入 {i}/{n}：{name}", { i: k + 1, n: pdfs.length, name: PR.esc(f.name) }), null, 60000);
       try {
-        const r = await PR.api("/api/import?translate=" + (o.translate ? 1 : 0) + "&read=" + (o.read ? 1 : 0) + "&model=" + encodeURIComponent(o.model) + "&target=" + encodeURIComponent(o.target) + "&scope=" + encodeURIComponent(o.scope) + "&translation_extra=" + encodeURIComponent(o.translation_extra) + "&keep_filename=" + keepFilename + "&category=" + encodeURIComponent(activeCat) + "&name=" + encodeURIComponent(f.name), { method: "POST", body: f });
+        const r = await PR.api("/api/import?translate=" + (o.translate ? 1 : 0) + "&native_pdf=" + (o.native_pdf ? 1 : 0) + "&read=" + (o.read ? 1 : 0) + "&model=" + encodeURIComponent(o.model) + "&target=" + encodeURIComponent(o.target) + "&scope=" + encodeURIComponent(o.scope) + "&translation_extra=" + encodeURIComponent(o.translation_extra) + "&keep_filename=" + keepFilename + "&category=" + encodeURIComponent(activeCat) + "&name=" + encodeURIComponent(f.name), { method: "POST", body: f });
         last = r.id;
         if (o.pdf_export) await PR.pdfExport.start(r.id, o.model, o.pdf_output_dir);
         if (!r.new) PR.toast(r.queued ? PR.t("《{name}》已重新加入准备队列", { name: PR.esc(f.name) }) : PR.t("《{name}》已经在库里了", { name: PR.esc(f.name) }));

@@ -51,6 +51,9 @@ def _context(ws: Workspace, anchor: str | None, quote: str, refs: list[dict] | N
     abstract = next((_block_text(b) for b in blocks if b.get("role") == "abstract"), "")
     if abstract:
         lines.append("摘要：" + abstract[:1500])  # i18n-ok
+    if meta.get("native_pdf"):
+        from .pdf_context import page_context
+        lines.extend(page_context(ws, [anchor, *(r.get("anchor") for r in refs or [])]))
     idx = next((i for i, b in enumerate(blocks) if b.get("id") == anchor), None)
     if idx is not None:
         h = next((b for b in reversed(blocks[:idx + 1]) if b.get("type") == "heading"), None)

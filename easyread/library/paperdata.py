@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 
 from ..translate import codeblocks, sentences
 from ..app.i18n import tr
@@ -181,6 +182,10 @@ def fill_zh(ws: Workspace, data: dict, pages: list[int], keys: set[str], sents: 
     return ws.update("paper", apply)
 
 
+def native_pdf_anchor(paper: dict, anchor) -> bool:
+    return bool(paper.get("meta", {}).get("native_pdf") and re.fullmatch(r"pdf-[1-9][0-9]{0,6}", str(anchor)))
+
+
 def add_discussion(ws: Workspace, items) -> tuple[int, int]:
     items = items if isinstance(items, list) else [items]
     paper = ws.load("paper")
@@ -189,7 +194,7 @@ def add_discussion(ws: Workspace, items) -> tuple[int, int]:
     for it in items:
         if it.get("kind", "explain") not in DISCUSSION_KINDS:
             raise ValueError(tr("kind 只能是 {kinds}", kinds=sorted(DISCUSSION_KINDS)))
-        if it.get("anchor") and it["anchor"] not in block_ids:
+        if it.get("anchor") and it["anchor"] not in block_ids and not native_pdf_anchor(paper, it["anchor"]):
             raise ValueError(tr("锚点块不存在：{anchor}", anchor=it["anchor"]))
         if it.get("reply_to") and it["reply_to"] not in notes:
             raise ValueError(tr("要回复的用户笔记不存在：{note}", note=it["reply_to"]))

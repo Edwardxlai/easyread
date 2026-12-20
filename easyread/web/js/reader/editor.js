@@ -5,7 +5,7 @@
   const draftKey = (key) => "pr-draft-" + PR.paperKey + "-" + key;
 
   PR.editZh = function (zh) {
-    if (PR.editingKey) return;
+    if (PR.editingKey || zh.closest(".native-pdf")) return;
     PR.hideBlockbar && PR.hideBlockbar();
     const key = zh.dataset.key;
     const blockId = zh.closest(".blk").dataset.id;
@@ -52,7 +52,7 @@
 
   document.addEventListener("dblclick", (e) => {
     const zh = e.target.closest("#paper .zh[data-key]");
-    if (!zh || e.target.closest("a, button, textarea") || zh.closest(".blk-references")) return;
+    if (!zh || e.target.closest("a, button, textarea") || zh.closest(".blk-references, .native-pdf")) return;
     getSelection().removeAllRanges();
     PR.$("#selbar").classList.remove("open");
     PR.editZh(zh);

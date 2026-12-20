@@ -231,7 +231,7 @@
         (counts[h.id] ? '<span class="cnt">' + counts[h.id] + '</span>' : '') + '</a>';
     }
     const done = new Set((S.paper.translation || {}).done_pages || []);
-    const miss = ((S.paper.meta || {}).pages || []).filter((p) => !done.has(p.n));
+    const miss = PR.nativePdfActive?.() ? [] : ((S.paper.meta || {}).pages || []).filter((p) => !done.has(p.n));
     if (miss.length) html += '<div class="group">' + ((S.job || {}).read || (S.paper.translation || {}).en_pages?.length ? PR.t("还没整理的页") : PR.t("未译的页")) + '</div>' + miss.map((p) => '<a href="#orig-' + p.n + '" data-go-orig="' + p.n + '" class="l1">' + PR.t("原文第 {n} 页", { n: p.n }) + "</a>").join("");
     return html + "</nav>";
   }

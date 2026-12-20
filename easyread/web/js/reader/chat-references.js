@@ -20,6 +20,7 @@
     if (c?.kind === "answer") return PR.t("引用 AI 回答：") + quoteLabel(c.quote);
     if (!c || !PR.blockById[c.anchor]) return c?.anchor === "head" ? (c.quote || "").slice(0, 45) : "";
     const b = PR.blockById[c.anchor];
+    if (b.type === "pdf") return PR.t("原文第 {n} 页", {n:b.page}) + (c.quote ? " · " + quoteLabel(c.quote) : "");
     if (b.type === "math" && !c.quote) return (PR.sectionOf ? PR.sectionOf(c.anchor) + " · " : "") + (b.tag ? PR.t("公式 ({tag})", { tag: b.tag }) : PR.t("一个公式"));
     const sec = PR.sectionOf ? PR.sectionOf(c.anchor) : "";
     return (sec ? sec + " · " : "") + quoteLabel(c.quote || PR.textFor(PR.blockKeys(b)[0] || b.id) || b.caption_zh || b.tex || "");

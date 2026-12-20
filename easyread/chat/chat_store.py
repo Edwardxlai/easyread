@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from ..app.i18n import tr
 from . import answer_styles
-from ..library.paperdata import add_discussion
+from ..library.paperdata import add_discussion, native_pdf_anchor
 from ..library.store import Workspace, now_iso
 
 
@@ -102,8 +102,9 @@ def pin(ws: Workspace, tid: str, mid: str) -> None:
     if i is None:
         raise KeyError(mid)
     ans, q = msgs[i], (msgs[i - 1] if i and msgs[i - 1].get("role") == "user" else {})
-    blocks = {b.get("id") for b in ws.load("paper").get("blocks", [])}
+    paper = ws.load("paper")
+    blocks = {b.get("id") for b in paper.get("blocks", [])}
     entry = {"kind": "qa", "q": q.get("content", ""), "body": ans["content"], "by": ans.get("model", "")}
-    if ans.get("anchor") in blocks:
+    if ans.get("anchor") in blocks or native_pdf_anchor(paper, ans.get("anchor")):
         entry["anchor"] = ans["anchor"]
     add_discussion(ws, [entry])

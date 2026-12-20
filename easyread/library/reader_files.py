@@ -28,7 +28,8 @@ def prepare_later(ws, gate=None) -> None:
     a library full of old documents cannot allocate several PDF layouts at once.
     The migration gate remains held from registration through the final crop.
     """
-    if (ws.load("paper") or {}).get("meta", {}).get("source_type") == "web":
+    meta = (ws.load("paper") or {}).get("meta", {})
+    if meta.get("source_type") == "web" or (meta.get("native_pdf") and not meta.get("pages")):
         return
     key = str(ws.root.resolve())
     with _PREPARE_GUARD:

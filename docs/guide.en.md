@@ -6,6 +6,14 @@
 
 <p align="center"><img src="images/en/japanese.png" width="860" alt="Japanese abstract alongside the original English PDF"></p>
 
+## Read a PDF directly
+
+Choose **Native PDF** before selecting a file. PDF.js renders nearby pages locally. Opening the document and writing notes use no model. You can reimport an unprocessed PDF this way without creating a duplicate. Papers with existing typeset blocks keep their current reader.
+
+- Select text to ask a question or write a margin note. Markdown exports group notes by PDF page.
+- For equations, figures or scans, choose **Ask about a region** beside the page number and drag a rectangle. Press Esc to cancel. Review the crop before sending it to a vision model.
+- Questions referencing a page include available text from that page and its immediate neighbors. Long pages are truncated. Scans have no automatic OCR. Exporting offline HTML generates page images on demand for the whole document.
+
 ## How it differs from "throw the PDF into a translator"
 
 - **Reads like a typeset book.** Serif body text, comfortable line length and spacing. Equations are re-rendered with KaTeX, tables become clean three-line tables, references stay in the original, and bold and italic in the original carry over to the translation. One click in the top bar for dark mode.

@@ -316,3 +316,28 @@ textarea.editor { display: block; width: 100%; resize: none; overflow: hidden; b
 .ref-tools a:hover, .ref-back:hover { text-decoration: underline; }
 .ref-back { font: inherit; color: var(--ink-3); background: none; border: 0; padding: 0; cursor: pointer; }
 .ref-back:hover, .ref-back:focus-visible { color: var(--accent); }
+
+/* The page box keeps its height while canvases outside the viewport are released. */
+html:not(.stable-text-layout) #paper .blk.native-pdf { content-visibility: visible; }
+@media (max-width: 760px) { .native-pdf:has(.note-pin) .pdf-caption { padding-right: 30px; } }
+.pdf-caption { display: flex; align-items: center; justify-content: space-between; font: 13px var(--ui); color: var(--ink-3); margin-bottom: 6px; }
+.native-sheet { position: relative; background: white; box-shadow: 0 0 0 1px var(--rule); overflow: hidden; }
+.native-sheet canvas { display: block; width: 100%; height: 100%; }
+.native-sheet.cropping { cursor: crosshair; touch-action: none; user-select: none; }
+.native-sheet.cropping .native-text { pointer-events: none; }
+.pdf-crop-box { position: absolute; outline: 2px solid var(--accent); background: var(--accent-soft); pointer-events: none; }
+.native-text.zh.en-main {
+  position: absolute; top: 0; left: 0; transform-origin: 0 0; overflow: clip;
+  line-height: 1; word-spacing: normal; hyphens: none; color: transparent; text-size-adjust: none;
+  --scale-round-x: 1px; --scale-round-y: 1px; --min-font-size: 1;
+}
+.native-text[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.native-text[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.native-text[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+.native-text span {
+  position: absolute; transform-origin: 0 0; cursor: text; white-space: pre; user-select: text;
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+}
+.native-text mark.hl { color: transparent; }
+.native-text ::selection { color: transparent; background: rgba(70, 130, 220, .35); }
