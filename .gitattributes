@@ -5,3 +5,4 @@
 *.webp binary
 *.ico binary
 *.woff2 binary
+easyread/web/vendor/pdfjs/** -text linguist-vendored
