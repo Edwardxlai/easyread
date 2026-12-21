@@ -19,6 +19,7 @@ import threading
 
 from . import pdfwork
 from ..app.log import log
+from ..library.library import pdf_digest
 from ..library.store import Workspace, dir_lock
 
 _running: set[str] = set()
@@ -95,8 +96,11 @@ def prepare_figures(root, blocks: list[dict], total_pages: int) -> None:
 def _pending(ws):
     """没有截图、自动裁剪范围已变化或缺 abox 的图块；保留自定义 src。"""
     layout = ws.load("layout") or {}
+    paper = ws.load("paper") or {}
+    original_digest = (paper.get("meta") or {}).get("source_sha256")
+    same_pdf = None
     out = []
-    for b in (ws.load("paper") or {}).get("blocks", []):
+    for b in paper.get("blocks", []):
         src = b.get("src", "")
         if b.get("type") != "figure" or "manual_crop" in b or src and not src.startswith("figures/crop-"):
             continue
@@ -115,6 +119,14 @@ def _pending(ws):
                         continue  # 截图和框都已是最新
                     out.append((b, page, box))  # 只缺 abox：crop 命中缓存，零成本回填
                     continue
+                # 网盘可能改变 PDF 修改时间。仅在旧截图页码、范围都吻合时，
+                # 每篇核对一次实际内容，保留译图引用的原路径。
+                if (original_digest and b.get("abox") == box and src.startswith(f"figures/crop-{page}-")
+                        and _CROP_NAME.fullmatch(src.removeprefix("figures/")) and (ws.root / src).is_file()):
+                    if same_pdf is None:
+                        same_pdf = pdf_digest(ws.source_pdf) == original_digest
+                    if same_pdf:
+                        continue
             except OSError:
                 continue  # PDF 不在时保留已经存在的截图。
         out.append((b, page, box))

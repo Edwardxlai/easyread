@@ -1,5 +1,7 @@
 """图块截图：按框重截、id 去重后才截、旧论文按定位补截，以及图内文字补译。"""
+import hashlib
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -12,7 +14,7 @@ from PIL import Image
 from easyread.engines import engines
 from easyread.pdf import figures
 from easyread.library import paperdata
-from easyread.translate import prompts, prompts_en, translate
+from easyread.translate import figure_images, prompts, prompts_en, translate
 from easyread.library.store import Workspace, write_json_atomic
 
 
@@ -21,8 +23,11 @@ class FigureTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+        self.write_pdf()
+
+    def write_pdf(self, width=100):
         writer = PdfWriter()
-        writer.add_blank_page(width=100, height=100)
+        writer.add_blank_page(width=width, height=100)
         writer.add_blank_page(width=100, height=100)
         writer.write(self.root / "source.pdf")
 
@@ -158,6 +163,53 @@ class FigureTest(unittest.TestCase):
         with mock.patch.object(figures.pdfwork, "crop") as crop:
             self.assertEqual(figures.fill(ws), 0)
         crop.assert_not_called()
+
+    def synced_figure(self):
+        ws, _ = self.auto_figure()
+        figures.fill(ws)
+
+        def translated(paper):
+            paper["meta"]["source_sha256"] = hashlib.sha256(ws.source_pdf.read_bytes()).hexdigest()
+            block = paper["blocks"][0]
+            block["image_zh"] = "准确率"
+            block["translated_image"] = {**figure_images.identity(block, "zh"), "src": "figures/translated-test.webp"}
+            (self.root / "figures/translated-test.webp").write_bytes((self.root / block["src"]).read_bytes())
+
+        ws.update("paper", translated)
+        stat = ws.source_pdf.stat()
+        os.utime(ws.source_pdf, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000_000))
+        return ws
+
+    def test_sync_timestamp_change_preserves_crop_and_skips_image_generation(self):
+        ws = self.synced_figure()
+        before = ws.paper_path.read_bytes()
+        self.assertEqual(figures.fill(ws), 0)
+        self.assertEqual(ws.paper_path.read_bytes(), before)
+        cfg = {"target": "zh", "figure_images": {"enabled": True}}
+        with mock.patch.object(figure_images.codex_image, "edit") as edit:
+            result = figure_images.generate(ws, cfg, {1}, threading.Event(), lambda msg: None)
+        edit.assert_not_called()
+        self.assertEqual(result, {"generated": 0, "skipped": 1, "failed": {}})
+
+    def test_sync_does_not_mask_changed_pdf_page_box_or_missing_crop(self):
+        for change in ("pdf", "page", "box", "missing"):
+            with self.subTest(change=change):
+                ws = self.synced_figure()
+                old = ws.load("paper")["blocks"][0]
+                if change == "pdf":
+                    stat = ws.source_pdf.stat()
+                    self.write_pdf(width=150)
+                    os.utime(ws.source_pdf, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                elif change == "page":
+                    ws.update("layout", lambda layout: layout["fig1"].update(page=2))
+                elif change == "box":
+                    ws.update("layout", lambda layout: layout["fig1"].update(box=[.1, .3, .7, .9]))
+                else:
+                    (ws.root / old["src"]).unlink()
+                self.assertEqual(figures.fill(ws), 1)
+                new = ws.load("paper")["blocks"][0]
+                self.assertNotEqual(new["src"], old["translated_image"]["source"])
+                self.assertTrue((ws.root / new["src"]).is_file())
 
     def test_auto_fill_writes_abox_for_physical_width(self):
         ws, _ = self.auto_figure()
