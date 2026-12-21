@@ -71,10 +71,10 @@
     forward.push(s);
     const el = document.getElementById("b-" + s.id);
     if (el && s.exact) {
-      PR.centerOn(s.origin?.isConnected && s.origin.getClientRects().length ? s.origin : el, true);
+      PR.centerOn(s.origin?.isConnected && s.origin.getClientRects().length ? s.origin : el);
       el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
-    } else if (el) PR.centerOn(el, true, s.off);
-    else window.scrollTo({ top: s.y, behavior: "instant" });
+    } else if (el) PR.centerOn(el, false, s.off);
+    else window.scrollTo({ top: s.y, behavior: PR.jumpBehavior() });
     if (stack.length) show(); else group.hidden = true;
   }
   window.addEventListener("popstate", e => {
@@ -90,7 +90,7 @@
       let target = "";
       try { target = decodeURIComponent(location.hash.slice(1)); } catch { /* ignore malformed hash */ }
       target = target || s?.targetId || "";
-      if (target) PR.jumpTo(target, { noBack: true, instant: true });
+      if (target) PR.jumpTo(target, { noBack: true });
       dismissed = false;
       show();
     }

@@ -269,15 +269,18 @@
   }
 
   /* 所有跳转都用这个：目标放在屏幕正中（比一屏还高的才顶到上面），不被顶栏挡住 */
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  PR.jumpBehavior = instant => instant || reducedMotion?.matches ? "instant" : "smooth";
   let cancelCentering = null;
   PR.centerOn = function (el, instant, savedTop) {
     if (cancelCentering) cancelCentering();
+    const behavior = PR.jumpBehavior(instant);
     // Deferred blocks change height during a long scroll. Keep the destination
     // laid out and measure again after scrolling and late image/layout changes.
     const host = stableLayout ? null : el.closest("#paper .blk") || el;
     const visibility = host?.style.contentVisibility;
     if (host) host.style.contentVisibility = "visible";
-    let settled = !!instant, stopped = false, idleTimer, inputTimer;
+    let settled = behavior === "instant", stopped = false, idleTimer, inputTimer;
     const destination = () => {
       const r = rectOf(el), bar = (PR.$("#bar") || {}).offsetHeight || 0;
       const room = innerHeight - bar;
@@ -293,6 +296,9 @@
     }
     function settle() { settled = true; align(); }
     function onScroll() {
+      // Long native scrolls can exceed 1.4 s. Only use the startup fallback
+      // when no scroll fired, otherwise let the animation finish first.
+      clearTimeout(fallback);
       clearTimeout(idleTimer);
       idleTimer = setTimeout(settle, 120); // Fallback for webviews without scrollend.
     }
@@ -323,7 +329,7 @@
     ["wheel", "keydown"].forEach(type => window.addEventListener(type, stop, { passive: true, capture: true }));
     ["pointerdown", "touchstart"].forEach(type => window.addEventListener(type, stopAfterPointer, { passive: true, capture: true }));
     cancelCentering = stop;
-    window.scrollTo({ top: destination(), behavior: instant ? "instant" : "smooth" });
+    window.scrollTo({ top: destination(), behavior });
   };
 
   /* opts：noBack 不记返回点；instant 不要动画；noFlash 不闪 */

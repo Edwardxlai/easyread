@@ -4,12 +4,13 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { test } = require("node:test");
 
-function reader() {
+function reader(reducedMotion = false) {
   const listeners = new Map(), timers = new Map(), scrolls = [], observers = [];
   let nextTimer = 0;
   const PR = { state: {}, $: () => ({ offsetHeight: 50 }), throttle: fn => fn, on() {} };
   const window = {
     PR,
+    matchMedia: () => ({ matches: reducedMotion }),
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, new Set());
       listeners.get(type).add(fn);
@@ -66,8 +67,25 @@ test("a saved offset survives layout changes during and after a long jump", () =
   assert.equal(r.context.scrollY, 3080);
 });
 
-test("Back restores the reading offset and Forward revisits the target without scrolling through the paper", () => {
-  const r = reader(), { PR, context } = r;
+test("the startup timeout cannot interrupt a long native scroll", () => {
+  const r = reader();
+  r.PR.centerOn(r.block(18000, 120));
+  const startup = [...r.timers.keys()][0];
+  r.context.scrollY = 9000;
+  r.fire("scroll");
+  assert.equal(r.timers.has(startup), false);
+  assert.equal(r.scrolls.length, 1);
+  r.fire("scrollend");
+  assert.equal(r.context.scrollY, r.scrolls[0].top);
+});
+
+function checkHistoryMotion(behavior) {
+  const r = reader(behavior === "instant"), { PR, context } = r;
+  function finishJump() {
+    assert.equal(r.scrolls.at(-1).behavior, behavior);
+    context.scrollY = r.scrolls.at(-1).top;
+    r.fire("scrollend");
+  }
   const origin = r.block(3000, 200), target = r.block(12000, 100);
   target.id = "b-s6";
   target.classList = { remove() {}, add() {} };
@@ -86,20 +104,22 @@ test("Back restores the reading offset and Forward revisits the target without s
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/reader/jumpback.js"), "utf8"), context);
   PR.jumpTo("b-s6");
   assert.equal(context.history.scrollRestoration, "manual");
-  assert.equal(r.scrolls.at(-1).behavior, "smooth"); // ordinary table-of-contents click
-  context.scrollY = r.scrolls.at(-1).top;
+  finishJump();
   origin.top += 250;
   context.location.hash = "#b-s4";
   r.fire("popstate", {state: null});
-  assert.equal(r.scrolls.at(-1).behavior, "instant");
+  finishJump();
   assert.equal(origin.getBoundingClientRect().top, 130);
   assert.equal(PR.snapshotJumpBack().length, 0);
   context.location.hash = "#b-s6";
   r.fire("popstate", {state: context.history.state});
-  assert.equal(r.scrolls.at(-1).behavior, "instant");
+  finishJump();
   assert.equal(target.getBoundingClientRect().top, 375);
   assert.equal(PR.snapshotJumpBack().length, 1);
-});
+}
+
+test("outline, Back and Forward scroll smoothly and restore the reading offset", () => checkHistoryMotion("smooth"));
+test("reduced motion applies to the outline, Back and Forward", () => checkHistoryMotion("instant"));
 
 test("clicking a citation deep in a long paragraph records the link itself for Back", () => {
   const r = reader(), paragraph = r.block(1200, 1600), link = r.block(2324, 22);
