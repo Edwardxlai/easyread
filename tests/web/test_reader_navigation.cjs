@@ -52,6 +52,19 @@ test("a long jump realigns after offscreen blocks and the target image change he
   assert.equal(r.scrolls.at(-1).behavior, "instant");
 });
 
+test("后退打断前进动画后按原屏幕偏移定位，排版变化后仍保持该偏移", () => {
+  const r = reader(), origin = r.block(3000, 100);
+  r.PR.centerOn(r.block(18000, 120));
+  r.context.scrollY = 7000;
+  r.PR.centerOn(origin, false, 0);
+  assert.equal(r.scrolls.at(-1).behavior, "smooth");
+  assert.equal(r.scrolls.at(-1).top, 3000);
+  origin.top += 200;
+  r.fire("scrollend");
+  assert.equal(r.context.scrollY, 3200);
+  r.PR.centerOn(origin, true, 120);
+  assert.equal(r.context.scrollY, 3080);
+});
 test("manual input cancels corrections and restores normal deferred rendering", () => {
   const r = reader(), target = r.block(12000, 120);
   r.PR.centerOn(target);
