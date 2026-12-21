@@ -3,6 +3,8 @@
   "version": "1.5.3",
   "description": "EasyRead desktop application powered by Electron",
   "author": "Edwardxlai",
+  "homepage": "https://edwardxlai.github.io/easyread/",
+  "desktopName": "easyread.desktop",
   "main": "electron/main.cjs",
   "private": true,
   "scripts": {
@@ -112,11 +114,18 @@
     },
     "afterSign": "scripts/mac_sign.cjs",
     "linux": {
-      "icon": "electron/assets/icon.png",
+      "icon": "electron/assets",
+      "syncDesktopName": true,
       "target": [
-        "AppImage"
+        "AppImage",
+        "deb"
       ],
       "category": "Office"
+    },
+    "deb": {
+      "maintainer": "Edwardxlai <130557749+Edwardxlai@users.noreply.github.com>",
+      "publish": null,
+      "artifactName": "EasyRead-${version}.deb"
     }
   },
   "dependencies": {

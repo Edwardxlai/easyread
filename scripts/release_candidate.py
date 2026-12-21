@@ -11,7 +11,7 @@ ASSETS = {
     "Windows": ["EasyRead-Setup-{v}.exe", "EasyRead-Setup-{v}.exe.blockmap", "latest.yml"],
     "macOS": ["EasyRead-{v}-arm64.dmg", "EasyRead-{v}-arm64.dmg.blockmap",
               "EasyRead-{v}-arm64-mac.zip", "EasyRead-{v}-arm64-mac.zip.blockmap", "latest-mac.yml"],
-    "Linux": ["EasyRead-{v}.AppImage", "latest-linux.yml"],
+    "Linux": ["EasyRead-{v}.AppImage", "EasyRead-{v}.deb", "latest-linux.yml"],
 }
 
 
@@ -42,9 +42,10 @@ def verify(folder, platform, sha, version):
     metadata = yaml.safe_load((folder / index).read_text(encoding="utf-8"))
     installers = {name for name in assets if not name.endswith((".blockmap", ".yml"))}
     listed = {unquote(entry["url"]) for entry in metadata["files"]}
-    # The Mac updater may index only the zip; the dmg is independently hashed.
-    updatable = {name for name in installers if not name.endswith(".dmg")}
-    if (metadata["version"] != version or not updatable <= listed <= installers
+    # The dmg is optional in the Mac index. Linux updates only use AppImage.
+    updatable = {name for name in installers if not name.endswith((".dmg", ".deb"))}
+    allowed = updatable if platform == "Linux" else installers
+    if (metadata["version"] != version or not updatable <= listed <= allowed
             or unquote(metadata["path"]) not in listed):
         raise ValueError(f"{platform}: invalid update index")
     for entry in metadata["files"]:

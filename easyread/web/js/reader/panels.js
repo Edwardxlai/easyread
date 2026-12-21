@@ -5,7 +5,7 @@
   const body = document.body;
 
   /* ---------- 偏好 ---------- */
-  const DEF = Object.assign({ theme: "auto", mode: "zh", lead: "translation", biOrder: "translation" }, PR.TYPE_DEFAULTS);
+  const DEF = Object.assign({ theme: "auto", mode: "zh", lead: "translation", biOrder: "translation", biLayout: "stacked" }, PR.TYPE_DEFAULTS);
   /* 1.3.1 测试版存过 readingLanguage（zh / en），换成 lead；传进来的是存下的原样，还没合默认值 */
   PR.migratePrefs = function (p) {
     if (p.lead == null && p.readingLanguage != null) p.lead = p.readingLanguage === "en" ? "original" : "translation";
@@ -36,13 +36,21 @@
   };
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => PR.applyPrefs());
   const relayout = PR.debounce(() => { PR.fitWide(); PR.renderMargin(); PR.syncPage && PR.syncPage(true); }, 60);
+  // Offscreen blocks are laid out lazily. Recheck the anchor after a column
+  // change as their heights settle, until the reader scrolls again.
+  PR.restoreReadingAnchor = function (node, before, wasColumns) {
+    if (!node) return;
+    if (wasColumns !== body.classList.contains("bi-columns")) PR.centerOn(node, true, before);
+    else window.scrollBy(0, (PR.webRect?.(node) || node.getBoundingClientRect()).top - before);
+  };
   PR.setPref = function (k, v, quiet) {
+    const wasColumns = body.classList.contains("bi-columns");
     const anchor = PR.readingBlock && PR.readingBlock();
     const node = anchor && (PR.webBlockHost?.(anchor) || document.getElementById("b-" + anchor));
     const before = node ? (PR.webRect?.(node) || node.getBoundingClientRect()).top : 0;
     PR.prefs[k] = v;
     PR.applyPrefs();
-    if (node) window.scrollBy(0, (PR.webRect?.(node) || node.getBoundingClientRect()).top - before);  // 调字号时阅读位置不跳
+    PR.restoreReadingAnchor(node, before, wasColumns);
     if (!quiet) PR.renderSettings();
     else syncSettings();
     relayout();

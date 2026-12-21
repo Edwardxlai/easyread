@@ -6,7 +6,11 @@
   const root = document.documentElement;
   const KEY = "easyread-panel-w";
   const clamp = (w) => Math.round(Math.min(root.clientWidth, Math.max(320, w)));
-  const setW = (w) => w ? root.style.setProperty("--side-w", clamp(w) + "px") : root.style.removeProperty("--side-w");
+  function setW(w) {
+    if (w) root.style.setProperty("--side-w", clamp(w) + "px");
+    else root.style.removeProperty("--side-w");
+    if (PR.prefs) PR.syncBiColumns?.();
+  }
   let saved = PR.ls.get(KEY, 0);
   setW(saved);
   const left = () => body.classList.contains("dock-left");
@@ -16,11 +20,11 @@
     const anchor = PR.readingBlock && PR.readingBlock();
     const node = anchor && (PR.webBlockHost?.(anchor) || document.getElementById("b-" + anchor));
     const before = node ? (PR.webRect?.(node) || node.getBoundingClientRect()).top : 0;
-    return { node, before };
+    return { node, before, wasColumns: body.classList.contains("bi-columns") };
   }
-  function relayout({node, before}) {
+  function relayout({node, before, wasColumns}) {
     PR.fitWide(); PR.renderMargin();
-    if (node) window.scrollBy(0, (PR.webRect?.(node) || node.getBoundingClientRect()).top - before);
+    PR.restoreReadingAnchor(node, before, wasColumns);
     if (PR.dockVisible("pages") && PR.refreshPages) PR.refreshPages();
   }
 
@@ -66,5 +70,12 @@
     const position = anchorPosition();
     saved = 0; setW(0); PR.ls.set(KEY, 0); relayout(position);
   });
-  window.addEventListener("resize", () => { if (saved) setW(saved); });  // 同步改，main.js 里防抖后的重排就用上新宽度
+  window.addEventListener("resize", () => {
+    const position = PR.prefs?.biLayout === "columns" && PR.prefs.mode === "bi" ? anchorPosition() : null;
+    if (saved) setW(saved);
+    if (position) {
+      if (!saved) PR.syncBiColumns();
+      PR.restoreReadingAnchor(position.node, position.before, position.wasColumns);
+    }
+  });
 })(window.PR);

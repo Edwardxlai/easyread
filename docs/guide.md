@@ -22,7 +22,10 @@
 - **Codex 模型列表。** 在「设置 → 模型」中编辑 Codex 模型，可看到当前 CLI 的版本。「重新检测」会向这份 CLI 查询可选模型。配置的默认型号也可单独选定。
 - **主页字号。** 点文献库顶栏的「Aa」，用 − / + 每次调整 5 个百分点，或输入百分比后按回车。拖动滑杆时松手才应用，点「恢复默认」回到 100%。浏览器会记住文献库字号；桌面版与整窗缩放快捷键共用比例。
 - **阅读页排版。** 论文顶栏的「Aa」可分别调整字号、版心和行距。点滑杆两侧的 − / + 微调，或点最右侧的数值输入后按回车。拖动时可先看数值，松手后正文才重新排版。
+- **前进和后退。** 从目录或引用跳到远处后，用浏览器后退或点左下角「返回刚才读的地方」回到刚才读的位置。用浏览器前进可再次查看目标。鼠标侧键也可以用。前进和后退沿用目录跳转的滚动效果，系统开启「减少动态效果」时直接定位。
+- **右键菜单。** 右键图片或表格可直接复制、保存。右键正文或图注，在「复制」里选译文、英文原文或段落链接。在「笔记」里可写笔记或记下问题。
 - **自动导入。** 在「导入整个文件夹」里选择目录，打开「自动导入新 PDF」，点「导入」。空目录可以直接点「启用自动导入」。EasyRead 运行时会将下载完成的 PDF 加入原有分类，只准备原页。再选同一目录可关闭自动导入。
+- **左右对照。** 点顶栏「双语 ▾」选择「左右排列」，再选「原文在前」或「译文在前」决定左栏内容。两栏按段落对齐，一起滚动。打开侧栏或放大字号后，正文太窄时会暂时上下排列，空间足够后自动恢复。选「上下排列」可恢复默认布局。
 - **选择阅读字体。** 在论文的 Aa 或「设置 → 阅读」里点「字体」，直接输入名称搜索本机字体。默认宋体，宋体和黑体排在列表最上方。正文、表格、笔记和问 AI 跟随选择，代码使用等宽字体。
 - **链接本地 PDF。** 整夹导入时在「更多选项」里勾选「链接本地 PDF，不复制原文件」。Zotero 迁移也支持这个选项，命令行可用 `--link`。原 PDF 留在原位，缓存、笔记和进度留在 EasyRead；删除论文不会删除原 PDF。链接需要原路径一直可访问，已有论文不会因重复导入而改变存储方式。[用法](linked-local-pdfs.md)
 - **文献库。** 侧栏像聊天软件：论文和分类都能置顶；自己建分类（右键改名、删除，把论文拖进去），分类可以分层（右键“新建子分类”“移到…”，点父分类列出所有子分类的论文），内置分类可以隐藏；最近阅读、搜索、未读 / 在读 / 已读、星标、阅读进度、复制引用（GB/T 7714、APA、BibTeX）、导出单文件离线 HTML 发给别人、“导出手机版”（只读、体积小，传到手机上用浏览器打开）或“导出 EPUB（电纸书）”（含译文、原文、图表、划线与笔记）。删掉的论文先进回收站，可以恢复。快捷键可以自定义。
@@ -71,12 +74,12 @@
 
 - **Windows**：`EasyRead-Setup-x.x.x.exe`，双击安装。没有代码签名，如果弹出“Windows 已保护你的电脑”，点“更多信息 → 仍要运行”。
 - **macOS**（Apple 芯片）：`EasyRead-x.x.x-arm64.dmg`，把 EasyRead 拖进“应用程序”；第一次打开被系统拦截时，按下面对应的提示处理
-- **Linux**：`EasyRead-x.x.x.AppImage`，`chmod +x` 后运行。
+- **Linux**：下载 `EasyRead-x.x.x.AppImage`，`chmod +x` 后运行。若发行页提供 `EasyRead-x.x.x.deb`，也可以用 Debian/Ubuntu 软件安装器打开，或在终端运行 `sudo apt install ./EasyRead-x.x.x.deb`。
 - 如果 Linux 提示缺少 `libfuse.so.2`，可按 [AppImage 官方说明](https://docs.appimage.org/user-guide/troubleshooting/fuse.html)配置 FUSE，或在独立目录运行 `./EasyRead-x.x.x.AppImage --appimage-extract`，再运行 `./squashfs-root/AppRun`；无需关闭沙箱
 
 论文和设置存在哪：Windows 安装版在安装目录下的 `data` 文件夹（装在 D 盘就在 D 盘，更新和卸载都会保留）；macOS、Linux 在用户目录下的 `EasyRead` 文件夹（和 pip 安装版同一个位置）。卸载重装不会丢。如果已设置环境变量 `EASYREAD_HOME`，桌面版优先使用指定的数据目录，Windows 也会跳过旧目录的自动迁移。
 
-以后升级：Windows、macOS 安装版和直接打开的 Linux AppImage 都可以在程序里更新，有新版本时顶栏会提示（也可以在右上角问号里手动检查），点“更新”，可以放到后台下载，下好后点“更新并重启”。解压运行的 AppImage 和从源码运行的照旧从 Releases 下载新版。macOS 和 Linux 从 1.3.2 及以前升级时，要先手动下载 1.3.3 一次；macOS 要把 EasyRead 放在“应用程序”里才能在程序里更新。
+以后升级：Windows、macOS 安装版和直接打开的 Linux AppImage 都可以在程序里更新，有新版本时顶栏会提示（也可以在右上角问号里手动检查），点“更新”可放到后台下载，下好后点“更新并重启”。通过 `.deb` 安装的 Linux 版，请从 Releases 下载并安装新版 `.deb`。解压运行的 AppImage 和从源码运行的照旧从 Releases 下载新版。macOS 和 Linux 从 1.3.2 及以前升级时，要先手动下载 1.3.3 一次；macOS 要把 EasyRead 放在“应用程序”里才能在程序里更新。
 
 如果 GitHub 接口暂时不可用，EasyRead 会从[官方发布页](https://github.com/Edwardxlai/easyread/releases/latest)查询版本号。此时可能看不到更新说明，可以打开发布页查看详情或手动下载安装包
 
@@ -136,7 +139,7 @@ npm run dev
 npm run dist
 ```
 
-输出在 `dist/electron/`：Windows 为 NSIS 安装程序，macOS 为 DMG（另有一个给应用内更新用的 zip），Linux 为 AppImage。macOS 包由 `scripts/mac_sign.cjs` 用固定的自签名证书签名，证书从环境变量 `MAC_SIGN_P12`、`MAC_SIGN_P12_PASSWORD` 读（发版时来自仓库 Secrets）；本机没设时退回临时签名，这样打出的包不能应用内更新。推送 `v*` 标签后，GitHub Actions 会在三个系统上构建，并把这些安装包自动附加到 GitHub Release；源码 zip 仍会由 GitHub 保留。打包后的文献库和设置：Windows 存在安装目录下的 `data`（安装目录写不进去时退回 `~/EasyRead`），macOS、Linux 存在 `~/EasyRead`。
+输出在 `dist/electron/`：Windows 为 NSIS 安装程序，macOS 为 DMG（另有一个给应用内更新用的 zip），Linux 为 AppImage 和 Debian/Ubuntu `.deb` 安装包。macOS 包由 `scripts/mac_sign.cjs` 用固定的自签名证书签名，证书从环境变量 `MAC_SIGN_P12`、`MAC_SIGN_P12_PASSWORD` 读（发版时来自仓库 Secrets）；本机没设时退回临时签名，这样打出的包不能应用内更新。推送 `v*` 标签后，GitHub Actions 会在三个系统上构建，并把这些安装包自动附加到 GitHub Release；源码 zip 仍会由 GitHub 保留。打包后的文献库和设置：Windows 存在安装目录下的 `data`（安装目录写不进去时退回 `~/EasyRead`），macOS、Linux 存在 `~/EasyRead`。
 
 ## 怎么用
 

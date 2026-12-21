@@ -16,9 +16,11 @@
     const anchor = PR.readingBlock && PR.readingBlock();
     const node = anchor && document.getElementById("b-" + anchor);
     const before = node ? node.getBoundingClientRect().top : 0;
+    const wasColumns = body.classList.contains("bi-columns");
     body.classList.toggle("side-open", open);
+    PR.syncBiColumns?.();
     PR.fitWide(); PR.renderMargin();
-    if (node) window.scrollBy(0, node.getBoundingClientRect().top - before);  // 重排后还停在刚才读的地方
+    PR.restoreReadingAnchor(node, before, wasColumns);
   };
 
   PR.togglePages = function (force) {
