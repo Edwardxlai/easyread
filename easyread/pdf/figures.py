@@ -127,8 +127,8 @@ def _pending(ws):
                     continue
                 # 网盘可能改变 PDF 修改时间。仅在旧截图页码、范围都吻合时，
                 # 每篇核对一次实际内容，保留译图引用的原路径。
-                if (original_digest and b.get("abox") == box and src.startswith(f"figures/crop-{page}-")
-                        and _CROP_NAME.fullmatch(src.removeprefix("figures/")) and (ws.root / src).is_file()):
+                if (original_digest and b.get("abox") == box and crop_page(src) == page
+                        and (ws.root / src).is_file()):
                     if same_pdf is None:
                         same_pdf = pdf_digest(ws.source_pdf) == original_digest
                     if same_pdf:

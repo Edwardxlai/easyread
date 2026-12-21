@@ -4,6 +4,8 @@ Zotero 插件、脚本等外部工具接入 EasyRead 时，只依赖本页列出
 
 阅读器内部的引用导入沿用原有 PDF 导入与关联操作。有链接时使用 `ref`；只有引文时可用 `citation_text` 查找标题相符的论文。两种方式都用 `ref_id` 和 `fingerprint` 绑定原条目。引用导入默认仅入库；JSON 请求传 `translate: true` 或 PDF 上传传查询参数 `translate=1` 时，按当前翻译设置调度任务。
 
+阅读器内部按需请求 `GET /p/<id>/figure-view`，用已保存的插图路径 `src` 和目标宽度 `w` 取高清图。手动译图通过 `POST /api/p/<id>/figure-images` 的 `method` 选择原位翻译（`inline`）或已配置的生图服务（`codex`、`api`），只对本次任务生效。这两个入口仅供阅读器使用，不纳入外部接口兼容承诺
+
 当前 API 版本：**1**（EasyRead 1.3.1 起）。
 
 ## 找到服务
