@@ -40,6 +40,41 @@ body.original-first #paper .blk-heading .paired-translation .num { display: none
 body.original-first .paper-head h1 { font-family: var(--reader-en); }
 body.original-first .paper-head .title-en { font-family: inherit; font-style: normal; }
 
+/* Keep each text pair in its own block so annotations, citations and the
+   return button continue to use one anchor. Figures and equations span both. */
+@media screen {
+  body.bi-columns { --pair-measure: calc(2 * var(--measure) + var(--gap)); }
+  body.bi-columns #stage { --measure: var(--pair-measure); }
+  body.bi-columns:not(.side-open) #stage {
+    width: min(100%, calc(var(--measure) + 2 * var(--gutter)));
+    grid-template-columns: var(--gutter) minmax(0, 1fr) var(--gutter);
+  }
+  body.bi-columns #margin { display: none; }
+  body.bi-columns .note-pin { display: inline-block; }
+  body.bi-columns .blk.notes-open > .inline-notes { display: block; }
+  body.bi-columns #paper :is(.blk-para, .blk-heading, .list-text, .caption, .figure-translation, .figure-generated):has(> .paired-translation) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--gap);
+    align-items: start;
+  }
+  body.bi-columns #paper :is(.blk-para, .blk-heading, .list-text, .caption, .figure-translation):has(> .paired-translation) > :is(.zh, .en) {
+    margin: 0; padding: 0; border: 0; min-width: 0; width: auto;
+    font-size: 1em; font-style: normal; line-height: var(--lh); color: inherit;
+    overflow-wrap: anywhere;
+  }
+  body.bi-columns #paper .blk-heading:has(> .paired-translation) > :is(.zh, .en) {
+    font-weight: 600; line-height: 1.5; font-size: 1.08em;
+  }
+  body.bi-columns #paper .blk-heading.h1:has(> .paired-translation) > :is(.zh, .en) { font-size: 1.28em; }
+  body.bi-columns #paper .blk-heading :is(.heading-original, .paired-translation) .num { display: inline; }
+  body.bi-columns #paper .blk > :is(.inline-notes, .refs) { grid-column: 1 / -1; }
+  body.bi-columns #paper :is(.caption, .figure-translation):has(> .paired-translation) { max-width: none; }
+  body.bi-columns #paper .figure-translation-label { grid-column: 1 / -1; }
+  body.bi-columns #paper .figure-generated > .figure-media { margin: 0; padding: 0; border: 0; }
+  body.bi-columns #paper .abstract { padding: 0; border: 0; }
+}
+
 /* Aa 只管排版：标签列按最长的标签自适应，中英文界面都不挤 */
 #settings.menu { width: 300px; max-width: calc(100vw - 24px); box-sizing: border-box; }
 html[lang="en"] #settings.menu, html[lang="ko"] #settings.menu { width: 330px; }

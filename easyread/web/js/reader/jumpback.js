@@ -4,7 +4,6 @@
   "use strict";
   const stack = [], forward = [];
   let position = history.state?.easyreadBack || 0;
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let btn = null;
   let group = null, dismissed = false;
   let hit = null;  // 刚才点的是哪一段（点了这段里的 [n]、“公式 (4)”），回来时高亮的就是它
@@ -26,7 +25,7 @@
     stack.push({ id, targetId: target.id || "", off: el ? el.getBoundingClientRect().top : 0, y: scrollY, exact: !!from, origin });
     if (stack.length > 30) stack.shift();
     try {
-      // 浏览器在 popstate 之后恢复滚动位置，会打断阅读器的平滑滚动。
+      // 由阅读器定位，避免浏览器在 popstate 后用旧的滚动位置覆盖目标。
       history.scrollRestoration = "manual";
       history.pushState({ easyreadBack: position + 1 }, "", location.href);
       position++;
@@ -71,12 +70,11 @@
     if (!s) return;
     forward.push(s);
     const el = document.getElementById("b-" + s.id);
-    const instant = reducedMotion.matches;
     if (el && s.exact) {
-      PR.centerOn(s.origin?.isConnected && s.origin.getClientRects().length ? s.origin : el, instant);
+      PR.centerOn(s.origin?.isConnected && s.origin.getClientRects().length ? s.origin : el, true);
       el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
-    } else if (el) PR.centerOn(el, instant, s.off);
-    else window.scrollTo({ top: s.y, behavior: instant ? "instant" : "smooth" });
+    } else if (el) PR.centerOn(el, true, s.off);
+    else window.scrollTo({ top: s.y, behavior: "instant" });
     if (stack.length) show(); else group.hidden = true;
   }
   window.addEventListener("popstate", e => {
@@ -92,7 +90,7 @@
       let target = "";
       try { target = decodeURIComponent(location.hash.slice(1)); } catch { /* ignore malformed hash */ }
       target = target || s?.targetId || "";
-      if (target) PR.jumpTo(target, { noBack: true, instant: reducedMotion.matches });
+      if (target) PR.jumpTo(target, { noBack: true, instant: true });
       dismissed = false;
       show();
     }

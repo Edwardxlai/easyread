@@ -22,7 +22,7 @@
     placeBar();
   };
 
-  function actionsFor(id) {
+  function actionsFor(id, field) {
     const b = PR.blockById[id];
     if (!b) return [];
     const keys = PR.blockKeys(b);
@@ -32,11 +32,17 @@
       { k: "question", label: PR.t("提问"), icon: "question", fn: () => PR.startNote({ anchor: id, kind: "question" }) },
     ];
     if (PR.canChat() && PR.feature("chat")) list.push({ k: "chat", label: PR.chatOpen && PR.chatOpen() ? PR.t("引用到对话") : PR.t("问 AI"), icon: "sparkle", fn: () => PR.chatAsk({ anchor: id }) });
-    if (hasEn && PR.feature("en")) list.push({ k: "en", label: (PR.originalFirst() && PR.prefs.mode !== "bi" ? PR.t("译文") : PR.t("原文")), icon: "en", fn: () => PR.toggleEn(id) });
-    if (keys.length && (S.paper.meta?.source_type !== "web" || b.web_runs?.length) && PR.feature("edit")) list.push({ k: "edit", label: PR.t("改译文"), icon: "edit", fn: () => { if (PR.originalFirst()) PR.toggleEn(id, true); const zh = PR.$("#b-" + CSS.escape(id) + " .zh[data-key]"); zh && PR.editZh(zh); } });
+    if (hasEn && PR.prefs.mode !== "bi" && PR.feature("en")) list.push({ k: "en", label: (PR.originalFirst() ? PR.t("译文") : PR.t("原文")), icon: "en", fn: () => PR.toggleEn(id) });
+    const canEdit = keys.length && (S.paper.meta?.source_type !== "web" || b.web_runs?.length);
+    if (canEdit && PR.feature("edit")) list.push({ k: "edit", label: PR.t("改译文"), icon: "edit", fn: () => {
+      if (PR.originalFirst() && PR.prefs.mode !== "bi") PR.toggleEn(id, true);
+      const selector = field ? '.zh[data-key="' + CSS.escape(id + "#" + field) + '"]' : ".zh[data-key]";
+      const zh = PR.$("#b-" + CSS.escape(id) + " " + selector);
+      if (zh) PR.editZh(zh);
+    } });
     if (b.page && S.paper.meta?.source_type !== "web" && PR.feature("pages")) list.push({ k: "page", label: PR.t("查看 PDF 第 {page} 页", { page: b.page }), icon: "page", fn: () => PR.openPage(b.page, id) });
     // 重译花 token、容易误点：默认关，开了也只放在“⋯”菜单里
-    if (keys.length && (S.paper.meta?.source_type !== "web" || b.web_runs?.length) && PR.canAsk() && PR.feature("retranslate")) list.push({ k: "redo", label: PR.t("让模型重译这段…"), icon: "redo", menuOnly: true, fn: () => retranslate(id) });
+    if (canEdit && PR.canAsk() && PR.feature("retranslate")) list.push({ k: "redo", label: PR.t("让模型重译这段…"), icon: "redo", menuOnly: true, fn: () => retranslate(id) });
     list.forEach((a) => { a.kbd = PR.keyOf ? PR.keyOf(a.k) : ""; });
     return list;
   }
@@ -83,26 +89,60 @@
 
   function blockMenu(id, where, target) {
     const b = PR.blockById[id];
-    const items = actionsFor(id).map((a) => ({ label: a.label, icon: a.icon, kbd: a.kbd, fn: a.fn }));
-    items.push(...PR.mediaExportItems(b, blockHost(id), target));
-    if (b?.type === "figure" && PR.store.mode === "server") items.push({label: PR.t("重新截取图片"), icon: "edit", fn: () => PR.cropFigure(id)});
-    if (b?.type === "figure" && b.src && PR.store.mode === "server" && S.figure_images_enabled) items.push({label: PR.t("重新生成译图"), icon: "redo", fn: () => PR.generateFigureImages([id], true)});
-    items.push("-",
-      { label: PR.t("复制译文"), icon: "copy", kbd: PR.keyOf("copy"), fn: () => copyBlock(id, "zh") },
-      { label: PR.t("复制英文原文"), icon: "copy", fn: () => copyBlock(id, "en") },
-      // 贴进 Obsidian / Notion 是一条 Markdown 链接，点开（EasyRead 开着时）直接回到这一段
-      { label: PR.t("复制段落链接（贴进笔记软件）"), icon: "link", fn: () => {
-        const sec = PR.sectionOf ? PR.sectionOf(id) : "";  // 用“论文 · 章节 · 页码”当链接文字，正文里可能有公式，不好截
-        const title = [(S.paper.meta || {}).short_zh || (S.paper.meta || {}).title_zh || PR.t("论文"), sec, b && b.page ? "p." + b.page : ""].filter(Boolean).join(" · ");
-        navigator.clipboard.writeText("[" + title.replace(/[[\]]/g, "") + "](" + location.origin + location.pathname + "#b-" + id + ")").then(() => PR.toast(PR.t("已复制 Markdown 链接，贴进笔记里点开就回到这一段")));
-      } });
-    if (b && PR.blockKeys(b).some((k) => PR.editOf(k))) items.push("-", { label: PR.t("恢复译者稿"), icon: "redo", fn: () => { PR.blockKeys(b).forEach((k) => PR.editOf(k) && PR.commit({ op: "edit", block: k, zh: null })); PR.renderBlock(id); PR.applyMarks(id); } });
+    if (!b) return;
+    const media = b.type === "figure" || b.type === "table";
+    const field = target?.closest(".figure-translation") ? "image" :
+      target?.closest(".caption:not(.table-note)") ? "caption" : null;
+    const actions = Object.fromEntries(actionsFor(id, field).map(a => [a.k, a]));
+    const notes = { label: PR.t("笔记"), icon: "note", items: [
+      { ...actions.note, label: PR.t("写笔记") },
+      { ...actions.question, label: PR.t("记下问题") },
+    ] };
+    // 右键图表只显示媒体操作。图注和图内文字分别使用自己的译文和原文。
+    if (media && !field) {
+      const items = PR.mediaExportItems(b, blockHost(id), target);
+      if (b.type === "figure" && PR.store.mode === "server") {
+        items.push({ label: PR.t("重新截取图片"), icon: "edit", fn: () => PR.cropFigure(id) });
+        if (b.src && S.figure_images_enabled) items.push({ label: PR.t("重新生成译图"), icon: "redo", fn: () => PR.generateFigureImages([id], true) });
+      }
+      if (actions.page) items.push(actions.page);
+      if (items.length) items.push("-");
+      items.push(notes);
+      if (actions.chat) items.push(actions.chat);
+      // 从段落操作条的 ⋯ 进入时仍能复制整块文字和链接。
+      if (!target) items.push(copyMenu(b));
+      PR.menu(where, items);
+      return;
+    }
+    const items = [notes, actions.chat, actions.en, actions.edit, actions.page, actions.redo].filter(Boolean);
+    items.push("-", copyMenu(b, field));
+    const keys = field ? [id + "#" + field] : PR.blockKeys(b);
+    if (keys.some(k => PR.editOf(k))) items.push({ label: PR.t("恢复译者稿"), icon: "redo", fn: () => {
+      keys.forEach(k => PR.editOf(k) && PR.commit({ op: "edit", block: k, zh: null }));
+      PR.renderBlock(id);
+      PR.applyMarks(id);
+    } });
     PR.menu(where, items);
   }
   PR.showBlockMenu = blockMenu;
-  function copyBlock(id, lang) {
+
+  function copyMenu(b, field) {
+    const id = b.id;
+    return { label: PR.t("复制"), icon: "copy", items: [
+      { label: PR.t("复制译文"), icon: "copy", kbd: field ? "" : PR.keyOf("copy"), fn: () => copyBlock(id, "zh", field) },
+      { label: PR.t("复制英文原文"), icon: "copy", fn: () => copyBlock(id, "en", field) },
+      { label: PR.t("复制段落链接"), icon: "link", fn: () => {
+        const sec = PR.sectionOf ? PR.sectionOf(id) : "";
+        const title = [S.paper.meta?.short_zh || S.paper.meta?.title_zh || PR.t("论文"), sec, b.page ? "p." + b.page : ""].filter(Boolean).join(" · ");
+        navigator.clipboard.writeText("[" + title.replace(/[[\]]/g, "") + "](" + location.origin + location.pathname + "#b-" + id + ")").then(() => PR.toast(PR.t("已复制 Markdown 链接，贴进笔记里点开就回到这一段")));
+      } },
+    ] };
+  }
+  function copyBlock(id, lang, field) {
     const b = PR.blockById[id];
-    const t = lang === "en" ? ([b.en, b.caption_en, b.image_en, ...(b.items || []).map((i) => i.en)].filter(Boolean).join("\n")) : PR.blockKeys(b).map(PR.textFor).join("\n");
+    const original = field ? [b[field + "_en"]] : [b.en, b.caption_en, b.image_en, ...(b.items || []).map(i => i.en)];
+    const keys = field ? [id + "#" + field] : PR.blockKeys(b);
+    const t = lang === "en" ? original.filter(Boolean).join("\n") : keys.map(PR.textFor).join("\n");
     navigator.clipboard.writeText(PR.unlink(t || (b.tex ? "$$" + b.tex + "$$" : ""))).then(() => PR.toast(PR.t("已复制")));
   }
 
@@ -212,7 +252,9 @@
     if (!a) return;
     e.preventDefault();
     PR.hidePopover();
-    PR.jumpTo(a.classList.contains("cite") ? "ref-" + a.dataset.ref : "b-" + PR.xindex[a.dataset.kind][a.dataset.key]);
+    // A paragraph can span several screens. Return to the link the reader used.
+    const target = a.classList.contains("cite") ? "ref-" + a.dataset.ref : "b-" + PR.xindex[a.dataset.kind][a.dataset.key];
+    PR.jumpTo(target, { origin: a });
   });
   function refCard(a) {
     if (a.classList.contains("cite")) {

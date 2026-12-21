@@ -148,7 +148,7 @@
     list(b) {
       const tag = b.ordered ? "ol" : "ul";
       const items = Array.isArray(b.items) ? b.items : [];
-      return "<" + tag + ">" + items.map((it, i) => "<li>" + zhDiv(b.id + "#" + i) + enIfZh(b.id + "#" + i, it && it.en) + "</li>").join("") + "</" + tag + ">";
+      return "<" + tag + ">" + items.map((it, i) => '<li><div class="list-text">' + zhDiv(b.id + "#" + i) + enIfZh(b.id + "#" + i, it && it.en) + "</div></li>").join("") + "</" + tag + ">";
     },
     math: (b) => '<div class="math-row"><div class="math-body">' + PR.tex(b.tex, true) + "</div>" + (b.tag ? '<div class="math-tag">(' + PR.esc(b.tag) + ")</div>" : "") + "</div>",
     table(b) {

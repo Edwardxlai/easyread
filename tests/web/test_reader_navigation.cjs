@@ -19,7 +19,7 @@ function reader() {
   };
   const context = {
     window, innerHeight: 800, scrollY: 0,
-    document: { body: {}, documentElement: { scrollHeight: 20000 }, addEventListener() {} },
+    document: { body: {}, documentElement: { scrollHeight: 20000 }, addEventListener: window.addEventListener },
     setTimeout(fn) { timers.set(++nextTimer, fn); return nextTimer; },
     clearTimeout(id) { timers.delete(id); },
     ResizeObserver: class {
@@ -34,7 +34,7 @@ function reader() {
       getBoundingClientRect() { return { top: this.top - context.scrollY, height: this.height }; },
     };
   }
-  return { PR, context, scrolls, observers, block, timers, fire(type) { [...(listeners.get(type) || [])].forEach(fn => fn()); } };
+  return { PR, context, scrolls, observers, block, timers, fire(type, event) { [...(listeners.get(type) || [])].forEach(fn => fn(event)); } };
 }
 
 test("a long jump realigns after offscreen blocks and the target image change height", () => {
@@ -52,7 +52,7 @@ test("a long jump realigns after offscreen blocks and the target image change he
   assert.equal(r.scrolls.at(-1).behavior, "instant");
 });
 
-test("后退打断前进动画后按原屏幕偏移定位，排版变化后仍保持该偏移", () => {
+test("a saved offset survives layout changes during and after a long jump", () => {
   const r = reader(), origin = r.block(3000, 100);
   r.PR.centerOn(r.block(18000, 120));
   r.context.scrollY = 7000;
@@ -65,6 +65,56 @@ test("后退打断前进动画后按原屏幕偏移定位，排版变化后仍�
   r.PR.centerOn(origin, true, 120);
   assert.equal(r.context.scrollY, 3080);
 });
+
+test("Back restores the reading offset and Forward revisits the target without scrolling through the paper", () => {
+  const r = reader(), { PR, context } = r;
+  const origin = r.block(3000, 200), target = r.block(12000, 100);
+  target.id = "b-s6";
+  target.classList = { remove() {}, add() {} };
+  context.scrollY = 2870;
+  context.location = { hash: "#b-s4" };
+  context.history = {
+    pushState(state) { this.state = state; },
+    replaceState(state, _, hash) { context.location.hash = hash; },
+  };
+  context.document.getElementById = id => ({ "b-s4": origin, "b-s6": target })[id];
+  context.document.body.appendChild = () => {};
+  Object.assign(PR, {
+    debounce: fn => fn, readingBlock: () => "s4", blockById: {}, el: () => ({ append() {} }),
+    icon: () => "", t: s => s, esc: s => s,
+  });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/reader/jumpback.js"), "utf8"), context);
+  PR.jumpTo("b-s6");
+  assert.equal(context.history.scrollRestoration, "manual");
+  assert.equal(r.scrolls.at(-1).behavior, "smooth"); // ordinary table-of-contents click
+  context.scrollY = r.scrolls.at(-1).top;
+  origin.top += 250;
+  context.location.hash = "#b-s4";
+  r.fire("popstate", {state: null});
+  assert.equal(r.scrolls.at(-1).behavior, "instant");
+  assert.equal(origin.getBoundingClientRect().top, 130);
+  assert.equal(PR.snapshotJumpBack().length, 0);
+  context.location.hash = "#b-s6";
+  r.fire("popstate", {state: context.history.state});
+  assert.equal(r.scrolls.at(-1).behavior, "instant");
+  assert.equal(target.getBoundingClientRect().top, 375);
+  assert.equal(PR.snapshotJumpBack().length, 1);
+});
+
+test("clicking a citation deep in a long paragraph records the link itself for Back", () => {
+  const r = reader(), paragraph = r.block(1200, 1600), link = r.block(2324, 22);
+  link.dataset = { ref: "21" };
+  link.classList = { contains: name => name === "cite" };
+  link.closest = selector => selector === "#paper .blk" ? paragraph :
+    selector.startsWith("a,") || selector.includes("a.cite") ? link : null;
+  r.PR.hidePopover = () => {};
+  let jump;
+  r.PR.jumpTo = (id, options) => { jump = {id, options}; };
+  r.fire("click", { target: link, preventDefault() {} });
+  assert.equal(jump.id, "ref-21");
+  assert.equal(jump.options.origin, link);
+});
+
 test("manual input cancels corrections and restores normal deferred rendering", () => {
   const r = reader(), target = r.block(12000, 120);
   r.PR.centerOn(target);

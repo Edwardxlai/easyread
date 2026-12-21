@@ -2063,5 +2063,11 @@
   "选择分类": "Choose category",
   "选择或输入分类名称": "Choose or enter a category name",
   "引用 AI 回答：": "Quote from AI answer:",
-  "引用并追问": "Quote and ask"
+  "引用并追问": "Quote and ask",
+  "双语排版": "Bilingual layout",
+  "上下排列": "Stacked",
+  "左右排列": "Side by side",
+  "正文较窄，空间足够时会自动左右排列": "The text area is narrow. Columns will return when there is enough space.",
+  "记下问题": "Note a question",
+  "复制段落链接": "Copy paragraph link"
 }
