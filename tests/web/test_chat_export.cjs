@@ -14,6 +14,7 @@ function exporter(chat, mode, failure) {
     classList: { add() {}, remove() { result.closed = true; } },
   };
   const PR = {
+    on() {},
     t: (s, vars) => vars ? s.replace(/\{(\w+)\}/g, (m, k) => vars[k]) : s,
     esc: value => String(value).replace(/</g, '&lt;').replace(/>/g, '&gt;'),
     state: { paper: { meta: { title_en: 'Test paper' }, blocks: [] }, reader: {}, discussion: {}, chat },
