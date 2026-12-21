@@ -7,6 +7,7 @@ from unittest.mock import patch
 from xml.etree import ElementTree
 
 from PIL import Image
+from pypdf import PdfReader, PdfWriter
 
 from easyread.library.store import Workspace, write_json_atomic
 from easyread.pdf import figure_layers, figures
@@ -34,6 +35,22 @@ class FigureLabelsTest(unittest.TestCase):
         codex.assert_not_called()
         self.assertEqual(self.ws.source_pdf.read_bytes(), self.pdf)
         return result, self.ws.load("paper")["blocks"][0].get("translated_image")
+
+    def test_hd_and_label_translation_follow_the_page_of_the_saved_crop(self):
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        writer.add_page(PdfReader(io.BytesIO(self.pdf)).pages[0])
+        with self.ws.source_pdf.open("wb") as stream:
+            writer.write(stream)
+        box = self.block["abox"]
+        write_json_atomic(self.ws.paper_path, {"blocks": [{"id": "fig1", "type": "figure", "page": 1}]})
+        write_json_atomic(self.ws.root / "layout.json", {"fig1": {"page": 2, "box": box}})
+        self.assertEqual(figures.fill(self.ws), 1)
+        block = self.ws.load("paper")["blocks"][0]
+        self.assertEqual(figure_layers.texts(self.ws, block), ["EasyRead packaging smoke test."])
+        data, _ = figure_layers.variant(self.ws, {"src": [block["src"]], "w": ["2048"]})
+        with Image.open(io.BytesIO(data)) as image:
+            self.assertLess(image.convert("L").getextrema()[0], 128)
 
     def test_text_engine_safe_svg_original_crop_and_hd(self):
         with patch.object(figure_labels.engines, "run", return_value='{"0":"打包测试 <a> &"}') as run:

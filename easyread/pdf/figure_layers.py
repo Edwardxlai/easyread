@@ -12,7 +12,7 @@ from html import escape
 
 import pypdfium2 as pdf
 
-from .figures import figure_box
+from .figures import crop_page, figure_box
 from .pdfwork import open_pdf
 from .render_limits import MAX_PIXELS, MAX_SIDE
 
@@ -20,9 +20,14 @@ from .render_limits import MAX_PIXELS, MAX_SIDE
 @contextmanager
 def _crop(ws, block):
     box = figure_box(block.get("abox")) or figure_box(block.get("box"))
-    if not box or not block.get("page") or not block.get("src", "").startswith("figures/crop-"):
+    src = block.get("src", "")
+    if not box or not src.startswith("figures/crop-"):
         raise ValueError("Missing PDF crop")
-    with open_pdf(ws.source_pdf) as doc, closing(doc[block["page"] - 1]) as page:
+    # Layout matching can locate the figure on the page after its text block.
+    page_number = crop_page(src) or block.get("page")
+    if not isinstance(page_number, int) or page_number < 1:
+        raise ValueError("Missing PDF crop page")
+    with open_pdf(ws.source_pdf) as doc, closing(doc[page_number - 1]) as page:
         w, h = page.get_size()
         yield page, tuple(a * b for a, b in zip(box, (w, h, w, h)))
 
