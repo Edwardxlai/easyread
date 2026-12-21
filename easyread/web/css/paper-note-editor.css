@@ -1,7 +1,12 @@
 /* 论文笔记工作区；颜色与阅读页主题共用。 */
-#notespanel .np-paper:has(.pn-workspace) { padding: 10px 12px 12px; overflow: auto; }
-#notespanel .np-paper:has(.pn-workspace) > .np-tools { flex: none; flex-wrap: wrap; }
-#notespanel .np-paper:has(.pn-workspace) > .np-tools .hint { color: var(--ink-2); font-size: 12px; }
+#notespanel .np-paper:has(.pn-workspace) { padding: 12px; overflow: auto; }
+#notespanel .np-paper > .np-tools { flex: none; flex-wrap: wrap; margin: 0; padding: 8px 2px 0; }
+.pn-save { display: inline-flex; align-items: center; gap: 6px; font: 12px/1.5 var(--ui); color: var(--ink-2); overflow-wrap: anywhere; }
+.pn-save::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
+.pn-save[data-state="saved"]::before { background: var(--accent); }
+.pn-save[data-state="offline"]::before, .pn-save[data-state="error"]::before { background: var(--danger, #ad492d); }
+.pn-starters [data-nh="draft"] { background: var(--accent-soft); color: var(--accent); }
+.np-paper:has(.np-ai) .pn-workspace { min-height: 160px; }
 .pn-workspace { --note-split: 58%; flex: 1; min-height: 380px; display: grid; grid-template-rows: minmax(230px, var(--note-split)) 10px minmax(130px, 1fr); }
 .pn-workspace.pn-map-hidden { grid-template-rows: minmax(0, 1fr); }
 .pn-writing, .pn-mindmap { min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--rule); border-radius: 9px; overflow: hidden; background: var(--bg); }
@@ -16,12 +21,18 @@
 .pn-format .tiptap-toolbar[data-variant="fixed"] { position: relative; top: auto; height: auto; min-height: 44px; border: 0; background: var(--surface); padding: 0 4px; gap: 2px; }
 .pn-format .tiptap-toolbar-group { flex-shrink: 0; }
 .pn-format .tiptap-button-text { white-space: nowrap; }
-.pn-content { flex: 1; min-height: 0; overflow: hidden; }
+.pn-md-format:not([hidden]) { display: flex; align-items: center; gap: 2px; flex: none; min-height: 45px; padding: 0 8px; background: var(--surface); border-bottom: 1px solid var(--rule); }
+.pn-md-format .btn { min-width: 32px; height: 32px; font: 15px var(--ui); color: var(--ink-2); }
+.pn-content { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.pn-starters { position: absolute; top: 62px; inset-inline: 0; max-width: 42rem; margin: 0 auto; padding-inline: clamp(14px, 2.2vw, 30px); pointer-events: none; }
+.pn-starters:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; }
+.pn-starters .btn { display: inline-flex; align-items: center; gap: 5px; pointer-events: auto; }
 .pn-rich-pane, .pn-source, .pn-rich { height: 100%; }
 .pn-rich-pane { overflow: auto; }
-.pn-prose { min-height: 100%; padding: 14px 16px 36px; outline: none; zoom: var(--note-zoom, 1); font: 15px/1.9 var(--reader-zh); overflow-wrap: anywhere; }
+.pn-prose, .pn-workspace #paperNote { box-sizing: border-box; width: 100%; max-width: 42rem; margin: 0 auto; padding: 20px clamp(14px, 2.2vw, 30px) 40px; outline: none; zoom: var(--note-zoom, 1); font: 15px/1.9 var(--reader-zh); overflow-wrap: anywhere; }
+.pn-prose { min-height: 100%; }
 .pn-prose p { margin: 0 0 .8em; }
-.pn-prose:has(> p:only-child > br.ProseMirror-trailingBreak:only-child)::before { content: attr(data-placeholder); color: var(--ink-2); font: 13px/1.8 var(--ui); float: left; height: 0; pointer-events: none; }
+.pn-prose:has(> p:only-child > br.ProseMirror-trailingBreak:only-child)::before { content: attr(data-placeholder); color: var(--ink-3); float: left; height: 0; pointer-events: none; }
 .pn-prose h1, .pn-prose h2, .pn-prose h3, .pn-prose h4, .pn-prose h5, .pn-prose h6 { font-family: var(--ui); line-height: 1.5; margin: 1em 0 .5em; }
 .pn-prose h1 { font-size: 1.5em; }
 .pn-prose h2 { font-size: 1.3em; }
@@ -44,7 +55,8 @@
 .pn-prose li[data-checked] { display: flex; gap: 8px; align-items: baseline; }
 .pn-prose li[data-checked] > label { flex: none; }
 .pn-prose li[data-checked] > div { flex: 1; min-width: 0; }
-.pn-workspace #paperNote { display: block; height: 100%; min-height: 0; border-radius: 0; box-shadow: none; padding: 12px; zoom: var(--note-zoom, 1); font: 13px/1.85 var(--reader-code), var(--reader-zh); overflow: auto; }
+.pn-workspace #paperNote { display: block; height: 100%; min-height: 0; border-radius: 0; box-shadow: none; overflow: auto; tab-size: 4; }
+.pn-workspace #paperNote::placeholder { color: var(--ink-3); opacity: 1; }
 .pn-workspace #paperNote:focus { box-shadow: none; outline: none; }
 .pn-map-svg .markmap-node foreignObject { cursor: pointer; }
 .pn-formula { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--rule); padding: 7px; font-size: 12px; }

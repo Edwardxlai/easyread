@@ -5,14 +5,17 @@ const vm = require("node:vm");
 const { test } = require("node:test");
 
 function reader() {
-  const events = { panel: {}, window: {}, document: {} }, commits = [];
+  const events = { panel: {}, window: {}, document: {}, store: {} }, commits = [];
   const textarea = { id: "paperNote", value: "", matches: () => false };
-  const panel = { addEventListener: (type, fn) => events.panel[type] = fn };
+  const status = { dataset: {}, textContent: "" };
+  const panel = { addEventListener: (type, fn) => events.panel[type] = fn,
+    querySelector: selector => selector === ".pn-save" ? status : null };
   const PR = {
+    t: text => text, on: (type, fn) => events.store[type] = fn,
     state: { reader: {}, paper: {}, discussion: {} },
     $: s => s === "#paperNote" ? textarea : s === "#notespanel" ? panel : null,
     debounce(fn) { const delayed = () => {}; delayed.flush = fn; delayed.cancel = () => {}; return delayed; },
-    ls: { set() {} }, paperNoteEditor: { update() {} },
+    ls: { set() {} }, paperNoteEditor: { update() {} }, syncNoteHelpButtons() {},
     commit(op) { commits.push(op); PR.state.reader.paper_note = { body: op.body }; },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/reader/notespanel.js"), "utf8"), {
@@ -20,7 +23,7 @@ function reader() {
     document: { hidden: true, addEventListener: (type, fn) => events.document[type] = fn },
   });
   PR.renderNotesPanel = () => {};
-  return { PR, events, textarea, commits, input(text) { textarea.value = text; events.panel.input({ target: textarea }); } };
+  return { PR, events, textarea, commits, status, input(text) { textarea.value = text; events.panel.input({ target: textarea }); } };
 }
 
 test("leaving, hiding and switching panels save the current editor body before the debounce", () => {
@@ -55,4 +58,17 @@ test("clearing a saved note persists an empty body", () => {
   r.PR.state.reader.paper_note = { body: "原来的内容" };
   r.input(""); r.PR.finishPanelNote();
   assert.equal(r.commits[0].body, "");
+});
+
+test("paper-note status distinguishes typing, a server receipt and an offline queue", () => {
+  const r = reader();
+  r.events.store.status({ s: "saved", text: "已保存" });
+  r.input("刚刚输入");
+  assert.equal(r.status.textContent, "保存中");
+  r.PR.finishPanelNote();
+  r.events.store.status({ s: "offline", text: "暂存在浏览器" });
+  assert.equal(r.status.textContent, "暂存在浏览器");
+  r.PR.state.reader.paper_note.at = "2026-12-21T03:00:00Z";
+  r.events.store.status({ s: "saved", text: "已保存" });
+  assert.equal(r.status.textContent, "已自动保存");
 });

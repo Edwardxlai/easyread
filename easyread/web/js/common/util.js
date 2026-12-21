@@ -141,6 +141,8 @@ window.PR = window.PR || {};
   /* 图标：线性 20×20 */
   const P = {
     menu: "M3 5.5h14M3 10h14M3 14.5h9",
+    bulletList: "M3 5h.1M3 10h.1M3 15h.1M7 5h10M7 10h10M7 15h10",
+    blockquote: "M3.5 3v14M8 5h6M8 10h9M8 15h6",
     back: "M12.5 4.5L7 10l5.5 5.5",
     search: "M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM13.5 13.5L17 17",
     plus: "M10 4v12M4 10h12",

@@ -6,6 +6,7 @@ async page => {
   const rich = panel.getByRole('textbox', { name: '论文笔记富文本', exact: true });
   const menu = page.getByRole('dialog', { name: '更多工具', exact: true });
   const open = async () => {
+    await page.locator('[data-act=dock]:enabled').waitFor();
     if (!await panel.isVisible()) {
       if (!await page.locator('#readerDock').isVisible()) await page.locator('[data-act=dock]').click();
       await page.locator('.dock-group:visible .dock-add').first().click();
@@ -36,6 +37,18 @@ async page => {
   const originalZoom = await page.evaluate(() => window.PR.ls.get('easyread-note-zoom', 100));
   const cdp = await page.context().newCDPSession(page);
   try {
+    await panel.locator('[data-note-mode=source]').click();
+    await source.fill('这篇论文的结论');
+    await source.evaluate(el => el.setSelectionRange(2, 4));
+    await panel.locator('[data-md-format=italic]').click();
+    check(await source.inputValue() === '这篇*论文*的结论', 'Source toolbar lost the Chinese selection');
+    await source.press('ControlOrMeta+z');
+    check(await source.inputValue() === '这篇论文的结论', 'Source formatting could not be undone');
+    const markdown = '## 读后感\n\n这篇*论文*的结论';
+    await setBody(markdown);
+    check(await rich.locator('h2').innerText() === '读后感' && await rich.locator('em').innerText() === '论文', 'Source formatting was lost in the rich editor');
+    await panel.locator('[data-note-mode=source]').click();
+    check(await source.inputValue() === markdown, 'Switching modes rewrote the Markdown');
     await setBody('输入测试：');
     await rich.click(); await rich.press('ControlOrMeta+End');
     await source.dispatchEvent('input');

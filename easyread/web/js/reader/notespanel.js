@@ -8,6 +8,21 @@
   let filter = "all";
   let editing = null;
   const panel = () => PR.$("#notespanel");
+  let saveState = { s: "idle", text: PR.t("自动保存") };
+
+  function showSaveState() {
+    const status = panel().querySelector(".pn-save");
+    if (!status) return;
+    const note = S.reader.paper_note || {};
+    let { s, text } = saveState;
+    if (s === "saved") text = note.at || note.body ? PR.t("已自动保存") : PR.t("自动保存");
+    if ((s === "saved" || s === "local") && PR.$("#paperNote").value !== (note.body || "")) {
+      s = "saving"; text = PR.t("保存中");
+    }
+    status.dataset.state = s;
+    if (status.textContent !== text) status.textContent = text;
+  }
+  PR.on("status", state => { saveState = state; showSaveState(); });
 
   PR.notesPanelOpen = () => PR.dockVisible("notes");
   PR.toggleNotesPanel = function (force) {
@@ -75,18 +90,19 @@
       '<span class="grow"></span><button class="btn sm" data-np-act="md" title="' + PR.t("导出 Markdown") + '">' + PR.t("导出") + '</button><button class="btn icon" data-np-act="close" title="' + PR.t("关闭（M）") + '">×</button></div>';
     if (tab === "paper") {
       const body = (S.reader.paper_note || {}).body || "";
-      const tools = '<span class="hint">' + PR.t("整篇的感悟、总结、待办。自动保存。") + '</span><span class="grow"></span>' + PR.noteHelpButtons();
+      const tools = '<span class="pn-save" role="status"></span><span class="grow"></span>';
       const helper = PR.noteHelpBox();
       if (el.querySelector(".pn-workspace") && PR.paperNoteEditor.getBody() === body) {
         // 保存或 AI 状态刷新时保留编辑器实例、选择位置和撤销记录。
         el.querySelector(".np-head").outerHTML = h;
-        el.querySelector(".np-tools").innerHTML = tools;
+        PR.syncNoteHelpButtons(body);
+        showSaveState();
         const old = el.querySelector(".np-ai");
         if (old) { if (helper) old.outerHTML = helper; else old.remove(); }
         else if (helper) el.querySelector(".np-paper").insertAdjacentHTML("beforeend", helper);
         return;
       }
-      h += '<div class="np-paper"><div class="np-tools">' + tools + '</div>' + PR.paperNoteEditor.html(body) + helper + '</div>';
+      h += '<div class="np-paper">' + PR.paperNoteEditor.html(body) + '<div class="np-tools">' + tools + '</div>' + helper + '</div>';
     } else {
       const chips = [["all", PR.t("全部")], ["mine", PR.t("我的笔记")], ["hl", PR.t("划线")], ["agent", "AI"], ["open", PR.t("待回答")]]
         .map(([k, l]) => '<button data-nf="' + k + '" class="' + (filter === k ? "on" : "") + '">' + l + "</button>").join("");
@@ -104,7 +120,11 @@
     el.innerHTML = h;
 
     PR.$$(".card textarea", el).forEach(PR.autosize);
-    if (tab === "paper") PR.paperNoteEditor.mount((S.reader.paper_note || {}).body || "");
+    if (tab === "paper") {
+      PR.paperNoteEditor.mount((S.reader.paper_note || {}).body || "");
+      PR.syncNoteHelpButtons();
+      showSaveState();
+    }
     const ta = editing && el.querySelector('.card[data-note="' + editing + '"] textarea');
     if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollIntoView({ block: "nearest" }); }
   };
@@ -135,9 +155,9 @@
   panel().addEventListener("input", (e) => {
     if (e.target.id === "paperNote") {
       savePaperNote();
+      showSaveState();
       PR.paperNoteEditor.update();
-      const btns = PR.$("#notespanel .nh-btns");  // 笔记从空变成有内容（或反过来）：“起草稿”换成“点评 / 帮我改”
-      if (btns && (btns.querySelector('[data-nh="draft"]') ? 1 : 0) !== (e.target.value.trim() ? 0 : 1)) btns.outerHTML = PR.noteHelpButtons();
+      PR.syncNoteHelpButtons(e.target.value);
     }
     else if (e.target.matches(".card textarea")) { PR.autosize(e.target); saveEditing(); }
   });

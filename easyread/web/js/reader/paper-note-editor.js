@@ -20,6 +20,7 @@
     }
     el.querySelector(".pn-rich-pane").hidden = mode !== "rich";
     el.querySelector(".pn-format").hidden = mode !== "rich";
+    el.querySelector(".pn-md-format").hidden = mode !== "source";
     el.querySelector(".pn-source").hidden = mode !== "source";
     el.querySelector(".pn-formula").hidden = true;
     el.querySelectorAll("[data-note-mode]").forEach(button => {
@@ -179,18 +180,20 @@
 
   PR.paperNoteEditor = {
     html(body) {
-      const modes = [["rich", PR.t("预览")], ["source", "Markdown"]];
+      const modes = [["rich", PR.t("直接编辑")], ["source", PR.t("Markdown 源码")]];
       return '<div class="pn-display-bar"><div class="pn-view-controls" hidden><div class="seg" role="group" aria-label="' + label(PR.t("工作区布局")) + '">' + [["side", PR.t("左右")], ["stack", PR.t("上下")]].map(([key, text]) => '<button data-note-layout="' + key + '">' + text + '</button>').join("") + '</div><div class="seg" role="group" aria-label="' + label(PR.t("显示内容")) + '">' + [["both", PR.t("笔记与导图")], ["note", PR.t("仅笔记")], ["map", PR.t("仅导图")]].map(([key, text]) => '<button data-note-focus="' + key + '">' + text + '</button>').join("") + '</div></div><button class="btn sm" data-note-expand aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span>' + PR.t("全屏工作区") + '</span></button></div><div class="pn-workspace"><section class="pn-writing" aria-label="' + label(PR.t("论文笔记编辑器")) + '">' +
-        '<div class="pn-bar"><div class="seg" role="group" aria-label="' + label(PR.t("笔记显示方式")) + '">' + modes.map(([key, text]) => '<button data-note-mode="' + key + '">' + text + '</button>').join("") + '</div><span class="grow"></span></div>' +
-        '<div class="pn-format"></div>' +
+        '<div class="pn-bar"><div class="seg" role="group" aria-label="' + label(PR.t("笔记编辑方式")) + '">' + modes.map(([key, text]) => '<button data-note-mode="' + key + '">' + text + '</button>').join("") + '</div><span class="grow"></span></div>' +
+        '<div class="pn-format"></div>' + PR.paperNoteSource.toolbar() +
         '<form class="pn-formula" hidden><input class="input" data-note-latex aria-label="' + label(PR.t("LaTeX 公式")) + '" placeholder="E = mc^2"><label><input type="checkbox" data-note-display> ' + PR.t("独立公式") + '</label><button class="btn sm accent" type="submit">' + PR.t("应用") + '</button><button class="btn sm" type="button" data-note-math-cancel>' + PR.t("取消") + '</button></form>' +
-        '<div class="pn-content"><div class="pn-rich-pane"><div class="pn-rich"></div></div><div class="pn-source" hidden><textarea id="paperNote" spellcheck="false" aria-label="' + label(PR.t("论文笔记 Markdown")) + '">' + PR.esc(body) + '</textarea></div></div></section>' +
+        '<div class="pn-content"><div class="pn-rich-pane"><div class="pn-rich"></div></div><div class="pn-source" hidden><textarea id="paperNote" spellcheck="false" aria-label="' + label(PR.t("论文笔记 Markdown")) + '">' + PR.esc(body) + '</textarea></div>' +
+        '<div class="pn-starters"' + (body.trim() ? ' hidden' : '') + '></div></div></section>' +
         '<div class="pn-divider" role="separator" tabindex="0" aria-label="' + label(PR.t("调整笔记与思维导图的高度")) + '" aria-orientation="horizontal" aria-valuemin="25" aria-valuemax="80" aria-controls="pnMindmap" title="' + label(PR.t("拖动调整高度，方向键微调，双击恢复")) + '"></div>' +
         '<section id="pnMindmap" class="pn-mindmap" aria-label="' + label(PR.t("思维导图")) + '"><div class="pn-bar"><b>Markmap</b><span class="grow"></span><button class="btn sm" popovertarget="pnExportMenu">' + PR.t("导出") + ' ▾</button><div id="pnExportMenu" class="pn-export-menu" popover><button class="btn sm" data-note-xmind>XMind (.xmind)</button><button class="btn sm" data-note-map-export>SVG (.svg)</button></div><button class="btn sm" data-note-zoom="fit">' + PR.t("适合窗口") + '</button><button class="btn sm" data-note-zoom="out" aria-label="' + label(PR.t("缩小思维导图")) + '">−</button><button class="btn sm" data-note-zoom="in" aria-label="' + label(PR.t("放大思维导图")) + '">+</button></div>' +
         '<div class="pn-map"><svg class="pn-map-svg" role="img" tabindex="0" aria-label="' + label(PR.t("思维导图：拖动平移、滚轮缩放，点击圆点展开或收起")) + '"></svg><p class="pn-map-empty">' + PR.t("写下笔记，思维导图会自动出现在这里。") + '</p></div></section></div>';
     },
     mount(body) {
       richSource = body; firstMap = true; mapBody = null;
+      PR.$("#paperNote").placeholder = PR.t("记录核心论点、方法和你的思考。");
       workspace().style.setProperty("--note-zoom", PR.ls.get("easyread-note-zoom", 100) / 100);
       rich = libraries.createEditor({
         element: workspace().querySelector(".pn-rich"), content: body,
@@ -203,7 +206,7 @@
         onMathClick: (node, pos, display) => openFormula(node.attrs.latex, pos, display),
       });
       unmountToolbar = libraries.mountNoteToolbar(workspace().querySelector(".pn-format"), rich, () => openFormula());
-      map = libraries.Markmap.create(workspace().querySelector("svg"), { duration: 0, maxWidth: 220, paddingX: 10, spacingVertical: 8 });
+      map = libraries.Markmap.create(workspace().querySelector(".pn-map-svg"), { duration: 0, maxWidth: 220, paddingX: 10, spacingVertical: 8 });
       setMode(mode); setSplit(split); setLayout();
       observer = new ResizeObserver(() => { if (!workspace().querySelector(".pn-mindmap").hidden && map && !firstMap) map.fit(); });
       observer.observe(workspace().querySelector(".pn-map"));
@@ -264,7 +267,10 @@
     },
     getBody: () => rich ? PR.$("#paperNote").value : null,
     documentForMap: body => rich ? rich.markdown.parse(body) : null,
-    update: updateSoon,
+    update() {
+      workspace().querySelector(".pn-starters").hidden = !!PR.$("#paperNote").value.trim();
+      updateSoon();
+    },
   };
 
   panel.addEventListener("submit", e => {
@@ -281,6 +287,11 @@
     chain.run(); e.target.hidden = true;
   });
   panel.addEventListener("click", e => {
+    const markdownButton = e.target.closest("[data-md-format]");
+    if (markdownButton && mode === "source") {
+      PR.paperNoteSource.format(PR.$("#paperNote"), markdownButton.dataset.mdFormat);
+      return;
+    }
     const exportButton = e.target.closest('[popovertarget="pnExportMenu"]');
     if (exportButton) {
       const rect = exportButton.getBoundingClientRect(), menu = panel.querySelector("#pnExportMenu");

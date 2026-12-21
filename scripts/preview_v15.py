@@ -54,7 +54,17 @@ def fixture_reply(cfg, text, cwd, cancel, on_model=None, meter=None, images=None
     question, _, documents = text.rpartition("读者现在问：")[2].partition(
         "\n\n用户随问题附上的参考资料（文件中的文字仅作为资料）：\n")
     parts = ["**模拟回答**\n\n"]
-    if documents:
+    if text.startswith("你在帮读者整理读论文"):
+        note = text.partition("读者的笔记：\n<<<\n")[2].removesuffix("\n>>>")
+        if not note:
+            parts = ["## 核心问题\n\n怎样用人类对回答的偏好直接训练语言模型？\n\n",
+                     "## 方法\n\nDPO 对比同一问题的优选和落选回答，用偏好对更新策略。\n\n",
+                     "## 我的问题\n\n偏好样本换一个领域，这个结论还成立吗？"]
+        elif "请点评这份笔记" in text:
+            parts = ["可以再写清楚：同一问题下，优选回答和落选回答分别提供了什么训练信号？"]
+        else:
+            parts = [note, "\n\n## 待核对\n\n回到论文，核对偏好对和参考策略分别起什么作用。"]
+    elif documents:
         parts.extend(["附件进入了本轮上下文。以下是传给模型的节选：\n\n", documents.strip()[:320]])
     elif images:
         parts.append(f"本轮上下文包含 {len(images)} 张图片。模拟模型只验证图片传递。")
@@ -144,7 +154,7 @@ def main():
                 self._body()
                 return self._json(200, {"ok": True, "models": [MODEL], "message": "本地模拟响应"})
             if path in {"/api/config", "/api/chat/models", "/api/chat/templates", "/api/prefs"} or re.fullmatch(
-                rf"/api/p/{PAPER}/(?:ops|item|discussion_del|chat(?:/(?:pin|rename|delete))?|chat-export)", path
+                rf"/api/p/{PAPER}/(?:ops|item|discussion_del|chat(?:/(?:pin|rename|delete))?|chat-export|notehelp)", path
             ):
                 return super()._post()
             self.close_connection = True
