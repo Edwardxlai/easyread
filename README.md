@@ -8,7 +8,7 @@
 
 ## 安装
 
-从上方下载 Windows 安装程序（`.exe`）、Apple 芯片 Mac 安装包（`.dmg`）或 Linux 应用（`.deb` / `.AppImage`）。首次打开遇到系统提示时，见[分平台安装说明](docs/guide.md#安装)。
+从上方下载 Windows 安装程序（`.exe`）、Apple 芯片 Mac 安装包（`.dmg`）或 Linux 应用（`.AppImage`）。若发行页提供 `.deb`，Debian 和 Ubuntu 用户也可用它安装。首次打开遇到系统提示时，见[分平台安装说明](docs/guide.md#安装)。
 
 <a id="run-from-source"></a>
 

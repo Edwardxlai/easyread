@@ -8,7 +8,7 @@ Read papers at your own pace. Drop in a PDF and start reading as soon as the fir
 
 ## Install
 
-Choose the Windows installer (`.exe`), Apple silicon Mac disk image (`.dmg`) or a Linux `.deb` package or AppImage from the download page. See the [installation guide](docs/guide.en.md#install) for first-launch instructions.
+Choose the Windows installer (`.exe`), Apple silicon Mac disk image (`.dmg`) or Linux AppImage from the download page. On Debian and Ubuntu, you can also use the `.deb` package when available. See the [installation guide](docs/guide.en.md#install) for first-launch instructions.
 
 <a id="run-from-source"></a>
 

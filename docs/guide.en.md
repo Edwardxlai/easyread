@@ -67,7 +67,7 @@ Papers are translated one at a time by default, with parallel batches still avai
 
 - **Windows**: `EasyRead-Setup-x.x.x.exe`. It is not code-signed; if SmartScreen says "Windows protected your PC", click "More info → Run anyway".
 - **macOS** (Apple silicon): `EasyRead-x.x.x-arm64.dmg`, drag EasyRead into Applications. If macOS blocks the first launch, follow the matching instructions below.
-- **Linux**: download `EasyRead-x.x.x.deb` and open it with your Debian/Ubuntu software installer, or run `sudo apt install ./EasyRead-x.x.x.deb` in a terminal. You can also download `EasyRead-x.x.x.AppImage`, make it executable with `chmod +x`, and run it.
+- **Linux**: download `EasyRead-x.x.x.AppImage`, make it executable with `chmod +x`, and run it. If the release includes `EasyRead-x.x.x.deb`, you can open it with your Debian or Ubuntu software installer or run `sudo apt install ./EasyRead-x.x.x.deb` in a terminal.
 
 Where papers and settings live: the Windows installer keeps them in a `data` folder inside the install directory (kept on updates and uninstall); macOS and Linux use the `EasyRead` folder in your home directory (same place as the pip install). Reinstalling keeps them. If you set the `EASYREAD_HOME` environment variable, the desktop app uses that directory and skips automatic migration of the old Windows data folder.
 
