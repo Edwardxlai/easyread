@@ -181,9 +181,9 @@
       const generate = PR.store.mode === 'server' && S.figure_images_enabled && b.src ? '<p class="figure-image-actions"><button class="btn sm line" data-t="figure-image"' + (jobRunning() ? ' disabled' : '') + '>' +
         (translated?.src ? PR.t("重新生成译图") : PR.t("生成译图")) + '</button></p>' : '';
       // 图片和正文共用 .zh / .en 配对，沿用阅读模式、双语顺序和单块展开。
-      // 有可用译图时不渲染图内文字；加载失败后才恢复文字兜底。
+      // 未能排入全部标签或译图加载失败时，保留图内文字供核对。
       return (current ? '<div class="figure-generated"><div class="zh paired-translation figure-media"><img data-translated-figure src="' + PR.esc(PR.imageUrl(translated.src)) +
-        '" alt="' + PR.t("译图") + '" loading="lazy"' + style + '></div><div class="en figure-media">' + img + '</div></div>'
+        '" alt="' + PR.t("译图") + '" loading="lazy"' + style + '></div><div class="en figure-media">' + img + '</div></div>' + (translated.partial ? imageText : '')
         : (failed ? '<div class="figure-translation-label">' + PR.t("译图未能加载，已显示原图和文字译文") + '</div>' : '') + original) + generate + captionHtml(b);
     },
     note: (b) => '<div class="inline-note"><div class="lbl">' + PR.t("阅读批注（非原文）") + "</div>" + PR.mdBlocks(b.zh) + "</div>",

@@ -7,7 +7,7 @@ license = { text = "MIT" }
 requires-python = ">=3.10"
 keywords = ["paper", "translation", "reader", "arxiv", "llm", "论文翻译"]
 dependencies = [
-  "pypdfium2>=4.30",
+  "pypdfium2>=5.15.2",
   "pdfplumber>=0.11",
   "pillow>=10",
   "pypdf>=4",

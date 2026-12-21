@@ -24,7 +24,13 @@ from ..library.store import Workspace, dir_lock
 
 _running: set[str] = set()
 
-_CROP_NAME = re.compile(r"crop-\d+-[0-9a-f]{20}\.webp\Z")
+_CROP_NAME = re.compile(r"crop-(\d+)-[0-9a-f]{20}\.webp\Z")
+
+
+def crop_page(src: str) -> int | None:
+    """Current crop names record the source page, including layout corrections."""
+    match = _CROP_NAME.fullmatch(src.removeprefix("figures/"))
+    return int(match[1]) if match else None
 
 
 def figure_box(value) -> list[float] | None:

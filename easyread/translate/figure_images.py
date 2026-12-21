@@ -50,8 +50,8 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
     options = cfg.get("figure_images") or {}
     if not options.get("enabled") or cfg.get("translate_figure_text") is False or cancel.is_set():
         return result
-    provider = options.get("provider", "codex")
-    if provider not in ("codex", "api"):
+    provider = "inline" if options.get("inline") else options.get("provider", "codex")
+    if provider not in ("codex", "api", "inline"):
         journal(ws, tr("不支持此译图方式，保留原图和文字译文"))
         return result
     if provider == "api" and (not options.get("base_url") or not options.get("model")):
@@ -66,7 +66,7 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
             return result
         content_block = effective(block, ws.load("reader") or {})
         # No legible labels: retain the original rather than ask for an invented translation.
-        if not block.get("src") or (not allow_no_text and not content_block.get("image_zh")):
+        if not block.get("src") or (provider != "inline" and not allow_no_text and not content_block.get("image_zh")):
             result["skipped"] += 1
             if progress:
                 progress(index + 1, len(blocks))
@@ -84,13 +84,18 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
             source = (ws.root / block["src"]).resolve()
             if not source.is_relative_to(ws.root.resolve()):
                 raise ValueError("Figure must belong to this paper")
-            if provider == "codex":
+            layer = {}
+            if provider == "inline":
+                from . import figure_labels
+                content, layer = figure_labels.make(ws, cfg, content_block, target, cancel, meter)
+            elif provider == "codex":
                 content = codex_image.edit(cfg.get("codex") or {}, source.read_bytes(), prompt(content_block, target), cancel, meter)
             else:
                 content = image_edit.edit(options, source.read_bytes(), prompt(content_block, target), cancel)
             if cancel.is_set():
                 return result
-            rel = f"figures/translated-{uuid.uuid4().hex}.webp"
+            ext = "svg" if layer else "webp"
+            rel = f"figures/translated-{uuid.uuid4().hex}.{ext}"
             path = ws.root / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)  # Not visible until the paper update succeeds.
@@ -100,7 +105,7 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
                     return False
                 for b in current.get("blocks", []):
                     if b.get("id") == block["id"] and b == block and effective(b, ws.load("reader") or {}) == content_block:
-                        b["translated_image"] = {**inputs, "src": rel}
+                        b["translated_image"] = {**inputs, **layer, "src": rel}
                         return True
                 return False
 

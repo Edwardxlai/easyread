@@ -150,3 +150,18 @@ class FigureJobsTest(unittest.TestCase):
         self.assertNotIn("translated_image", self.ws.load("paper")["blocks"][2])
         self.assertEqual(self.ws.load("job")["state"], "partial")
         self.assertFalse(list((self.ws.root / "figures").glob("translated-*")))
+
+    def test_manual_method_does_not_change_settings_or_follow_a_provider_switch(self):
+        with self.assertRaises(ValueError):
+            self.request({"method": "api"})
+        self.request({"method": "inline", "ids": ["f2"]})
+        with patch.object(figure_images, "generate", return_value={"generated": 0, "skipped": 1, "failed": {}}) as generate:
+            self.process()
+            self.assertTrue(generate.call_args.args[1]["figure_images"]["inline"])
+        self.assertNotIn("inline", self.cfg["figure_images"])
+        self.request({"method": "codex"})
+        self.cfg["figure_images"]["provider"] = "api"
+        with patch.object(figure_images, "generate") as generate:
+            self.process()
+            generate.assert_not_called()
+        self.assertEqual(self.ws.load("job")["state"], "error")

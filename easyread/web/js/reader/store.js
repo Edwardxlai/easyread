@@ -172,7 +172,7 @@
       const d = await r.json();
       PR.token = d.token;
       Object.assign(S, { paper: d.paper, discussion: d.discussion, layout: d.layout || {}, item: d.item || {}, job: d.job || {}, versions: d.versions, engine: d.engine,
-        figure_images_enabled: d.figure_images_enabled === true });
+        figure_provider: d.figure_provider, figure_images_enabled: d.figure_images_enabled === true });
       serverReader = d.reader || {};
     }
     const ov = (S.item || {}).meta_override || {};
@@ -205,6 +205,7 @@
     const changed = [];
     for (const name of ["paper", "discussion", "layout", "reader", "job"]) if (v[name] && v[name] !== S.versions[name]) changed.push(name);
     const imagesChanged = S.figure_images_enabled !== (v.figure_images_enabled === true);
+    S.figure_provider = v.figure_provider;
     S.figure_images_enabled = v.figure_images_enabled === true;
     if (!changed.length) { if (imagesChanged) PR.emit("figure-images-setting"); return; }
     for (const name of changed) {
