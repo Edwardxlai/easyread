@@ -64,13 +64,13 @@ Papers are translated one at a time by default, with parallel batches still avai
 
 ### Zoom and translate figures
 
-Open a figure in the paper or sidebar to zoom. EasyRead renders sharper details from the original PDF on demand. Raster photos retain their original resolution. Offline HTML and papers without a local PDF use the saved image.
+Click a figure in the paper or sidebar to zoom. EasyRead renders the original at higher resolution from the PDF when available. Photos retain their original level of detail. Offline HTML uses the saved images.
 
-In Settings → Models → Translation, choose **Translate in place** to translate future PDF figures automatically. EasyRead positions labels using the PDF text and reuses matching translations. Missing labels use the paper translation model, which may consume its quota. Text-only models work. Scanned or outlined text has no selectable labels. If translation fails, EasyRead keeps the original and available text without calling an image generator.
+By default, translated text appears below the figure. To generate translated images for future papers, select **AI image generation** in Settings → Models → Translation. Redrawing a figure can change details. In the enlarged view, hold Space to check the original and release to return to the translation at the same position and zoom. This also works with saved images in offline HTML.
 
-With in-place translation or image generation enabled, right-click a figure and select **Translate image** to translate just that figure. Use the action below the paper title to fill in missing or outdated translations across the paper. Manual actions and retries ask you to choose in-place translation or the configured image generator. Cancel to send nothing. This choice leaves your settings and paper text unchanged.
+The default image service uses Codex subscription quota. You need a Codex CLI with built-in image generation and a ChatGPT login. You can configure a separately billed image API in Settings. EasyRead never switches to a paid API automatically.
 
-Hover over a translated label to see the original. In the enlarged view, tap a label, switch versions or hold Space to compare without moving the view. Offline HTML retains these controls.
+With AI image generation enabled, right-click a figure and choose **Translate image**. Use the action below the paper title to fill in missing or outdated images without translating the paper again. Failed attempts keep the previous content. You can retry just the failed figures. Turning off generation keeps existing images.
 
 ## Install
 

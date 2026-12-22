@@ -11,11 +11,11 @@ def reader_settings(cfg: dict) -> dict:
 
 
 def view(handler, ws, query):
-    from ..pdf.figure_layers import variant
+    from ..pdf.figure_view import variant
     try:
-        body, mime = variant(ws, query)
+        body = variant(ws, query["src"][0], int(query["w"][0]))
     except Exception:
         # 原 PDF 不在本机或无法渲染时，阅读器继续显示已经保存的图片。
         log.debug("High resolution figure unavailable", exc_info=True)
         return handler._json(404, {"error": "Figure unavailable"})
-    return handler._send(200, body, mime, cache=True)
+    return handler._send(200, body, "image/webp", cache=True)

@@ -18,8 +18,8 @@ def select(ws, body: dict) -> list[str]:
 
 
 def check_method(method, options):
-    if method not in ("inline", "codex", "api") or (method != "inline" and method != options.get("provider", "codex")):
-        raise ValueError(tr("译图服务已变化，请重新选择翻译方式"))
+    if method not in ("codex", "api") or method != options.get("provider", "codex"):
+        raise ValueError(tr("译图服务已变化，请刷新后重试"))
 
 
 def run(jobs, ws, job, cfg, cancel):
@@ -28,14 +28,13 @@ def run(jobs, ws, job, cfg, cancel):
         raise ValueError(tr("请先在设置中开启生成译图"))
     method = job.get("figure_method", options.get("provider", "codex"))
     check_method(method, options)
-    options = {**options, "inline": method == "inline"}
     if method == "api" and (not options.get("base_url") or not options.get("model")):
         raise ValueError(tr("未配置译图接口，保留原图和文字译文"))
-    cfg = {**cfg, "figure_images": options, "translate_figure_text": True}
+    cfg = {**cfg, "translate_figure_text": True}
     ids = set(job["figure_ids"])
     blocks = [b for b in ws.load("paper").get("blocks", []) if b.get("id") in ids and b.get("type") == "figure" and b.get("src")]
     missing = ids - {b["id"] for b in blocks}
-    meter = usage.Meter({"inline": cfg.get("engine", ""), "codex": "codex", "api": "openai"}[method])
+    meter = usage.Meter("codex" if method == "codex" else "openai")
     state = {"done": 0, "total": len(blocks), "message": tr("正在生成译图")}
 
     def report():

@@ -111,7 +111,7 @@ class Jobs:
         if not options.get("enabled"):
             raise ValueError(tr("请先在设置中开启生成译图"))
         ids = figure_jobs.select(ws, body)
-        method = body.get("method", "inline" if options.get("inline") else options.get("provider", "codex"))
+        method = body.get("method", options.get("provider", "codex"))
         figure_jobs.check_method(method, options)
 
         def apply(job):

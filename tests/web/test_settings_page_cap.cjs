@@ -15,6 +15,10 @@ test("page limit options include a translated page unit and keep numeric values"
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/common/settings-translation.js"), "utf8"), { window: { PR } });
   const state = { pinned: true, transChecked: true, cfg: { engine: "claude", claude: {}, page_cap: 60, translation_instructions: "Keep KV cache" }, chat: { models: [] } };
   const html = PR.settingsTabs.chat.render(state);
+  const figures = html.match(/data-figure-output>(.*?)<\/select>/)[1];
+  assert.deepEqual(Array.from(figures.matchAll(/value="([^"]+)"/g), m => m[1]), ['original', 'text', 'image']);
+  assert.match(figures, /value="text" selected/);
+  assert.match(figures, /value="image">AI 生图/);
   const options = html.match(/data-k="page_cap">([\s\S]*?)<\/select>/)[1];
   for (const limit of [30, 60, 100, 200]) {
     assert.match(options, new RegExp('value="' + limit + '"(?: selected)?>' + limit + ' pages<'));
@@ -55,16 +59,4 @@ test("changing image endpoints does not carry a key typed for the old service", 
   PR.settingsTabs.chat.change({target: url}, state);
   assert.equal(state.cfg.figure_images.base_url, url.value);
   assert.equal(state.cfg.figure_images.api_key, '');
-});
-
-test('in-place translation can be selected without changing the saved image provider', () => {
-  const output = {dataset: {}, value: 'inline', matches: s => s === '[data-figure-output]'};
-  const PR = {settingsTabs: {}, $: () => ({addEventListener() {}}), $$: () => [], saveModelSettings() {}};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../easyread/web/js/common/settings-chat.js'), 'utf8'), {window: {PR}});
-  const state = {cfg: {figure_images: {enabled: false, provider: 'api'}}};
-  PR.settingsTabs.chat.change({target: output}, state);
-  assert.deepEqual(state.cfg.figure_images, {enabled: true, inline: true, provider: 'api'});
-  output.value = 'image';
-  PR.settingsTabs.chat.change({target: output}, state);
-  assert.deepEqual(state.cfg.figure_images, {enabled: true, inline: false, provider: 'api'});
 });

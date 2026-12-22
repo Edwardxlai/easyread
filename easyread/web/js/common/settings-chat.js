@@ -213,8 +213,7 @@
       if (e.target.matches("[data-figure-output]")) {
         readTranslation(s);
         s.cfg.translate_figure_text = e.target.value !== "original";
-        (s.cfg.figure_images ||= {}).enabled = ["image", "inline"].includes(e.target.value);
-        s.cfg.figure_images.inline = e.target.value === "inline";
+        (s.cfg.figure_images ||= {}).enabled = e.target.value === "image";
         PR.saveModelSettings();
         return true;
       }

@@ -69,6 +69,10 @@ def is_first_run() -> bool:
 
 def _saved() -> dict:
     raw = read_json(CONFIG_PATH, {}) or {}
+    # 试用过文字替换不代表同意消耗生图额度。
+    images = raw.get("figure_images")
+    if isinstance(images, dict) and images.pop("inline", False):
+        images["enabled"] = False
     if raw.get("concurrency_v") != 2 and raw.get("concurrency") == 1:
         # 以前默认 1，而且切到本机 CLI 时设置页会强制改回 1，旧配置里的 1 多半不是自己选的：当成自动。
         # 存过一次之后带上 concurrency_v，再选 1 就是真的要一段一段译

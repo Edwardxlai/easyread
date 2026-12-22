@@ -151,14 +151,20 @@ class FigureJobsTest(unittest.TestCase):
         self.assertEqual(self.ws.load("job")["state"], "partial")
         self.assertFalse(list((self.ws.root / "figures").glob("translated-*")))
 
-    def test_manual_method_does_not_change_settings_or_follow_a_provider_switch(self):
+    def test_removed_preview_mode_cannot_turn_into_a_paid_generation(self):
+        from easyread.app import config
+        from easyread.server import settings_api
+        with patch.object(config, "read_json", return_value={"figure_images": {"enabled": True, "inline": True}}):
+            self.assertFalse(config._saved()["figure_images"]["enabled"])
+        with self.assertRaises(ValueError):
+            settings_api.save_config({"figure_images": {"enabled": True, "inline": True}})
+        with self.assertRaises(ValueError):
+            self.request({"method": "inline"})
+        self.assertTrue(self.jobs.bulk.empty())
+
+    def test_image_jobs_cannot_switch_provider_before_or_after_queueing(self):
         with self.assertRaises(ValueError):
             self.request({"method": "api"})
-        self.request({"method": "inline", "ids": ["f2"]})
-        with patch.object(figure_images, "generate", return_value={"generated": 0, "skipped": 1, "failed": {}}) as generate:
-            self.process()
-            self.assertTrue(generate.call_args.args[1]["figure_images"]["inline"])
-        self.assertNotIn("inline", self.cfg["figure_images"])
         self.request({"method": "codex"})
         self.cfg["figure_images"]["provider"] = "api"
         with patch.object(figure_images, "generate") as generate:

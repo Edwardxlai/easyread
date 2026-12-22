@@ -7,7 +7,7 @@ function setup() {
   const clicks = [], calls = [], notices = [];
   const PR = {state: {job: {}, figure_images_enabled: true}, pid: 'paper1', store: {mode: 'server'}, blockById: {f1: {id: 'f1', type: 'figure'}},
     t: s => s, esc: String, throttle: fn => fn, on() {}, $$: () => [],
-    $: () => ({classList: {remove() {}}}), confirm: async () => true, flushPending: async () => true,
+    $: () => ({classList: {remove() {}}}), confirm: async () => assert.fail('unexpected method picker'), flushPending: async () => true,
     api: async (url, options) => calls.push({url, body: options.body}), poll: async () => {}, toast: msg => notices.push(msg)};
   const document = {addEventListener: (name, fn) => {if (name === 'click') clicks.push(fn);}};
   vm.runInNewContext(fs.readFileSync('easyread/web/js/reader/actions.js', 'utf8'), {window: {PR, addEventListener() {}}, document,
@@ -24,12 +24,12 @@ function setup() {
 test('whole-paper, single-image and retry controls submit image-only jobs', async () => {
   const r = setup();
   await r.click('figure-images');
-  assert.deepEqual(JSON.parse(JSON.stringify(r.calls[0])), {url: '/api/p/paper1/figure-images', body: {force: false, method: 'inline'}});
+  assert.deepEqual(JSON.parse(JSON.stringify(r.calls[0])), {url: '/api/p/paper1/figure-images', body: {force: false, method: 'codex'}});
   await r.PR.generateFigureImages(['f1'], true);
-  assert.deepEqual(JSON.parse(JSON.stringify(r.calls[1].body)), {ids: ['f1'], force: true, method: 'inline'});
+  assert.deepEqual(JSON.parse(JSON.stringify(r.calls[1].body)), {ids: ['f1'], force: true, method: 'codex'});
   r.PR.state.job = {state: 'partial', image_failed: {f1: 'quota'}};
   await r.click('retry-figure-images');
-  assert.deepEqual(JSON.parse(JSON.stringify(r.calls[2].body)), {ids: ['f1'], force: true, method: 'inline'});
+  assert.deepEqual(JSON.parse(JSON.stringify(r.calls[2].body)), {ids: ['f1'], force: true, method: 'codex'});
   await r.click('cancel-figure-images');
   assert.equal(r.calls[3].url, '/api/p/paper1/cancel');
   assert.ok(r.calls.every(c => !c.url.endsWith('/translate')));
@@ -64,21 +64,23 @@ test('disabled generation cannot submit via stale controls', async () => {
   assert.equal(r.calls.length, 0);
 });
 
-test('cancel never submits and manual generation uses only the displayed provider', async () => {
+test('separately billed API requests require confirmation without a provider choice', async () => {
   const r = setup();
-  r.PR.confirm = async () => false;
+  r.PR.state.figure_provider = 'api';
+  const prompts = [];
+  r.PR.confirm = async opts => {prompts.push(opts); return false;};
   await r.click('figure-images');
   await r.PR.generateFigureImages(['f1'], true);
   r.PR.state.job = {state: 'partial', image_failed: {f1: 'quota'}};
   await r.click('retry-figure-images');
-  assert.equal(r.calls.length, 0);
-  for (const provider of ['api', 'codex']) {
-    r.PR.state.figure_provider = provider;
-    r.PR.confirm = async options => {
-      assert.match(options.alt, provider === 'api' ? /单独计费/ : /订阅额度/);
-      return 'alt';
-    };
-    await r.PR.generateFigureImages(['f1'], true);
-    assert.equal(r.calls.at(-1).body.method, provider);
+  assert.equal(prompts.length, 3);
+  for (const opts of prompts) {
+    assert.equal(opts.title, 'AI 生图');
+    assert.match(opts.body, /单独收取/);
+    assert.equal(opts.alt, undefined);
   }
+  assert.equal(r.calls.length, 0);
+  r.PR.confirm = async () => true;
+  await r.PR.generateFigureImages(['f1'], true);
+  assert.equal(r.calls.at(-1).body.method, 'api');
 });
