@@ -84,7 +84,7 @@ body.ch-open #chatpanel { transform: none; }
 #chatInput { width: 100%; border: 0; outline: 0; background: transparent; padding: 6px 0; font: 14.5px/1.6 var(--ui); color: var(--ink); min-height: 30px; max-height: 200px; display: block; overflow-y: auto; overflow-wrap: anywhere; }
 #chatInput p { margin: 0 0 .4em; }
 #chatInput p:last-child { margin-bottom: 0; }
-#chatInput:has(> p:only-child > br:only-child)::before { content: attr(data-placeholder); color: var(--ink-3); pointer-events: none; position: absolute; }
+#chatInput:has(> p:only-child > br.ProseMirror-trailingBreak:only-child)::before { content: attr(data-placeholder); color: var(--ink-3); pointer-events: none; position: absolute; }
 #chatInput [data-type="block-math"] { margin: .4em 0; overflow-x: auto; overflow-y: hidden; }
 #chatInput .katex-display { margin: 0; }
 #chatInput [data-type="inline-math"], #chatInput [data-type="block-math"] { cursor: pointer; }
