@@ -15,6 +15,14 @@ test("page limit options include a translated page unit and keep numeric values"
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/common/settings-translation.js"), "utf8"), { window: { PR } });
   const state = { pinned: true, transChecked: true, cfg: { engine: "claude", claude: {}, page_cap: 60, translation_instructions: "Keep KV cache" }, chat: { models: [] } };
   const html = PR.settingsTabs.chat.render(state);
+  const figures = html.match(/data-figure-output>(.*?)<\/select>/)[1];
+  assert.deepEqual(Array.from(figures.matchAll(/value="([^"]+)"/g), m => m[1]), ['original', 'text', 'image']);
+  assert.match(figures, /value="text" selected/);
+  assert.match(figures, /value="image">自动翻译图片/);
+  state.cfg.figure_images = {enabled: true};
+  const enabled = PR.translationSettingsHtml(state);
+  assert.match(enabled, />AI 生图</);
+  assert.doesNotMatch(enabled, /原位翻译|Codex 生图|figure_images.inline/);
   const options = html.match(/data-k="page_cap">([\s\S]*?)<\/select>/)[1];
   for (const limit of [30, 60, 100, 200]) {
     assert.match(options, new RegExp('value="' + limit + '"(?: selected)?>' + limit + ' pages<'));

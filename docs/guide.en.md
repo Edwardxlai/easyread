@@ -62,6 +62,16 @@ When a sentence crosses a batch boundary, the first batch finishes it and the se
 
 Papers are translated one at a time by default, with parallel batches still available within each paper. In Settings → Models → Translation, choose 1–4 concurrent papers and restart EasyRead to apply. Paper concurrency multiplies batch concurrency, increasing memory use and the risk of model rate limits; keeping the default of one paper is recommended. See the [configuration notes](paper-concurrency.md).
 
+### Zoom and translate figures
+
+Click a figure in the paper or sidebar to zoom. EasyRead renders the original at higher resolution from the PDF when available. Photos retain their original level of detail. Offline HTML uses the saved images.
+
+Right-click a figure and choose **Translate image**. By default, translated text appears below figures. Translating one image leaves this preference unchanged. EasyRead replaces labels in the original figure when possible. If labels are missing, incomplete or too long to fit, it uses AI image generation. Redrawing may change details. In the enlarged view, hold Space to check the original and release to return to the translation at the same zoom and position. Saved images also work in offline HTML.
+
+The default image service uses Codex subscription quota. You need a Codex CLI with built-in image generation and a ChatGPT login. You can configure a separately billed image API in Settings. EasyRead never switches to a paid API automatically.
+
+For all figures in future papers, select **Translate figures automatically** in Settings → Models → Translation. For an existing paper, use the action below the paper title to fill in missing or outdated images without translating the paper again. Failed attempts keep the previous content. You can retry just the failed figures. Turning off generation keeps existing images.
+
 ## Install
 
 **Easiest: download the installer** (no Python needed). From [Releases](https://github.com/Edwardxlai/easyread/releases/latest):

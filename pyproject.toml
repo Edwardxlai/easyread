@@ -1,13 +1,13 @@
 [project]
 name = "easyread"
-version = "1.5.3"
+version = "1.5.4"
 description = "EasyRead：把英文论文读成舒服的中文——后台翻译、对照原文、批注笔记、文献库"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 keywords = ["paper", "translation", "reader", "arxiv", "llm", "论文翻译"]
 dependencies = [
-  "pypdfium2>=4.30",
+  "pypdfium2>=5.15.2",
   "pdfplumber>=0.11",
   "pillow>=10",
   "pypdf>=4",

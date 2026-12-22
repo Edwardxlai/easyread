@@ -19,7 +19,7 @@ from ..app import cli_models, config, i18n, open_link, prefs, updates
 from ..engines import detect, engines, usage
 from ..translate import langs
 from ..library import citations, trash
-from . import citation_import, settings_api, library_api, jobs_api, paper_api, wsock
+from . import citation_import, figure_api, settings_api, library_api, jobs_api, paper_api, wsock
 from .babeldoc_api import BabelDocJobs
 from ..app.log import log, tail
 from ..bulk import api as bulk_api
@@ -244,7 +244,7 @@ class Handler(BaseHTTPRequestHandler):
                 cfg = config.load()
                 state = {**{n: ws.load(n) for n in ("paper", "discussion", "reader", "layout", "item", "job")},
                          "versions": versions, "token": app.token, "id": ws.id, "library_status": app.location.status,
-                         "engine": cfg.get("engine"), "figure_images_enabled": (cfg.get("figure_images") or {}).get("enabled") is True}
+                         "engine": cfg.get("engine"), **figure_api.reader_settings(cfg)}
                 self._json(200, state)
                 # Existing layout is usable immediately. Upgrade only after the
                 # response has been sent; polling picks up the new layout/crops.
@@ -258,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if action == "versions":
                 return self._json(200, {**ws.versions(), "library_status": app.location.status,
-                                        "figure_images_enabled": (config.load().get("figure_images") or {}).get("enabled") is True})
+                                        **figure_api.reader_settings(config.load())})
             if action == "chat":
                 return self._json(200, {"threads": chat_store.threads(ws), **chat_models.listing(config.load()), "limits": usage.latest()})
             if action == "answer-templates":
@@ -283,6 +283,8 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/p/"):
             _, _, pid, rel = path.split("/", 3)
             ws = lib.ws(pid)
+            if ws and rel == "figure-view":
+                return figure_api.view(self, ws, parse_qs(url.query))
             if ws and rel == "source.html" and (ws.load("paper") or {}).get("meta", {}).get("source_type") == "web":
                 return self._file(ws.root / "source.html", ctype="text/html; charset=utf-8")
             if ws and re.fullmatch(r"extract/page-[0-9]{3,6}\.chars\.json", rel):

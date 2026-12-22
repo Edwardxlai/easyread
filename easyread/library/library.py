@@ -125,7 +125,7 @@ class Library:
         if not path.is_file():
             raise ValueError(tr("PDF 不存在或不可读：{path}", path=str(path)))
         try:
-            return path, _pdf_digest(path)
+            return path, pdf_digest(path)
         except OSError:
             raise ValueError(tr("PDF 不存在或不可读：{path}", path=str(path))) from None
 
@@ -143,7 +143,7 @@ class Library:
             copied = ws.root / "source.pdf"
             if copied.is_symlink():
                 raise ValueError(tr("只支持转换文献库中的普通 PDF 副本"))
-            if copied.exists() and (not copied.is_file() or _pdf_digest(copied) != digest):
+            if copied.exists() and (not copied.is_file() or pdf_digest(copied) != digest):
                 raise ValueError(tr("PDF 内容不同，不能转换为链接"))
             if copied.exists() and not remove_copy:
                 raise ValueError(tr("转换为链接需要明确允许删除文献库中的 PDF 副本"))
@@ -304,7 +304,7 @@ def _pdf_title(path: Path) -> str:
         return ""
 
 
-def _pdf_digest(path: Path) -> str:
+def pdf_digest(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         header = stream.read(4)

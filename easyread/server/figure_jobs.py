@@ -9,7 +9,7 @@ from ..translate import figure_images
 
 def select(ws, body: dict) -> list[str]:
     figures = {b["id"]: b for b in ws.load("paper").get("blocks", []) if b.get("type") == "figure" and b.get("src")}
-    ids = body.get("ids", list(figures))
+    ids = body.get("ids", [] if body.get("once") else list(figures))
     if not isinstance(ids, list) or not ids or any(not isinstance(i, str) or i not in figures for i in ids):
         raise ValueError(tr("没有可生成译图的图片，请先整理原文或截取图片"))
     if "force" in body and type(body["force"]) is not bool:
@@ -17,19 +17,28 @@ def select(ws, body: dict) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
+def check_request(cfg, method, ids, once):
+    options = cfg.get("figure_images") or {}
+    if once is True:
+        if len(ids) != 1 or cfg.get("translate_figure_text") is False:
+            raise ValueError(tr("请先在设置中开启生成译图"))
+    elif once is not False or not options.get("enabled"):
+        raise ValueError(tr("请先在设置中开启生成译图"))
+    if method not in ("codex", "api") or method != options.get("provider", "codex"):
+        raise ValueError(tr("译图服务已变化，请刷新后重试"))
+
+
 def run(jobs, ws, job, cfg, cancel):
     options = cfg.get("figure_images") or {}
-    if not options.get("enabled"):
-        raise ValueError(tr("请先在设置中开启生成译图"))
-    if options.get("provider", "codex") not in ("codex", "api"):
-        raise ValueError(tr("不支持此译图方式，保留原图和文字译文"))
-    if options.get("provider") == "api" and (not options.get("base_url") or not options.get("model")):
-        raise ValueError(tr("未配置译图接口，保留原图和文字译文"))
-    cfg = {**cfg, "figure_images": options, "translate_figure_text": True}
+    method = job.get("figure_method", options.get("provider", "codex"))
     ids = set(job["figure_ids"])
+    check_request(cfg, method, ids, job.get("figure_once", False))
+    # An explicit single-image request never changes future paper translations.
+    cfg = {**cfg, "translate_figure_text": True, "figure_images": {**options, "enabled": True}}
     blocks = [b for b in ws.load("paper").get("blocks", []) if b.get("id") in ids and b.get("type") == "figure" and b.get("src")]
     missing = ids - {b["id"] for b in blocks}
-    meter = usage.Meter("codex" if options.get("provider", "codex") == "codex" else "openai")
+    engine = cfg.get("engine")
+    meter = usage.Meter(engine if engine and engine != "none" else ("codex" if method == "codex" else "openai"))
     state = {"done": 0, "total": len(blocks), "message": tr("正在生成译图")}
 
     def report():

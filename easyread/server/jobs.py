@@ -107,15 +107,18 @@ class Jobs:
 
     def enqueue_figures(self, ws: Workspace, body: dict):
         from . import figure_jobs
-        if not (config.load().get("figure_images") or {}).get("enabled"):
-            raise ValueError(tr("请先在设置中开启生成译图"))
+        cfg = config.load()
+        once = body.get("once", False)
         ids = figure_jobs.select(ws, body)
+        provider = (cfg.get("figure_images") or {}).get("provider", "codex")
+        method = body.get("method", None if once else provider)
+        figure_jobs.check_request(cfg, method, ids, once)
 
         def apply(job):
             if job.get("state") in ("queued", "running"):
                 raise ValueError(tr("这篇论文已有任务在排队或运行，请等它结束，或先取消再重试。"))
             job.update(type="figure-images", state="queued", message=tr("译图排队中"),
-                       figure_ids=ids, force=body.get("force", False), translate=True, read=False,
+                       figure_ids=ids, figure_method=method, figure_once=once, force=body.get("force", False), translate=True, read=False,
                        model="", target="", translation_extra="", done=0, total=len(ids),
                        error="", failed={}, image_failed={}, updated=now_iso(), usage={})
             job.pop("timing", None)

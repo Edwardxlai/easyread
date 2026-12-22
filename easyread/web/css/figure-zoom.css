@@ -7,6 +7,9 @@
 .figure-viewer-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; cursor: grab; touch-action: none; }
 .figure-viewer-scroll.panning { cursor: grabbing; }
 .figure-viewer-canvas { display: grid; place-items: center; width: max-content; height: max-content; min-width: 100%; min-height: 100%; }
-.figure-viewer img { display: block; max-width: none; flex: none; background: #fff; filter: none; mix-blend-mode: normal; user-select: none; }
+.figure-viewer img { display: block; max-width: none; flex: none; object-fit: contain; background: #fff; filter: none; mix-blend-mode: normal; user-select: none; }
 #paper .figure-media img, .media-preview .media-image img { cursor: zoom-in; }
 #paper .figure-media img:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.figure-viewer-tools { flex-wrap: wrap; }
+.figure-viewer-tools [hidden], .figure-label-tip[hidden] { display: none; }
+.figure-label-tip { position: fixed; pointer-events: none; z-index: 9999; max-width: min(26em, 88vw); padding: 5px 9px; border-radius: 6px; background: var(--ink); color: var(--surface); font: 13px/1.45 var(--ui); overflow-wrap: anywhere; box-shadow: var(--shadow-lg); }
