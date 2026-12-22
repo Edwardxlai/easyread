@@ -248,7 +248,8 @@
   function figureJobsHtml() {
     if (PR.store.mode !== 'server' || !(S.paper.blocks || []).some(b => b.type === 'figure' && b.src)) return '';
     const job = S.job || {}, running = jobRunning();
-    if (!S.figure_images_enabled && !(job.type === 'figure-images' && running)) return '';
+    const showError = job.figure_once && job.error && ['partial', 'error'].includes(job.state);
+    if (!S.figure_images_enabled && !(job.type === 'figure-images' && (running || showError))) return '';
     const button = S.figure_images_enabled ? '<button class="btn sm line" data-t="figure-images"' + (running ? ' disabled' : '') + '>' + PR.t("为本文生成译图") + '</button>' : '';
     const hint = S.figure_images_enabled ? '<span class="hint">' + PR.t("只补齐缺失或已过期的译图，不重译正文") + '</span>' : '';
     if (job.type !== 'figure-images') return '<div class="figure-job">' + button + ' ' + hint + '</div>';

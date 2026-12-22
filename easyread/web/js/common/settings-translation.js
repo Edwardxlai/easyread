@@ -15,8 +15,8 @@
       select('page_cap', PR.t("整篇翻译确认阈值"), [30,60,100,200].map(n => [n, PR.t("{n} 页", {n})]).concat([[0,PR.t("不限")]]), c.page_cap ?? 60) +
       (c.engine === 'openai' ? select('openai.vision', PR.t("翻译模型输入"), [["text", PR.t("提取的文字")], ["images", PR.t("文字和 PDF 原页图像")]], c.openai.vision ? "images" : "text") : '') +
       '<label class="field"><span>' + PR.t("图中文字的输出形式") + '</span><select class="input" data-figure-output>' +
-      PR.opt([["original", PR.t("保留原文")], ["text", PR.t("仅提供文字译文")], ["image", PR.t("AI 生图")]], figureOutput) + '</select></label>' +
-      (figureOutput === "image" ? select('figure_images.provider', PR.t("译图服务"), [['codex', PR.t("Codex 订阅")], ['api', PR.t("图片 API（单独计费）")]], images.provider || 'codex') : '') + '</div>' +
+      PR.opt([["original", PR.t("保留原文")], ["text", PR.t("仅提供文字译文")], ["image", PR.t("自动翻译图片")]], figureOutput) + '</select></label>' +
+      (figureOutput === "image" ? select('figure_images.provider', PR.t("AI 生图"), [['codex', PR.t("Codex 订阅")], ['api', PR.t("图片 API（单独计费）")]], images.provider || 'codex', PR.t("优先在原图中翻译文字，必要时才用 AI 生图。")) : '') + '</div>' +
       (figureOutput === "image" && images.provider === "api" ? '<div class="grid2">' +
         imageField('base_url', PR.t("译图接口地址"), 'https://api.openai.com/v1') +
         imageField('model', PR.t("图片编辑模型"), PR.t("输入模型 ID")) +

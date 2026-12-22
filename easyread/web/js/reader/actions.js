@@ -103,7 +103,11 @@
       const items = PR.mediaExportItems(b, blockHost(id), target);
       if (b.type === "figure" && PR.store.mode === "server") {
         items.push({ label: PR.t("重新截取图片"), icon: "edit", fn: () => PR.cropFigure(id) });
-        if (b.src && S.figure_images_enabled) items.push({ label: PR.t("翻译图片"), icon: "redo", fn: () => PR.generateFigureImages([id], true) });
+        if (b.src && (S.figure_images_enabled || S.figure_text_enabled)) {
+          const provider = S.figure_provider || "codex";
+          items.push({ label: PR.t("翻译图片"), icon: "redo", kbd: provider === "api" ? PR.t("生图另计费") : "",
+            fn: () => PR.generateFigureImages([id], true, provider) });
+        }
       }
       if (actions.page) items.push(actions.page);
       if (items.length) items.push("-");
@@ -190,20 +194,23 @@
 
   /* ---------- 重译 ---------- */
   let submittingImages = false;
-  PR.generateFigureImages = async function (ids, force = false) {
-    if (PR.store.mode !== "server" || !S.figure_images_enabled || submittingImages) return;
+  PR.generateFigureImages = async function (ids, force = false, menuProvider) {
+    const single = menuProvider && ids?.length === 1;
+    const once = single && !S.figure_images_enabled && S.figure_text_enabled;
+    if (PR.store.mode !== "server" || !(S.figure_images_enabled || once) || submittingImages) return;
     if (["queued", "running"].includes((S.job || {}).state)) return PR.toast(PR.t("这篇论文已有任务在排队或运行，请等它结束，或先取消再重试。"));
     submittingImages = true;
     try {
       const method = S.figure_provider || "codex";
-      if (method === "api" && !await PR.confirm({
+      if (menuProvider && menuProvider !== method) return PR.toast(PR.t("译图服务已变化，请刷新后重试"));
+      if (method === "api" && !single && !await PR.confirm({
         title: PR.t("AI 生图"),
-        body: PR.t("本次将通过图片 API 生成译图，费用由服务商单独收取。"),
+        body: PR.t("优先在原图中翻译文字。需要 AI 生图时，图片 API 会单独计费。"),
         ok: PR.t("生成译图"),
       })) return;
-      if (!S.figure_images_enabled) return;
+      if (!S.figure_images_enabled && !once) return;
       if (PR.flushPending && !await PR.flushPending()) throw new Error(PR.t("请先保存文字修改，再生成译图"));
-      await PR.api("/api/p/" + PR.pid + "/figure-images", {method: "POST", body: {...(ids ? {ids} : {}), force, method}});
+      await PR.api("/api/p/" + PR.pid + "/figure-images", {method: "POST", body: {...(ids ? {ids} : {}), ...(once ? {once: true} : {}), force, method}});
       PR.toast(PR.t("已开始生成译图，正文和笔记保持不变"));
       await PR.poll();
     } catch (error) { PR.toast(error.message); }

@@ -64,7 +64,7 @@ test('disabled generation cannot submit via stale controls', async () => {
   assert.equal(r.calls.length, 0);
 });
 
-test('separately billed API requests require confirmation without a provider choice', async () => {
+test('API jobs outside the labelled single-image menu confirm costs without a method choice', async () => {
   const r = setup();
   r.PR.state.figure_provider = 'api';
   const prompts = [];
@@ -76,11 +76,34 @@ test('separately billed API requests require confirmation without a provider cho
   assert.equal(prompts.length, 3);
   for (const opts of prompts) {
     assert.equal(opts.title, 'AI 生图');
-    assert.match(opts.body, /单独收取/);
+    assert.match(opts.body, /单独计费/);
     assert.equal(opts.alt, undefined);
   }
   assert.equal(r.calls.length, 0);
   r.PR.confirm = async () => true;
   await r.PR.generateFigureImages(['f1'], true);
   assert.equal(r.calls.at(-1).body.method, 'api');
+});
+
+test('single click uses the advertised provider without a modal and rejects stale menus', async () => {
+  const r = setup();
+  r.PR.state.figure_provider = 'api';
+  await r.PR.generateFigureImages(['f1'], true, 'api');
+  assert.equal(r.calls.length, 1);
+  assert.equal(r.calls[0].body.method, 'api');
+  await r.PR.generateFigureImages(['f1'], true, 'codex');
+  assert.equal(r.calls.length, 1);
+  assert.match(r.notices.at(-1), /服务已变化/);
+});
+
+test('default text output permits an explicit menu click for one figure only', async () => {
+  const r = setup();
+  r.PR.state.figure_images_enabled = false;
+  r.PR.state.figure_text_enabled = true;
+  await r.PR.generateFigureImages(['f1'], true, 'codex');
+  await r.PR.generateFigureImages(['f1','f2'], true, 'codex');
+  await r.click('figure-images');
+  assert.equal(r.calls.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.calls[0].body)), {ids: ['f1'], once: true, force: true, method: 'codex'});
+  assert.equal(r.PR.state.figure_images_enabled, false);
 });

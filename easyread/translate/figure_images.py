@@ -11,7 +11,7 @@ import uuid
 from ..app.i18n import tr
 from ..engines import image_edit, codex_image
 from ..engines.engines import Cancelled
-from . import langs
+from . import figure_labels, langs
 from .translator_checks import journal
 
 
@@ -44,6 +44,14 @@ def prompt(block: dict, target: str) -> str:
     )
 
 
+def _redraw(cfg, options, source, block, target, cancel, meter):
+    if options.get("provider", "codex") == "codex":
+        return codex_image.edit(cfg.get("codex") or {}, source.read_bytes(), prompt(block, target), cancel, meter)
+    if not options.get("base_url") or not options.get("model"):
+        raise ValueError(tr("未配置译图接口，保留原图和文字译文"))
+    return image_edit.edit(options, source.read_bytes(), prompt(block, target), cancel)
+
+
 def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
              block_ids: set[str] | None = None, force=False, allow_no_text=False, progress=None) -> dict:
     result = {"generated": 0, "skipped": 0, "failed": {}}
@@ -54,9 +62,6 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
     if provider not in ("codex", "api"):
         journal(ws, tr("不支持此译图方式，保留原图和文字译文"))
         return result
-    if provider == "api" and (not options.get("base_url") or not options.get("model")):
-        journal(ws, tr("未配置译图接口，保留原图和文字译文"))
-        return result
     paper = ws.load("paper")
     target = langs.of_paper(paper.get("meta"), cfg)
     blocks = [b for b in paper.get("blocks", []) if b.get("type") == "figure" and b.get("page") in pages
@@ -65,15 +70,10 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
         if cancel.is_set():
             return result
         content_block = effective(block, ws.load("reader") or {})
-        # No legible labels: retain the original rather than ask for an invented translation.
-        if not block.get("src") or (not allow_no_text and not content_block.get("image_zh")):
-            result["skipped"] += 1
-            if progress:
-                progress(index + 1, len(blocks))
-            continue
         inputs = identity(content_block, target)
         previous = block.get("translated_image") or {}
-        if not force and all(previous.get(k) == v for k, v in inputs.items()) and previous.get("src") and (ws.root / previous["src"]).is_file():
+        if not block.get("src") or (not force and previous.get("src")
+                and all(previous.get(k) == v for k, v in inputs.items()) and (ws.root / previous["src"]).is_file()):
             result["skipped"] += 1
             if progress:
                 progress(index + 1, len(blocks))
@@ -84,13 +84,28 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
             source = (ws.root / block["src"]).resolve()
             if not source.is_relative_to(ws.root.resolve()):
                 raise ValueError("Figure must belong to this paper")
-            if provider == "codex":
-                content = codex_image.edit(cfg.get("codex") or {}, source.read_bytes(), prompt(content_block, target), cancel, meter)
-            else:
-                content = image_edit.edit(options, source.read_bytes(), prompt(content_block, target), cancel)
+            native = figure_labels.make(ws, cfg, content_block, target, cancel, meter)
             if cancel.is_set():
                 return result
-            rel = f"figures/translated-{uuid.uuid4().hex}.webp"
+            if native is not None:
+                content, layer = native
+                extension = "svg"
+            else:
+                # Whole-paper translation skips photos with no readable text.
+                if not allow_no_text and not content_block.get("image_zh"):
+                    result["skipped"] += 1
+                    if progress:
+                        progress(index + 1, len(blocks))
+                    continue
+                current = ws.load("paper")
+                if (langs.of_paper(current.get("meta"), cfg) != target or block not in current.get("blocks", [])
+                        or effective(block, ws.load("reader") or {}) != content_block):
+                    raise ValueError(tr("图片或译文已变化，请重新生成译图"))
+                content = _redraw(cfg, options, source, content_block, target, cancel, meter)
+                layer, extension = {}, "webp"
+            if cancel.is_set():
+                return result
+            rel = f"figures/translated-{uuid.uuid4().hex}.{extension}"
             path = ws.root / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)  # Not visible until the paper update succeeds.
@@ -100,7 +115,7 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
                     return False
                 for b in current.get("blocks", []):
                     if b.get("id") == block["id"] and b == block and effective(b, ws.load("reader") or {}) == content_block:
-                        b["translated_image"] = {**inputs, "src": rel}
+                        b["translated_image"] = {**inputs, **layer, "src": rel}
                         return True
                 return False
 

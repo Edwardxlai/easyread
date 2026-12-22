@@ -66,11 +66,11 @@ Papers are translated one at a time by default, with parallel batches still avai
 
 Click a figure in the paper or sidebar to zoom. EasyRead renders the original at higher resolution from the PDF when available. Photos retain their original level of detail. Offline HTML uses the saved images.
 
-By default, translated text appears below the figure. To generate translated images for future papers, select **AI image generation** in Settings → Models → Translation. Redrawing a figure can change details. In the enlarged view, hold Space to check the original and release to return to the translation at the same position and zoom. This also works with saved images in offline HTML.
+Right-click a figure and choose **Translate image**. By default, translated text appears below figures. Translating one image leaves this preference unchanged. EasyRead replaces labels in the original figure when possible. If labels are missing, incomplete or too long to fit, it uses AI image generation. Redrawing may change details. In the enlarged view, hold Space to check the original and release to return to the translation at the same zoom and position. Saved images also work in offline HTML.
 
 The default image service uses Codex subscription quota. You need a Codex CLI with built-in image generation and a ChatGPT login. You can configure a separately billed image API in Settings. EasyRead never switches to a paid API automatically.
 
-With AI image generation enabled, right-click a figure and choose **Translate image**. Use the action below the paper title to fill in missing or outdated images without translating the paper again. Failed attempts keep the previous content. You can retry just the failed figures. Turning off generation keeps existing images.
+For all figures in future papers, select **Translate figures automatically** in Settings → Models → Translation. For an existing paper, use the action below the paper title to fill in missing or outdated images without translating the paper again. Failed attempts keep the previous content. You can retry just the failed figures. Turning off generation keeps existing images.
 
 ## Install
 

@@ -75,6 +75,28 @@ class FigureJobsTest(unittest.TestCase):
         edit.assert_not_called()
         self.assertEqual(self.ws.load("paper"), self.paper)
 
+    def test_one_explicit_click_from_text_only_keeps_batch_generation_off(self):
+        self.cfg.update(translate_figure_text=True, figure_images={"enabled": False})
+        request = {"method": "codex", "ids": ["f2"], "once": True, "force": True}
+        for body in ({}, {"ids": ["f1"]}, {"once": True, "method": "codex"},
+                     {"once": True, "ids": ["f1"]}, {**request, "once": "yes"}, {**request, "method": "api"}):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                self.request(body)
+        self.assertEqual(self.request(request)["count"], 1)
+        with patch.object(figure_images.codex_image, "edit", return_value=png()) as edit:
+            self.process()
+        edit.assert_called_once()
+        self.assertNotIn("translated_image", self.ws.load("paper")["blocks"][1])
+        self.assertIn("translated_image", self.ws.load("paper")["blocks"][2])
+        self.assertFalse(self.cfg["figure_images"]["enabled"])
+        self.request(request)
+        self.cfg["translate_figure_text"] = False
+        with patch.object(figure_images.codex_image, "edit") as edit:
+            self.process()
+        edit.assert_not_called()
+        with self.assertRaises(ValueError):
+            self.request(request)
+
     def test_whole_paper_skips_current_images_but_single_force_regenerates(self):
         with patch.object(figure_images.codex_image, "edit", return_value=png()) as edit:
             self.request({})

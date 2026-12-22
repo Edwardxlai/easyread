@@ -45,7 +45,7 @@
     image = dialog.querySelector("img");
     viewport = dialog.querySelector(".figure-viewer-scroll");
     label = dialog.querySelector(".figure-viewer-scale");
-    detail = PR.figureDetail?.(dialog, image);
+    detail = PR.figureDetail?.(dialog, image, viewport);
     image.onload = () => { if (!baseWidth && dialog.open) fit(); };
     image.onerror = () => { dialog.close(); PR.toast(PR.t("图片未能加载，请查看原页")); };
     dialog.addEventListener("close", () => { drag = null; origin?.focus({ preventScroll: true }); });
