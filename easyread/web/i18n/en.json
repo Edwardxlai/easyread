@@ -1773,7 +1773,7 @@
   "已开始生成译图，正文和笔记保持不变": "Figure translation started; body text and notes are preserved",
   "请先保存文字修改，再生成译图": "Save your text edits before generating translated figures",
   "生成译图": "Generate translated image",
-  "重新生成译图": "Regenerate translated image",
+  "翻译图片": "Translate image",
   "重试失败的译图": "Retry failed figure translations",
   "（{done}/{total} 张）": "({done}/{total} images)",
   "图片或译文已变化，请重新生成译图": "The image or translation changed; generate the translated image again",

@@ -25,7 +25,7 @@ test('whole-paper, single-image and retry controls submit image-only jobs', asyn
   const r = setup();
   await r.click('figure-images');
   assert.deepEqual(JSON.parse(JSON.stringify(r.calls[0])), {url: '/api/p/paper1/figure-images', body: {force: false, method: 'inline'}});
-  await r.click('figure-image', 'f1');
+  await r.PR.generateFigureImages(['f1'], true);
   assert.deepEqual(JSON.parse(JSON.stringify(r.calls[1].body)), {ids: ['f1'], force: true, method: 'inline'});
   r.PR.state.job = {state: 'partial', image_failed: {f1: 'quota'}};
   await r.click('retry-figure-images');
@@ -60,7 +60,7 @@ test('disabled generation cannot submit via stale controls', async () => {
   const r = setup();
   r.PR.state.figure_images_enabled = false;
   await r.click('figure-images');
-  await r.click('figure-image', 'f1');
+  await r.PR.generateFigureImages(['f1'], true);
   assert.equal(r.calls.length, 0);
 });
 
@@ -68,7 +68,7 @@ test('cancel never submits and manual generation uses only the displayed provide
   const r = setup();
   r.PR.confirm = async () => false;
   await r.click('figure-images');
-  await r.click('figure-image', 'f1');
+  await r.PR.generateFigureImages(['f1'], true);
   r.PR.state.job = {state: 'partial', image_failed: {f1: 'quota'}};
   await r.click('retry-figure-images');
   assert.equal(r.calls.length, 0);
@@ -78,7 +78,7 @@ test('cancel never submits and manual generation uses only the displayed provide
       assert.match(options.alt, provider === 'api' ? /单独计费/ : /订阅额度/);
       return 'alt';
     };
-    await r.click('figure-image', 'f1');
+    await r.PR.generateFigureImages(['f1'], true);
     assert.equal(r.calls.at(-1).body.method, provider);
   }
 });

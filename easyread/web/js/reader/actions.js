@@ -103,7 +103,7 @@
       const items = PR.mediaExportItems(b, blockHost(id), target);
       if (b.type === "figure" && PR.store.mode === "server") {
         items.push({ label: PR.t("重新截取图片"), icon: "edit", fn: () => PR.cropFigure(id) });
-        if (b.src && S.figure_images_enabled) items.push({ label: PR.t("重新生成译图"), icon: "redo", fn: () => PR.generateFigureImages([id], true) });
+        if (b.src && S.figure_images_enabled) items.push({ label: PR.t("翻译图片"), icon: "redo", fn: () => PR.generateFigureImages([id], true) });
       }
       if (actions.page) items.push(actions.page);
       if (items.length) items.push("-");
@@ -174,7 +174,6 @@
     const host = t.closest(".blk");
     const id = host && host.dataset.id;
     const b = PR.blockById[id];
-    if (t.dataset.t === "figure-image" && b) PR.generateFigureImages([id], true);
     if (t.dataset.t === "figure-images") PR.generateFigureImages();
     if (t.dataset.t === "retry-figure-images") PR.generateFigureImages(Object.keys(S.job.image_failed || {}), true);
     if (t.dataset.t === "cancel-figure-images") PR.api("/api/p/" + PR.pid + "/cancel", {method: "POST", body: {}}).then(() => PR.poll()).catch(error => PR.toast(error.message));

@@ -68,7 +68,7 @@ Open a figure in the paper or sidebar to zoom. EasyRead renders sharper details 
 
 In Settings → Models → Translation, choose **Translate in place** to translate future PDF figures automatically. EasyRead positions labels using the PDF text and reuses matching translations. Missing labels use the paper translation model, which may consume its quota. Text-only models work. Scanned or outlined text has no selectable labels. If translation fails, EasyRead keeps the original and available text without calling an image generator.
 
-When either in-place translation or image generation is enabled, use the paper action to fill missing or outdated figures, or the figure button or context menu to redo one. Manual actions and retries ask you to choose in-place translation or the configured image generator. Cancel to send nothing. This choice leaves your settings and paper text unchanged.
+With in-place translation or image generation enabled, right-click a figure and select **Translate image** to translate just that figure. Use the action below the paper title to fill in missing or outdated translations across the paper. Manual actions and retries ask you to choose in-place translation or the configured image generator. Cancel to send nothing. This choice leaves your settings and paper text unchanged.
 
 Hover over a translated label to see the original. In the enlarged view, tap a label, switch versions or hold Space to compare without moving the view. Offline HTML retains these controls.
 

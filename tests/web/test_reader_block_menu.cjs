@@ -36,7 +36,10 @@ test("media keeps copy and save on top, with optional figure actions and grouped
   assert.deepEqual(items.map(it => it.label), ["copy", "save", "重新截取图片", "查看 PDF 第 {page} 页", "笔记", "问 AI"]);
   assert.deepEqual(Array.from(items[4].items, it => it.kbd), ["note", "question"]);
   r.PR.state.figure_images_enabled = true;
-  assert.ok(r.open("img").some(it => it.label === "重新生成译图"));
+  const calls = [];
+  r.PR.generateFigureImages = (ids, force) => calls.push([Array.from(ids), force]);
+  r.open("img").find(it => it.label === "翻译图片").fn();
+  assert.deepEqual(calls, [[["b"], true]]);
   r.PR.store.mode = "offline";
   assert.equal(r.open("img").length, 5);
   assert.equal(menuFor("table").open("td").length, 5);
