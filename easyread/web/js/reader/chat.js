@@ -185,7 +185,8 @@
     st.draft = composer.read();
     const t = thread();
     const msgs = t ? t.messages || [] : [];
-    el.innerHTML = headHtml() + '<div class="ch-scroll" id="chatList">' + (msgs.length ? msgs.map(msgHtml).join("") : st.loaded ? emptyHtml() : '<p class="hint" style="padding:20px">' + PR.t("加载中…") + "</p>") + "</div>" + composerHtml();
+    el.innerHTML = headHtml() + '<div class="ch-view"><div class="ch-scroll" id="chatList">' + (msgs.length ? msgs.map(msgHtml).join("") : st.loaded ? emptyHtml() : '<p class="hint" style="padding:20px">' + PR.t("加载中…") + "</p>") + "</div></div>" + composerHtml();
+    PR.mountChatTurns(el, msgs);
     const box = PR.$("#chatList");
     box.scrollTop = box.scrollHeight;
     const styleMenu = PR.$(".ch-style-menu");

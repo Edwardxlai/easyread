@@ -36,6 +36,7 @@ async function reader(threads = [], options = {}) {
     $: selector => nodes.get(selector) || null,
     on(name, fn) { events.set(name, fn); }, openSide(side) { this.side = side; },
     dockVisible(side) { return this.side === side; }, closeDockTab() { this.side = null; },
+    mountChatTurns() {}, // Layout and navigation are covered in tests/browser/chat-turns.cjs.
     readingBlock: () => null, blockById: {}, myNotes: () => [],
     api: async () => ({ threads: structuredClone(threads), models: [{ id: "m", label: "Model" }, { id: "m2", label: "Other model" }], default: "m" }),
     confirm: async opts => { confirmations.push(opts); return true; },
