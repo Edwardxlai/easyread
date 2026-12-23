@@ -72,14 +72,22 @@ module.exports = async function chatComposer(page) {
     const sent = await page.evaluate(() => window.composerTestRequests[0].text);
     assert.ok(sent.includes(String.raw`\beta_i^2`) && sent.includes('unknowncommand') && sent.includes('$$'));
     await paste('继续这个问题，保留我的草稿。');
-    await page.evaluate(() => {
+    const readingTop = await page.evaluate(() => {
       const answer = document.createElement('div'); answer.className = 'cm ai'; answer.id = 'composer-test-answer';
       answer.innerHTML = '<div class="body">' + PR.chatSources.body({ content: '这是需要追问的回答，公式为 $e^x$。' }) + '</div>';
-      document.getElementById('chatList').append(answer);
+      const list = document.getElementById('chatList');
+      answer.style.paddingBlock = '100vh';
+      list.append(answer);
+      answer.querySelector('.body').scrollIntoView({ block: 'center', behavior: 'instant' });
       const range = document.createRange(); range.selectNodeContents(answer.querySelector('.body'));
       getSelection().removeAllRanges(); getSelection().addRange(range); PR.showSelectionBar();
+      return list.scrollTop;
     });
+    assert.ok(readingTop > 0);
     await page.click('#selbar [data-s="chat-reply"]');
+    await page.waitForFunction(() => document.activeElement.id === 'chatInput');
+    const scrollTop = () => page.evaluate(() => document.getElementById('chatList').scrollTop);
+    assert.equal(await scrollTop(), readingTop, 'Quoting an answer must preserve the reading position');
     const quoted = await page.evaluate(() => ({
       text: document.getElementById('chatInput').innerText,
       chips: [...document.querySelectorAll('#chatpanel .chip-ctx')].map(node => ({ text: node.textContent, quote: node.title })),
@@ -90,6 +98,7 @@ module.exports = async function chatComposer(page) {
     await page.evaluate(() => PR.chatQuote('这是需要追问的回答，公式为 $e^x$。'));
     assert.equal(await page.evaluate(() => document.querySelectorAll('#chatpanel .chip-ctx').length), 1, 'Repeated quotes are deduplicated');
     await page.click('#chatpanel [data-c="unref"]');
+    assert.equal(await scrollTop(), readingTop, 'Removing a quote must preserve the reading position');
     assert.equal(await page.evaluate(() => document.querySelectorAll('#chatpanel .chip-ctx').length), 0);
     assert.equal(await page.evaluate(() => document.getElementById('chatInput').innerText.trim()), '继续这个问题，保留我的草稿。');
     await page.evaluate(() => PR.chatQuote('这是需要追问的回答，公式为 $e^x$。'));
