@@ -171,7 +171,14 @@ See `easyread --help` for all commands and [docs/data-format.md](data-format.md)
 
 **Where is my data? Is anything uploaded?** By default, files stay on your machine: `data\library\` inside the install folder for the Windows installer (1.3.1 and earlier used `~/EasyRead`; the first launch after upgrading moves it over), `library/` in the project folder when run from source, `~/EasyRead/library/` after pip install. One folder per paper holds the original PDF, page images and JSON files. Settings → Cloud library can move the library to your synced folder; your cloud drive client then handles uploads and syncing. Translation and AI questions send the relevant content to the model you chose.
 
-**Can I read offline or share a paper?** Yes. Right-click a paper and choose **More → Export → Export offline HTML** (or `easyread export ID`) for a single-file web page. The recipient doesn't need EasyRead: double-click to open it in a browser with the translation, equations, page images, your highlights and notes, bilingual view and the original-page panel all working. Page images are embedded, so the file is not small (about 10 MB for a 27-page paper). New highlights made in the offline copy stay in that browser; to bring them back, use "Export my changes" under About in the left drawer and run `easyread merge ID --from export.json`.
+**Can I read offline or share a paper?** Yes. Right-click a paper and choose **More → Export → Export offline HTML** (or `easyread export ID`) for a single-file web page. The recipient doesn't need EasyRead: double-click to open it in a browser with the translation, equations, page images, your highlights and notes, bilingual view and the original-page panel all working. Page images are embedded, so the file is not small (about 10 MB for a 27-page paper). New highlights made in the offline copy stay in that browser; to bring them back, use "Export my changes" under About in the left drawer and, if you have the EasyRead CLI, run `easyread merge ID --from export.json`.
+
+The Windows desktop app includes its own CLI. Open PowerShell in the installation folder. Use the current library path shown in **Settings → Cloud library**, replace `ID` with the original paper’s folder name, and enter the path to your exported JSON. Run both lines, then reopen the paper to see your notes.
+
+```powershell
+$env:EASYREAD_LIBRARY = 'C:\...\library'
+.\resources\backend\easyread-backend.exe merge ID --from 'C:\...\export.json'
+```
 
 To publish on a site such as GitHub Pages, use `easyread demo ID --out DIR`: images are saved as separate files and loaded on demand, and AI chats are included (read-only).
 

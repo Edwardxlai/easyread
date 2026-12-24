@@ -37,6 +37,8 @@ body.drawer-open #scrim { opacity: 1; pointer-events: auto; }
 .term-free .input { height: 30px; }
 .about h3 { font-size: 12px; letter-spacing: .12em; color: var(--ink-3); font-weight: 500; margin: 18px 0 6px; }
 .about p { margin: 0 0 8px; line-height: 1.8; color: var(--ink-2); }
+.about details pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.about details summary { cursor: pointer; margin-bottom: 6px; }
 .about .row { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* 右侧面板（原页 / 笔记，一次一个） */
