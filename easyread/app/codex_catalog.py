@@ -22,7 +22,7 @@ def models(home: Path, options=None, force=False):
                 try:
                     result = subprocess.run([exe, "debug", "models"], cwd=tempfile.gettempdir(),
                                             stdin=subprocess.DEVNULL, capture_output=True, timeout=10,
-                                            encoding="utf-8", errors="replace", check=True, env=netcheck.proxy_env(),
+                                            encoding="utf-8", errors="replace", check=True, env=netcheck.cli_env(),
                                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                     rows = json.loads(result.stdout)["models"]
                     if isinstance(rows, list) and any(isinstance(m, dict) and m.get("visibility") == "list" for m in rows):

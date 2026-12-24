@@ -8,7 +8,6 @@ without changing the user's login, provider configuration or project settings.
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 import tempfile
@@ -75,7 +74,7 @@ def run(c: dict, prompt: str, cwd: Path, images: list[Path], cancel=None, meter=
     exe = path(c)
     if not exe:
         raise engines.EngineError(tr("找不到 {name} 命令：{cmd}（先装好并登录）", name="ZCode CLI", cmd=c.get("command") or "zcode"))
-    env = dict(netcheck.proxy_env() or os.environ)
+    env = netcheck.cli_env()
     # ZCode uses its own proxy variable. Preserve an explicit ZCode setting.
     proxy = env.get("HTTPS_PROXY") or env.get("https_proxy") or env.get("HTTP_PROXY") or env.get("http_proxy")
     if proxy:
