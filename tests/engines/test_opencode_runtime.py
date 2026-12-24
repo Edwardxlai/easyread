@@ -1,5 +1,6 @@
 """Direct OpenCode calls must not depend on an EasyRead-specific agent."""
 import json
+import os
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -52,7 +53,7 @@ class OpenCodeRuntimeTest(unittest.TestCase):
         self.assertFalse(seen[0].exists())
 
     def test_runtime_does_not_disable_provider_config_or_user_login(self):
-        with patch.dict(opencode_cli.os.environ, {"XDG_CONFIG_HOME": "existing-config"}):
+        with patch.dict(os.environ, {"XDG_CONFIG_HOME": "existing-config"}):
             env = opencode_cli.environment()
             config = json.loads(env["OPENCODE_CONFIG_CONTENT"])
             self.assertNotIn("provider", config)

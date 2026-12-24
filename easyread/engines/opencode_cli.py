@@ -4,7 +4,6 @@ Reference: https://opencode.ai/docs/cli/ and /docs/permissions/.
 Each call starts a fresh session. Chat enables reading and web research only.
 """
 import json
-import os
 import shutil
 import subprocess
 import tempfile
@@ -32,7 +31,7 @@ def build_args(exe, c, images):
 
 
 def environment(chat=False):
-    env = dict(netcheck.proxy_env() or os.environ)
+    env = netcheck.cli_env()
     permissions = opencode_permissions(chat)
     if chat:
         env["OPENCODE_ENABLE_EXA"] = "true"
