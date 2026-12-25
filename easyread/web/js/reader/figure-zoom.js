@@ -88,16 +88,18 @@
     dialog.showModal();
     if (image.complete && image.naturalWidth) fit();
   }
-  function prepare() {
-    document.querySelectorAll(selector).forEach(img => {
+  function prepare(images) {
+    images.forEach(img => {
       img.tabIndex = 0;
       img.setAttribute("role", "button");
       img.setAttribute("aria-label", PR.t("点击放大图片；拖到笔记以关联图表"));
       img.title = PR.t("点击放大图片；拖到笔记以关联图表");
     });
   }
-  PR.on("rendered", prepare);
-  PR.on("block-rendered", prepare);
+  const prepareAll = () => prepare(document.querySelectorAll(selector));
+  PR.on("rendered", prepareAll);
+  PR.on("block-rendered", prepareAll);
+  PR.on("paper-chunk", fragment => prepare(fragment.querySelectorAll(".figure-media img")));
   // A missing/corrupt generated asset falls back to the original and text,
   // including in offline exports. Capture is required: image errors do not bubble.
   document.addEventListener("error", e => {

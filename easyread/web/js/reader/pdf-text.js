@@ -82,9 +82,13 @@
     states.set(root, {page, loading:false, visible:false});
     surface.append(root); roots.add(root); resize.observe(root); observer.observe(root);
   };
+  function attachPages(pages) {
+    pages.forEach(parent => PR.attachPdfText(parent, parent.querySelector("img"), Number(parent.id.slice(5))));
+  }
+  PR.on("paper-chunk", fragment => attachPages(fragment.querySelectorAll(".orig-page")));
   PR.on("rendered", () => {
     for (const root of roots) if (!root.isConnected) { observer.unobserve(root); resize.unobserve(root); roots.delete(root); }
-    PR.$$("#paper .orig-page").forEach(parent => PR.attachPdfText(parent, parent.querySelector("img"), Number(parent.id.slice(5))));
+    attachPages(PR.$$("#paper .orig-page"));
   });
   document.addEventListener("copy", event => {
     const selection = getSelection();

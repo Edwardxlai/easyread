@@ -347,8 +347,12 @@
 
   /* opts：noBack 不记返回点；instant 不要动画；noFlash 不闪 */
   PR.jumpTo = function (domId, opts) {
-    if (!document.getElementById(domId)) PR.finishPaperChunks?.();
-    const el = (domId.startsWith("b-") && PR.webBlockHost?.(domId.slice(2))) || document.getElementById(domId);
+    let el = domId.startsWith("b-") ? blockHost(domId.slice(2)) : document.getElementById(domId);
+    if (!el && domId.startsWith("b-")) el = PR.ensurePaperBlock?.(domId.slice(2));
+    if (!el) {
+      PR.finishPaperChunks?.();
+      el = document.getElementById(domId);
+    }
     if (!el) return;
     opts = opts || {};
     if (!opts.noBack && PR.rememberSpot) PR.rememberSpot(el, opts.origin);  // 跳得远就记下原处，好回去
@@ -359,9 +363,14 @@
 
   /* 当前段的键盘操作 */
   PR.blockAction = function (name) {
-    const ids = PR.$$("#paper > .blk").map((x) => x.dataset.id);
     if (name === "next" || name === "prev") {
       const d = name === "next" ? 1 : -1;
+      const from = blockHost(current || PR.readingBlock());
+      const sibling = d > 0 ? from?.nextElementSibling : from?.previousElementSibling;
+      if (sibling?.hasAttribute("data-paper-chunk")) {
+        PR.mountPaperChunk(Number(sibling.dataset.paperChunk));
+      }
+      const ids = PR.$$("#paper > .blk").map((x) => x.dataset.id);
       let i = ids.indexOf(current);
       if (i < 0) i = ids.indexOf(PR.readingBlock()) - (d > 0 ? 1 : 0);
       const next = ids[Math.max(0, Math.min(ids.length - 1, i + d))];

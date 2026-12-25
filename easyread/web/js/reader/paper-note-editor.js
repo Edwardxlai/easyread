@@ -305,7 +305,7 @@
       e.preventDefault(); e.stopPropagation();
       expanded = false; setLayout();
       PR.$$("#paper .pn-source-highlight").forEach(el => el.classList.remove("pn-source-highlight"));
-      for (const anchor of (source.dataset.noteSources || id).split(" ")) document.getElementById("b-" + anchor)?.classList.add("pn-source-highlight");
+      for (const anchor of (source.dataset.noteSources || id).split(" ")) PR.ensurePaperBlock(anchor)?.classList.add("pn-source-highlight");
       PR.jumpTo("b-" + id, { instant: true });
       return;
     }

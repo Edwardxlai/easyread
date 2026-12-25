@@ -11,14 +11,16 @@
     clearTarget(); dragged = null;
     document.body.classList.remove("media-dragging");
   }
-  function prepare() {
-    document.querySelectorAll("#paper .figure-media img, #paper .blk-table .tbl-wrap").forEach((el) => {
+  function prepare(root) {
+    root.querySelectorAll(".figure-media img, .blk-table .tbl-wrap").forEach((el) => {
       el.draggable = true;
       el.title = PR.t("拖到笔记以关联图表");
     });
   }
-  PR.on("rendered", prepare);
-  PR.on("block-rendered", prepare);
+  const prepareAll = () => prepare(document.getElementById("paper"));
+  PR.on("rendered", prepareAll);
+  PR.on("block-rendered", prepareAll);
+  PR.on("paper-chunk", prepare);
   document.addEventListener("dragstart", (e) => {
     const source = e.target.closest(".blk-figure, .blk-table, .media-preview[data-media-block]");
     const b = source && PR.blockById[source.dataset.mediaBlock || source.dataset.id];

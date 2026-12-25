@@ -109,18 +109,23 @@
     if (PR.store.mode !== 'server') return;
     const version = generation;
     const load = () => graph(PR.pid).then(data => { if (version === generation) decorate(data); }).catch(() => {});
-    if (cache.has(PR.pid) || !window.IntersectionObserver) { load(); return; }
+    if (!window.IntersectionObserver || (cache.has(PR.pid) && !PR.$('#paper [data-paper-chunk]'))) { load(); return; }
     const refs = document.querySelector('#paper .blk-references');
     if (!refs) return;
     bibliographyObserver = new IntersectionObserver((entries, observer) => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
+      // Reverse citation links search all passages once the bibliography is in view.
+      PR.finishPaperChunks?.();
       if (version === generation) load();
     });
     bibliographyObserver.observe(refs);
   }
   PR.refreshCitations = function () { invalidate(); refresh(); if (document.body.classList.contains('drawer-open')) PR.renderDrawer(); };
   PR.on('rendered', refresh);
+  PR.on('paper-chunk', fragment => {
+    if (fragment.querySelector('.blk-references')) queueMicrotask(refresh);
+  });
   PR.on('block-rendered', refresh);
   PR.on('remote', changed => { if (changed.includes('paper')) invalidate(); });
   document.addEventListener('click', e => {

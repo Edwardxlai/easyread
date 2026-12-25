@@ -8,11 +8,10 @@
   PR.cancelPaperChunks = () => {
     if (!active) return;
     active.observer.disconnect();
-    clearTimeout(active.timer);
     active = null;
   };
 
-  PR.openPaperChunks = function (blocks, render) {
+  PR.openPaperChunks = function (blocks, render, opening) {
     const paper = PR.$("#paper");
     const progress = PR.state.reader.progress || {};
     let anchor = progress.block;
@@ -23,22 +22,29 @@
     const index = blocks.findIndex(b => b?.id === anchor);
     // Preserve the existing full-document fallback for legacy ratio-only
     // progress, PDF page links, and citation returns with their own position.
-    if ((index < 0 && (location.hash || progress.ratio > 0)) ||
-        new URLSearchParams(location.search).has("cite_return") || history.state?.citationVisit) return null;
+    if (opening && ((index < 0 && (location.hash || progress.ratio > 0)) ||
+        new URLSearchParams(location.search).has("cite_return") || history.state?.citationVisit)) return null;
 
     const eager = new Set([0]);
     for (let i = Math.max(0, index - 6); i < Math.min(blocks.length, index + 12); i++) eager.add(Math.floor(i / batch));
     // Existing highlights and note anchors must be present at initial setup.
-    const marked = new Set((PR.state.discussion.entries || []).map(e => e.anchor));
+    const marked = new Set((PR.state.discussion.entries || []).map(PR.anchorOfEntry));
     for (const note of PR.myNotes()) for (const id of PR.noteBlocks(note)) marked.add(id);
-    blocks.forEach((b, i) => { if (marked.has(b?.id)) eager.add(Math.floor(i / batch)); });
+    // Live updates reuse mounted blocks so a draft or a selection survives.
+    if (!opening) for (const el of paper.querySelectorAll(":scope > .blk")) marked.add(el.dataset.id);
+    const groups = new Map();
+    blocks.forEach((block, i) => {
+      const group = Math.floor(i / batch);
+      groups.set(block.id, group);
+      if (marked.has(block.id)) eager.add(group);
+    });
     const waiting = new Map();
     const observer = new IntersectionObserver(entries => {
       if (active !== job) return;
       const visible = entries.filter(e => e.isIntersecting).map(e => Number(e.target.dataset.paperChunk));
       if (visible.length) fill(visible);
     }, {rootMargin:"800px 0px"});
-    const job = {observer, timer:0};
+    const job = {observer, groups, fill};
     active = job;
 
     function fill(groupIds) {
@@ -67,13 +73,8 @@
       if (!waiting.size) {
         PR.cancelPaperChunks();
         PR.emit("rendered");
-        PR.layoutMargin();
       }
-    }
-    function next() {
-      if (active !== job) return;
-      fill([waiting.keys().next().value]);
-      if (active === job) job.timer = setTimeout(next, 36);
+      PR.layoutMargin();
     }
     job.finish = () => fill([...waiting.keys()]);
     let html = "";
@@ -87,9 +88,14 @@
         waiting.set(Number(marker.dataset.paperChunk), marker);
         observer.observe(marker);
       }
-      // Leave the first paint to the readable blocks before filling the rest.
-      requestAnimationFrame(() => requestAnimationFrame(() => { if (active === job) job.timer = setTimeout(next, 36); }));
+      if (!waiting.size) PR.cancelPaperChunks();
     }};
+  };
+  PR.mountPaperChunk = group => { if (active && group != null) active.fill([group]); };
+  PR.ensurePaperBlock = id => {
+    const domId = "b-" + id;
+    if (!document.getElementById(domId)) PR.mountPaperChunk(active?.groups.get(id));
+    return document.getElementById(domId);
   };
   PR.finishPaperChunks = () => active?.finish();
   window.addEventListener("beforeprint", PR.finishPaperChunks);

@@ -64,6 +64,8 @@ async function main() {
     await source.evaluate(link => link.click());
     assert.equal(new URL(page.url()).hash, '#b-p1-1');
     console.log('PASS: library, excerpt, server save, reload and return to source');
+    await require('./long-paper.cjs')(browser, url);
+    console.log('PASS: long translated paper stays sparse at rest and supports jumps and printing');
   } catch (error) {
     if (page) console.error(await page.locator('#notespanel').evaluateAll(nodes => nodes.map(node => ({
       body: document.body.className, panel: node.className,
