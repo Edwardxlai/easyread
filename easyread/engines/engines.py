@@ -135,7 +135,7 @@ def cli_path(engine: str, c: dict) -> str | None:
 def _popen(args: list[str], cwd: Path):
     return subprocess.Popen(args, cwd=str(cwd), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True, encoding="utf-8", errors="replace", creationflags=_NO_WINDOW,
-                            env=netcheck.proxy_env())
+                            env=netcheck.cli_env())
 
 
 def run_claude(c: dict, prompt: str, cwd: Path, cancel=None, meter=None) -> str:
@@ -300,7 +300,7 @@ def parse_json(text: str):
 
 def _version(exe: str) -> str:
     try:
-        return subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=30,
+        return subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=30, env=netcheck.cli_env(),
                               creationflags=_NO_WINDOW).stdout.strip().splitlines()[0]
     except Exception:  # noqa: BLE001
         return ""

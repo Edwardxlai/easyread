@@ -9,7 +9,6 @@ from __future__ import annotations
 import base64
 import json
 import mimetypes
-import os
 import shutil
 import subprocess
 import tempfile
@@ -72,7 +71,7 @@ def run(c: dict, prompt: str, cwd: Path, images: list[Path], cancel=None, meter=
     args = [exe, *build_args(c)]
     try:
         stdin_text = _stdin(prompt, images)
-        env = dict(netcheck.proxy_env() or os.environ)
+        env = netcheck.cli_env()
         # China-region WorkBuddy/CodeBuddy accounts; explicit environment wins.
         env.setdefault("CODEBUDDY_INTERNET_ENVIRONMENT", "internal")
         with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as stderr:

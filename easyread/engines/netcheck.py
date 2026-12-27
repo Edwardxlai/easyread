@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -152,6 +153,17 @@ def cannot_continue(message: str) -> bool:
     return offline(message) or bool(re.search(
         r"session limit|usage limit|rate limit|insufficient_quota|余额不足|额度|接口返回 40[12]|insufficient balance|API returned 40[12]",
         message, re.I))  # i18n-ok
+
+
+def cli_env() -> dict:
+    """外部 CLI 继承代理设置，但不要加载 PyInstaller 后端的私有动态库。"""
+    env = dict(proxy_env() or os.environ)
+    if sys.platform.startswith("linux") and getattr(sys, "frozen", False):
+        if "LD_LIBRARY_PATH_ORIG" in env:
+            env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH_ORIG"]
+        else:
+            env.pop("LD_LIBRARY_PATH", None)
+    return env
 
 
 def proxy_env() -> dict | None:
