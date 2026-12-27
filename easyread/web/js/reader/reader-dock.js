@@ -46,9 +46,11 @@
     }
     return views.get(key);
   }
-  function draw() {
-    const next = new Set(dock.hidden ? [] : groups.map(g => g.active).filter(Boolean));
+  function draw(hidden = false) {
+    const next = new Set(hidden ? [] : groups.map(g => g.active).filter(Boolean));
     if (shown.has("notes") && !next.has("notes")) PR.finishPanelNote?.();
+    if (shown.has("chat") && !next.has("chat")) PR.chatReading.leave();
+    dock.hidden = hidden;
     const previous = shown; shown = next;
     for (const [key, node] of views) node.hidden = !next.has(key);
     groups.forEach(g => {
@@ -79,6 +81,7 @@
     PR.side = dock.hidden ? null : groups[current].active;
     toggle.setAttribute("aria-expanded", String(!dock.hidden));
     PR.setSideSpace(!dock.hidden);
+    if (next.has("chat") && !previous.has("chat")) PR.chatReading.restore();
     if (next.has("notes") && !previous.has("notes")) PR.renderNotesPanel();
     if (next.has("pages") && !previous.has("pages") && !(PR.$(".pv-scroll .pv-page img")?.getAttribute("src"))) PR.syncPage(true);
     for (const key of next) if (isResource(key)) PR.renderDockResource(key, view(key));
@@ -91,10 +94,10 @@
       const at = before ? dest.tabs.indexOf(before) : -1;
       dest.tabs.splice(at < 0 ? dest.tabs.length : at, 0, key);
     }
-    current = index; dest.active = key; dock.hidden = false; draw();
+    current = index; dest.active = key; draw();
   }
   PR.openSide = key => {
-    if (!key) { dock.hidden = true; draw(); return; }
+    if (!key) return draw(true);
     const index = owner(key);
     place(key, index < 0 ? current : index);
   };
@@ -103,7 +106,7 @@
     if (i < 0) return;
     forget(groups[i], key);
     if (!groups[current].active) current = 1 - current;
-    dock.hidden = !groups[current].active; draw();
+    draw(!groups[current].active);
     if (key.startsWith("fig:")) { views.get(key)?.remove(); views.delete(key); }
   };
   PR.toggleDock = () => {

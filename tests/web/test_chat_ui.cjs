@@ -44,6 +44,8 @@ async function reader(threads = [], options = {}) {
     throttle: fn => fn, debounce: fn => fn, usageChip: () => "", usagePop: () => "", toast() {},
   };
   // Input behavior is exercised with the real editor in the browser regression.
+  // Real scroll geometry and the dock are exercised in tests/browser/chat-reading.cjs.
+  PR.chatReading = { last: () => null, mount() {}, remember() {}, pause() {}, follow() {}, forget() {} };
   PR.createChatComposer = st => ({
     read: () => nodes.get("#chatInput")?.value ?? st.draft,
     write(value) { st.draft = value; if (nodes.has("#chatInput")) nodes.get("#chatInput").value = value; },
