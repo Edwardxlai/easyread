@@ -249,6 +249,16 @@
       (g.length ? '<table class="terms-t">' + g.map((t, i) => "<tr><td>" + PR.esc(t.en) + '</td><td><input class="input term-in" data-i="' + i + '" value="' + PR.esc(t.zh) + '"></td><td><button class="btn sm line" data-term="' + i + '">' + PR.t("替换") + "</button></td></tr>").join("") + "</table>" : '<p class="hint">' + PR.t("这篇论文还没有术语表。") + "</p>") +
       '<div class="term-free"><div class="hint" style="margin:14px 0 6px">' + PR.t("任意替换") + '</div><div style="display:flex;gap:6px"><input class="input" id="tFrom" placeholder="' + PR.t("原译法") + '"><input class="input" id="tTo" placeholder="' + PR.t("新译法") + '"><button class="btn sm line" data-term="free">' + PR.t("替换") + "</button></div></div>";
   }
+  function offlineMergeHelp() {
+    // Only place an actual content hash in a copyable command.
+    const id = /^[a-f0-9]{12}$/i.test(PR.paperKey) ? PR.paperKey : "ID";
+    const cli = '<code>easyread merge ' + id + ' --from "export.json"</code>';
+    const windows = "$env:EASYREAD_LIBRARY = 'C:\\...\\library'\n" +
+      ".\\resources\\backend\\easyread-backend.exe merge " + id + " --from 'C:\\...\\export.json'";
+    return "<p>" + PR.t("装有 EasyRead 命令行时，在终端运行 {command}。", { command: cli }) + "</p>" +
+      "<details><summary>" + PR.t("Windows 桌面版怎样并回修改？") + "</summary><p>" + PR.t("在安装目录打开 PowerShell。把第一行的路径换成“设置 → 云文献库 → 本机”显示的文献库路径，第二行的文件路径换成刚导出的 JSON。运行后重新打开原论文。") +
+      "</p><pre><code>" + PR.esc(windows) + "</code></pre></details>";
+  }
   function aboutHtml() {
     const tr = S.paper.translation || {};
     const m = S.paper.meta || {};
@@ -256,10 +266,10 @@
     const status = S.demo ? PR.t("这是 EasyRead 的在线演示。你在这里做的划线和笔记只存在这个浏览器里，别人看不到。装到自己电脑上，就能导入任意论文、后台翻译、边读边问 AI。")
       : PR.store.mode === "server"
       ? PR.t("你改的译文、笔记、划线写进论文目录的 reader.json（每次保存记日志，每 10 分钟留快照）。翻译方只写 paper.json 和 discussion.json，不会覆盖你的内容。")
-      : PR.t("这是离线单文件版：修改只存在当前浏览器里。要把修改带回文献库，点“导出我的修改”得到一个 JSON，再运行 easyread merge。");
+      : PR.t("离线修改保存在当前浏览器。点“导出我的修改”得到 JSON，然后在原文献库所在的电脑上用命令行并回。");
     const en = (tr.en_pages || []).length, done = (tr.done_pages || []).length;
     return '<div class="about"><h3>' + (en ? PR.t("英文原文") : PR.t("译文")) + "</h3><p>" + (en ? PR.t("{done} / {n} 页，其中 {en} 页没有翻译。", { done, n: (m.pages || []).length, en }) : PR.t("{done} / {n} 页。", { done, n: (m.pages || []).length })) + PR.esc(tr.note || "") + "</p>" +
-      "<h3>" + PR.t("保存") + "</h3><p>" + status + "</p>" + (PR.store.pending ? "<p>" + PR.t("还有 {n} 条修改在等待写入。", { n: PR.store.pending }) + "</p>" : "") +
+      "<h3>" + PR.t("保存") + "</h3><p>" + status + "</p>" + (PR.store.mode === "static" && !S.demo ? offlineMergeHelp() : "") + (PR.store.mode === "server" && PR.store.pending ? "<p>" + PR.t("还有 {n} 条修改在等待写入。", { n: PR.store.pending }) + "</p>" : "") +
       '<div class="row">' + (pdf ? '<a class="btn sm line" href="' + pdf + '" target="_blank" rel="noopener">' + PR.t("打开原 PDF") + "</a>" : "") +
       '<button class="btn sm line" data-x="md">' + PR.t("导出笔记…") + "</button>" +
       (PR.store.mode === "server" ? '<button class="btn sm line" data-x="epub">' + PR.t("导出 EPUB（电纸书）") + "</button>" : "") +
