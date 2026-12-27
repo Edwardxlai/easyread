@@ -309,13 +309,14 @@
   }
 
   PR.renderPaper = function (opening = false) {
+    const hasPlaceholders = !!PR.$("#paper [data-paper-chunk]");
     PR.cancelPaperChunks?.();
     buildIndex();
     let html = headHtml() + (PR.store.mode === "server" ? PR.pageCapHtml(S.job) : ""), appendixSeen = false, lastPage = 0;
     const done = new Set((S.paper.translation || {}).done_pages || []);
     const allPages = (S.paper.meta || {}).pages || [];
     const blocks = S.paper.blocks || [];
-    const defer = opening && blocks.length >= 80 && PR.store.mode === "server" &&
+    const defer = (opening || hasPlaceholders) && blocks.length >= 80 && PR.store.mode === "server" &&
       S.paper.meta?.source_type !== "web" && typeof IntersectionObserver !== "undefined";
     const sections = [];
     for (const raw of blocks) {
@@ -339,7 +340,7 @@
       else html += section();
     }
     const range = (start, end) => sections.slice(start, end).map(entry => entry.section()).join("");
-    const chunks = defer && PR.openPaperChunks(sections.map(entry => entry.block), range);
+    const chunks = defer && PR.openPaperChunks(sections.map(entry => entry.block), range, opening);
     if (defer) html += chunks ? chunks.html : range(0, sections.length);
     if (missingReferences) html += sectionHtml(missingReferences, "", false);
     PR.updatePaperHtml(PR.$("#paper"), html + pendingHtml(lastPage));

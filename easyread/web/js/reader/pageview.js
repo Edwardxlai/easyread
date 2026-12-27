@@ -128,7 +128,7 @@
     }
     // Older imports may have page numbers but no paragraph coordinates.
     if (!best) best = Object.keys(PR.blockById).find(id => PR.blockById[id].page === pvPage);
-    const node = best && document.getElementById("b-" + best);
+    const node = best && (document.getElementById("b-" + best) || PR.ensurePaperBlock?.(best));
     if (!node) return;
     pvBlock = best;
     highlightBlock(pvPage, best);

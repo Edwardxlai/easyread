@@ -7,29 +7,31 @@
     const body = PR.paperNoteEditor.getBody() ?? (PR.state.reader.paper_note || {}).body ?? "";
     const rendered = document.createElement("template");
     rendered.innerHTML = PR.mdBlocks(body, { cite: false, xref: false });
-    const counts = new Map(); references = new Map();
+    references = new Map();
     for (const link of rendered.content.querySelectorAll('a[href^="#b-"]')) {
       const anchor = link.getAttribute("href").slice(3);
-      counts.set(anchor, (counts.get(anchor) || 0) + 1);
       const quote = link.closest('blockquote') || link.parentElement;
       const text = quote.textContent.trim().slice(0, 80);
       references.set(anchor, [...(references.get(anchor) || []), text]);
     }
     PR.$$("#paper .pn-source-links").forEach(el => el.remove());
-    for (const [anchor, count] of counts) {
-      const block = document.getElementById("b-" + anchor);
-      if (!block) continue;
-      const row = document.createElement("div"); row.className = "pn-source-links";
-      const button = document.createElement("button"); button.className = "btn sm";
-      button.dataset.paperNoteSource = anchor;
-      button.title = PR.t("关联笔记 {n}", { n: count }); button.setAttribute("aria-label", button.title);
-      button.innerHTML = PR.icon("note", "sm");
-      row.appendChild(button); block.appendChild(row);
-    }
+    for (const anchor of references.keys()) appendLink(document.getElementById("b-" + anchor));
+  }
+  function appendLink(block) {
+    const anchor = block?.dataset.id;
+    const count = references.get(anchor)?.length;
+    if (!count) return;
+    const row = document.createElement("div"); row.className = "pn-source-links";
+    const button = document.createElement("button"); button.className = "btn sm";
+    button.dataset.paperNoteSource = anchor;
+    button.title = PR.t("关联笔记 {n}", { n: count }); button.setAttribute("aria-label", button.title);
+    button.innerHTML = PR.icon("note", "sm");
+    row.appendChild(button); block.appendChild(row);
   }
   const refreshSoon = PR.debounce(refresh, 120);
   PR.on("rendered", refresh);
   PR.on("block-rendered", refresh);
+  PR.on("paper-chunk", fragment => { if (references.size) fragment.querySelectorAll(".blk").forEach(appendLink); });
   PR.on("reader", op => { if (!op || op.op === "paper_note") refreshSoon(); });
   PR.$("#notespanel").addEventListener("input", e => { if (e.target.id === "paperNote") refreshSoon(); });
   PR.$("#paper").addEventListener("click", e => {
