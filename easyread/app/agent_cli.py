@@ -5,11 +5,13 @@ import argparse
 import json
 import os
 import re
+import sys
 import urllib.request
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from . import agent_projection as view, cli, config
+from ..library import paperdata
 from ..library.library import Library
 from ..library.store import DataReadError, read_json
 from ..pdf import sources
@@ -30,6 +32,7 @@ OPERATIONS = {
     'status': {'ID': '[0-9a-f]{12}'},
     'read': {'ID': '[0-9a-f]{12}', '--part': 'blocks (default), references, summary', '--offset': '>=0, default 0',
              '--limit': '1..50, default 20', '--char-offset': '>=0, requires --limit 1'},
+    'discuss': {'ID': '[0-9a-f]{12}', 'stdin': {'body': '1..6000 characters', 'anchor': 'optional block ID'}},
 }
 
 
@@ -149,6 +152,44 @@ def verified_server(root):
     raise Failure('OUTCOME_UNKNOWN')
 
 
+def discussion_input():
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError()
+        return fields
+
+    try:
+        if sys.stdin is None or sys.stdin.isatty():
+            raise ValueError()
+        raw = sys.stdin.buffer.read().decode('utf-8')
+        item = json.loads(raw, object_pairs_hook=unique_fields)
+        if not isinstance(item, dict) or item.keys() - {'body', 'anchor'}:
+            raise ValueError()
+        body = view.string(item.get('body'))
+        if not body.strip() or len(body) > 6000 or ('anchor' in item and not view.string(item['anchor']).strip()):
+            raise ValueError()
+    except (ValueError, RecursionError):
+        raise Failure('INVALID_INPUT') from None
+    return item
+
+
+def discuss(ws, paper, item):
+    if 'anchor' in item:
+        matches = sum(b.get('id') == item['anchor'] for b in view.records(paper, 'blocks'))
+        if matches != 1:
+            raise Failure('INVALID_INPUT')
+    if view.summaries(ws, SUMMARY, writing=True):
+        return dict(id=ws.id, added=False)
+    verified_server(ws.root.parent)
+    try:
+        if paperdata.add_discussion(ws, {**SUMMARY, **item}) != (1, 0):
+            raise Failure('OUTCOME_UNKNOWN')
+    except Exception:
+        raise Failure('OUTCOME_UNKNOWN') from None
+    return dict(id=ws.id, added=True)
+
+
 def dispatch(argv, warnings):
     if argv in (['--help'], ['-h']):
         return {'operations': OPERATIONS, 'exit_codes': {k: v[0] for k, v in ERRORS.items()}}
@@ -157,6 +198,8 @@ def dispatch(argv, warnings):
     op, args = parse(argv)
     if op == 'import':
         return import_pdf(args.source)
+    if op == 'discuss':
+        item = discussion_input()
     cfg = config.load()
     root = Path(cfg['library_dir'])
     if not root.exists():
@@ -173,6 +216,8 @@ def dispatch(argv, warnings):
         raise Failure('NOT_FOUND')
     view.require(ws.root == lib.root / args.id)
     paper = view.paper_for(ws)
+    if op == 'discuss':
+        return discuss(ws, paper, item)
     if op == 'status':
         return view.status(ws, paper, SUMMARY)
     if op == 'read':

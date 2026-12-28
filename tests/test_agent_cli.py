@@ -178,10 +178,11 @@ class Protocol(Sandbox):
 
     def test_help(self):
         help_data = self.call('--help')
-        for name in ('list', 'import', 'status', 'read'):
+        for name in ('list', 'import', 'status', 'read', 'discuss'):
             self.assertIn(name, help_data['operations'])
             self.assertIn(name, self.call(name, '--help')['operations'])
         self.assertIn('--char-offset', compact(help_data))
+        self.assertIn('stdin', compact(help_data))
         self.assertFalse(self.lib.exists())
 
     def test_parse_errors(self):
@@ -189,16 +190,19 @@ class Protocol(Sandbox):
         for args in [(), ('unknown',), ('list', '--foo'), ('read',), ('status', PID[:5]), ('read', PID.upper()),
                      ('status', '../' + PID), ('list', '--limit', '101'), ('list', '--offset', '-1'),
                      ('list', '--lim', '2'), ('read', PID, '--limit', '51'), ('read', PID, '--part', 'reader'),
-                     ('read', PID, '--limit', '0')]:
+                     ('read', PID, '--limit', '0'), ('discuss', PID)]:
             with self.subTest(args=args):
                 self.call(*args, error='INVALID_INPUT')
+        for data in (b'\xff', b'[]', b'{"body":3}', b'{"body":"\\ud800"}', b'{"body":"a"}{}',
+                     b'{"body":"a","body":"b"}'):
+            self.call('discuss', PID, stdin=data, error='INVALID_INPUT')
 
 
 class Queries(Sandbox):
     def test_missing_and_empty(self):
         self.assertEqual(self.call('list'), {'items': [], 'next_offset': None})
         self.assertIn('LIBRARY_MISSING', compact(self.warnings))
-        for op in ('status', 'read'):
+        for op in ('status', 'read', 'discuss'):
             self.call(op, PID, stdin=b'{"body":"abc"}', error='NOT_FOUND')
         self.assertFalse(self.lib.exists())
         self.lib.mkdir()
@@ -274,6 +278,7 @@ class Queries(Sandbox):
         with patch('easyread.library.store.Workspace.load', side_effect=BlockingIOError(SECRET)):
             for op in ('read', 'status'):
                 self.call(op, PID, error='INTERNAL', retryable=True)
+            self.call('discuss', PID, stdin=b'{"body":"ok"}', error='INTERNAL')
         self.translate.assert_not_called()
 
     def test_summary_fragments_do_not_expose_neighbor_discussions(self):
@@ -457,3 +462,68 @@ class Imports(Sandbox):
             error = self.call('import', str(self.source), error='INTERNAL')
         self.assertFalse(self.call('status', error['id'])['pages'])
         self.assertEqual(self.call('import', str(self.source)), {'id': error['id'], 'created': False, 'prepared': True})
+
+
+class Discussion(Sandbox):
+    def setUp(self):
+        super().setUp()
+        self.seed()
+        self.path = self.ws / 'discussion.json'
+
+    def test_append_and_repeat(self):
+        body = '中文 \"引用\" \nnext'
+        before = snapshot(self.ws)
+        old = json.loads(self.path.read_bytes())['entries']
+        self.assertEqual(self.call('discuss', PID, stdin=compact({'body': body}).encode()), {'id': PID, 'added': True})
+        self.assertTrue(self.call('status', PID)['summary_present'])
+        self.assertEqual(self.call('read', PID, '--part', 'summary')['items'], [{'body': body, 'anchor': None}])
+        entries = json.loads(self.path.read_bytes())['entries']
+        self.assertEqual(entries[:-1], old)
+        self.assertNotIn('anchor', entries[-1])
+        self.assertEqual((entries[-1]['kind'], entries[-1]['title']), ('insight', TITLE))
+        after = snapshot(self.ws)
+        self.assertEqual({p for p in before if before[p] != after[p]}, {self.path})
+        self.assertFalse(self.call('discuss', PID, stdin=b'{"body":"other"}')['added'])
+        self.assertEqual(snapshot(self.ws), after)
+
+    def test_invalid(self):
+        before = snapshot(self.ws)
+        for data in ([], {}, {'body': '  '}, {'body': 'a'*6001}, {'body': False}, {'body': None},
+                     *({'body': 'x', 'anchor': a} for a in ('', None, 0, 'missing', '  ')),
+                     *({'body': 'x', key: 'old'} for key in ('id', 'reply_to', 'kind', 'quote', 'title', 'other'))):
+            self.call('discuss', PID, stdin=compact(data).encode(), error='INVALID_INPUT')
+        self.assertEqual(snapshot(self.ws), before)
+
+    def test_ambiguous_anchor_and_exact_body_limit(self):
+        self.paper['blocks'] *= 2
+        self.seed()
+        before = snapshot(self.ws)
+        self.call('discuss', PID, stdin=b'{"anchor":"p","body":"test"}', error='INVALID_INPUT')
+        self.assertEqual(snapshot(self.ws), before)
+        body = '😀' * 6000
+        self.assertTrue(self.call('discuss', PID, stdin=compact({'body': body}).encode())['added'])
+        self.assertEqual(json.loads(self.path.read_bytes())['entries'][-1]['body'], body)
+
+    def test_existing_manual(self):
+        save(self.path, {'entries': [{'kind': 'insight', 'title': TITLE, 'id': 'user', 'body': 'manual'}]})
+        before = snapshot(self.ws)
+        self.assertFalse(self.call('discuss', PID, stdin=b'{"body":"new"}')['added'])
+        self.assertEqual(snapshot(self.ws), before)
+
+    def test_save_disconnect(self):
+        original = self.cli.paperdata.add_discussion
+        def disconnect(ws, item):
+            self.assertNotIn('id', item)
+            original(ws, item)
+            raise OSError(SECRET)
+        with patch.object(self.cli.paperdata, 'add_discussion', side_effect=disconnect) as add:
+            self.call('discuss', PID, stdin=b'{"body":"x","anchor":"p"}', error='OUTCOME_UNKNOWN')
+            self.assertFalse(self.call('discuss', PID, stdin=b'{"body":"again"}')['added'])
+            add.assert_called_once()
+        self.assertEqual(self.call('read', PID, '--part', 'summary')['items'], [{'anchor': 'p', 'body': 'x'}])
+
+    def test_broken_discussion_never_updated(self):
+        save(self.path, {'entries': [{'id': None, 'body': SECRET}]})
+        before = snapshot(self.ws)
+        self.call('discuss', PID, stdin=b'{"body":"new"}', error='UNSUPPORTED_DATA')
+        self.assertEqual(snapshot(self.ws), before)
