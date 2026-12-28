@@ -2,11 +2,13 @@
 import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from pypdf import PdfWriter
 
@@ -178,7 +180,7 @@ class Protocol(Sandbox):
 
     def test_help(self):
         help_data = self.call('--help')
-        for name in ('list', 'import', 'status', 'read', 'discuss'):
+        for name in ('list', 'import', 'status', 'read', 'translate', 'discuss'):
             self.assertIn(name, help_data['operations'])
             self.assertIn(name, self.call(name, '--help')['operations'])
         self.assertIn('--char-offset', compact(help_data))
@@ -190,7 +192,7 @@ class Protocol(Sandbox):
         for args in [(), ('unknown',), ('list', '--foo'), ('read',), ('status', PID[:5]), ('read', PID.upper()),
                      ('status', '../' + PID), ('list', '--limit', '101'), ('list', '--offset', '-1'),
                      ('list', '--lim', '2'), ('read', PID, '--limit', '51'), ('read', PID, '--part', 'reader'),
-                     ('read', PID, '--limit', '0'), ('discuss', PID)]:
+                     ('read', PID, '--limit', '0'), ('translate', PID, '--pages', '2'), ('discuss', PID)]:
             with self.subTest(args=args):
                 self.call(*args, error='INVALID_INPUT')
         for data in (b'\xff', b'[]', b'{"body":3}', b'{"body":"\\ud800"}', b'{"body":"a"}{}',
@@ -202,7 +204,7 @@ class Queries(Sandbox):
     def test_missing_and_empty(self):
         self.assertEqual(self.call('list'), {'items': [], 'next_offset': None})
         self.assertIn('LIBRARY_MISSING', compact(self.warnings))
-        for op in ('status', 'read', 'discuss'):
+        for op in ('status', 'read', 'translate', 'discuss'):
             self.call(op, PID, stdin=b'{"body":"abc"}', error='NOT_FOUND')
         self.assertFalse(self.lib.exists())
         self.lib.mkdir()
@@ -279,6 +281,7 @@ class Queries(Sandbox):
             for op in ('read', 'status'):
                 self.call(op, PID, error='INTERNAL', retryable=True)
             self.call('discuss', PID, stdin=b'{"body":"ok"}', error='INTERNAL')
+            self.call('translate', PID, error='INTERNAL')
         self.translate.assert_not_called()
 
     def test_summary_fragments_do_not_expose_neighbor_discussions(self):
@@ -462,6 +465,164 @@ class Imports(Sandbox):
             error = self.call('import', str(self.source), error='INTERNAL')
         self.assertFalse(self.call('status', error['id'])['pages'])
         self.assertEqual(self.call('import', str(self.source)), {'id': error['id'], 'created': False, 'prepared': True})
+
+
+class Translation(Sandbox):
+    def setUp(self):
+        super().setUp()
+        self.paper['translation'].update(done_pages=[1, 2], en_pages=[2], boundary_pending=[2])
+        self.seed()
+        save(self.settings, {'engine': 'claude', 'claude': {'command': 'fake-engine'}})
+        self.job = self.ws / 'job.json'
+        self.location = {'path': str(self.lib / '..' / 'library'), 'library_status': 'idle', 'moving': False, 'restart_required': False}
+
+    def test_foreground(self):
+        save(self.job, {'type': 'translate', 'state': 'partial', 'failed': {'1': SECRET}})
+        self.translate.return_value = {2: SECRET}
+        self.assertEqual(self.call('translate', PID), {'id': PID, 'mode': 'foreground', 'failed_pages': [2], 'repair_pages': [2]})
+        self.assertEqual(self.translate.call_args.args[2], [2])
+        self.assertEqual(self.translate.call_args.kwargs['repair_only'], [2])
+        self.assertEqual(self.call('status', PID)['failed_pages'], [1])
+        self.after.assert_called_once()
+        self.paper['translation']['en_pages'] = []
+        self.seed()
+        self.translate.return_value = {}
+        self.assertEqual(self.call('translate', PID)['failed_pages'], [])
+        self.assertEqual(self.translate.call_args.args[2], [])
+        self.http.assert_not_called()
+
+    def test_busy_and_unknown(self):
+        for state in ('queued', 'running', 'confirm'):
+            save(self.job, {'type': 'figure-images', 'state': state, 'image_failed': {'x': SECRET}})
+            status = self.call('status', PID)
+            self.assertEqual((status['job_state'], status['job_type']), (state, 'figure-images'))
+            self.call('translate', PID, error='BUSY')
+        save(self.job, {'state': 'broken'})
+        self.call('translate', PID, error='UNSUPPORTED_DATA')
+        self.http.assert_not_called()
+        self.translate.assert_not_called()
+
+    def test_no_implicit_replacement_of_unmarked_blocks(self):
+        self.paper['translation'] = {'done_pages': []}
+        self.seed()
+        before = snapshot(self.ws)
+        self.call('translate', PID, error='UNSUPPORTED_DATA')
+        self.assertEqual(snapshot(self.ws), before)
+        self.translate.assert_not_called()
+        self.http.assert_not_called()
+
+    def test_no_pages_and_no_engine(self):
+        save(self.settings, {'engine': 'none'})
+        self.call('translate', PID, error='UNSUPPORTED_DATA')
+        save(self.settings, {'engine': 'claude'})
+        self.paper['meta']['pages'] = []
+        self.seed()
+        self.call('translate', PID, error='UNSUPPORTED_DATA')
+        self.translate.assert_not_called()
+        self.http.assert_not_called()
+
+    def server(self, answer, location=None):
+        save(self.info, {'url': URL})
+        self.posts = []
+
+        def respond(request, **kwargs):
+            if request == URL + '/api/library/location':
+                data = self.location if location is None else location
+            elif request == URL + '/api/library':
+                data = {'token': SECRET}
+            else:
+                self.posts.append(request)
+                data = answer() if callable(answer) else answer
+            if isinstance(data, Exception):
+                raise data
+            return io.BytesIO(compact(data).encode())
+        self.http.side_effect = respond
+
+    def test_unusable_model_settings_do_not_submit(self):
+        self.server({'ok': True})
+        for engine in ('unknown', 'openai'):
+            save(self.settings, {'engine': engine})
+            self.call('translate', PID, error='UNSUPPORTED_DATA')
+        self.http.assert_not_called()
+        self.translate.assert_not_called()
+
+    def test_queue(self):
+        self.server({'ok': True})
+        self.assertEqual(self.call('translate', PID), {'id': PID, 'mode': 'queued', 'failed_pages': [], 'repair_pages': None})
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(self.posts[0].full_url, URL + '/api/p/' + PID + '/translate')
+        self.assertEqual(json.loads(self.posts[0].data), {'pages': None})
+        self.translate.assert_not_called()
+
+    def test_migration_or_other_library_stops_all_writes(self):
+        for location in (dict(self.location, library_status='moving', moving=True), dict(self.location, path=str(self.home))):
+            self.server({'ok': True}, location)
+            before = snapshot(self.lib)
+            self.call('import', '2401.12345', error='OUTCOME_UNKNOWN')
+            self.call('import', str(self.source), error='OUTCOME_UNKNOWN')
+            self.call('discuss', PID, stdin=b'{"body":"test"}', error='OUTCOME_UNKNOWN')
+            self.call('translate', PID, error='OUTCOME_UNKNOWN')
+            self.fetch.assert_not_called()
+            self.render.assert_not_called()
+            self.translate.assert_not_called()
+            self.assertFalse(self.posts)
+            self.assertEqual(snapshot(self.lib), before)
+
+    def test_bad_server_no_fallback(self):
+        for location in ({}, dict(self.location, moving=True), dict(self.location, library_status='restart_required'),
+                         dict(self.location, path=str(self.home)), TimeoutError(SECRET)):
+            self.server({'ok': True}, location)
+            self.call('translate', PID, error='OUTCOME_UNKNOWN')
+            self.assertFalse(self.posts)
+        self.info.write_text('{', encoding='utf-8')
+        self.call('translate', PID, error='OUTCOME_UNKNOWN')
+        self.translate.assert_not_called()
+
+    def test_confirmation_arrives_during_token_lookup(self):
+        self.server({'ok': True})
+        respond = self.http.side_effect
+
+        def changed(request, **kwargs):
+            result = respond(request, **kwargs)
+            if request == URL + '/api/library':
+                save(self.job, {'state': 'confirm', 'type': 'translate'})
+            return result
+
+        self.http.side_effect = changed
+        self.call('translate', PID, error='BUSY')
+        self.assertEqual(self.posts, [])
+        self.translate.assert_not_called()
+
+    def test_submit_uncertain(self):
+        for failure in (TimeoutError(SECRET), ConnectionResetError(SECRET), {'ok': False}, {},
+                        HTTPError(URL, 400, SECRET, {}, None)):
+            self.server(failure)
+            self.call('translate', PID, error='OUTCOME_UNKNOWN')
+            self.assertEqual(len(self.posts), 1)
+        self.translate.assert_not_called()
+
+    def test_http_400_rereads(self):
+        def race():
+            save(self.job, {'state': 'confirm'})
+            return HTTPError(URL, 400, SECRET, {}, None)
+        self.server(race)
+        self.call('translate', PID, error='BUSY')
+        self.assertEqual(len(self.posts), 1)
+        self.translate.assert_not_called()
+
+    def test_foreground_exception_is_not_success(self):
+        emitted = []
+
+        def interrupt(*args, **kwargs):
+            print(SECRET)
+            print(SECRET, file=sys.stderr)
+            emitted.append(True)
+            raise RuntimeError(SECRET)
+
+        self.translate.side_effect = interrupt
+        self.call('translate', PID, error='OUTCOME_UNKNOWN')
+        self.translate.assert_called_once()
+        self.assertEqual(emitted, [True])
 
 
 class Discussion(Sandbox):

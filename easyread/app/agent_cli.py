@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -32,6 +33,7 @@ OPERATIONS = {
     'status': {'ID': '[0-9a-f]{12}'},
     'read': {'ID': '[0-9a-f]{12}', '--part': 'blocks (default), references, summary', '--offset': '>=0, default 0',
              '--limit': '1..50, default 20', '--char-offset': '>=0, requires --limit 1'},
+    'translate': {'ID': '[0-9a-f]{12}'},
     'discuss': {'ID': '[0-9a-f]{12}', 'stdin': {'body': '1..6000 characters', 'anchor': 'optional block ID'}},
 }
 
@@ -131,6 +133,17 @@ def check_idle(ws):
         raise Failure('BUSY')
 
 
+def check_translation(ws, paper):
+    check_idle(ws)
+    info = view.translation_info(paper)
+    view.require(info['pages'])
+    # The existing translator replaces unfinished pages, except original-only
+    # pages which it fills in place. Protect manually added blocks on unmarked pages.
+    safe = set(info['done_pages']) | set(info['en_pages'])
+    for block in view.records(paper, 'blocks'):
+        view.require(view.number(block.get('page')) in safe)
+
+
 def verified_server(root):
     # Only a missing record permits offline writes. A stale record is ambiguous.
     absent = object()
@@ -150,6 +163,45 @@ def verified_server(root):
     except (OSError, ValueError, KeyError, TypeError, RuntimeError):
         raise Failure('OUTCOME_UNKNOWN') from None
     raise Failure('OUTCOME_UNKNOWN')
+
+
+def submit(url, ws):
+    # The existing endpoint treats a pending confirmation specially. Check again
+    # after obtaining the token, immediately before sending the one POST.
+    def recheck():
+        check_translation(ws, view.paper_for(ws))
+
+    with cli.submit_translation(url, ws, None, before_submit=recheck, timeout=10) as response:
+        if json.load(response).get('ok') is not True:
+            raise Failure('OUTCOME_UNKNOWN')
+
+
+def translate(library, ws, paper, cfg):
+    from ..engines.engines import CLI_ENGINES
+    check_translation(ws, paper)
+    view.require(cfg.get('engine') in (*CLI_ENGINES, 'openai'))
+    if cfg['engine'] == 'openai':
+        from ..engines.detect import ready
+        view.require(ready(cfg, {}))
+    url = verified_server(library.root)
+    try:
+        if url:
+            submit(url, ws)
+            return dict(id=ws.id, mode='queued', failed_pages=[], repair_pages=None)
+        check_translation(ws, view.paper_for(ws))
+        failed, repair = cli.foreground_translation(ws, None, cfg, library=library)
+        return dict(id=ws.id, mode='foreground', failed_pages=view.pages(sorted(failed)), repair_pages=view.pages(repair))
+    except Failure:
+        raise
+    except urllib.error.HTTPError as exc:
+        if exc.code == 400:
+            try:
+                check_idle(ws)
+            except (OSError, ValueError):
+                raise Failure('OUTCOME_UNKNOWN') from None
+        raise Failure('OUTCOME_UNKNOWN') from None
+    except (Exception, SystemExit):
+        raise Failure('OUTCOME_UNKNOWN') from None
 
 
 def discussion_input():
@@ -216,6 +268,8 @@ def dispatch(argv, warnings):
         raise Failure('NOT_FOUND')
     view.require(ws.root == lib.root / args.id)
     paper = view.paper_for(ws)
+    if op == 'translate':
+        return translate(lib, ws, paper, cfg)
     if op == 'discuss':
         return discuss(ws, paper, item)
     if op == 'status':
