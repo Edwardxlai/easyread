@@ -82,23 +82,43 @@ def cmd_list(a):
         out(f"{s['id']}  {s['title_zh'] or s['title_en']}  [{s['done_pages']}/{s['pages']} 页] {job.get('state', '')} {job.get('message', '')}")
 
 
-def cmd_import(a):
-    L = lib()
-    src = a.source
-    if getattr(a, "link", False):
-        ws, fresh = L.import_pdf_path(src, link=True)
-    elif Path(src).exists():
-        ws, fresh = L.import_pdf_path(src)
-    else:
-        ws, fresh = L.import_reference(src)
+def import_source(library, source, *, link=False, local=None):
+    # The legacy CLI auto-detects paths. The agent has already classified its input.
+    if link:
+        return library.import_pdf_path(source, link=True)
+    if local is True or (local is None and Path(source).exists()):
+        return library.import_pdf_path(source)
+    if local is False:
+        return library.import_reference(source, kind="pdf")
+    return library.import_reference(source)
+
+
+def prepare_import(ws, fresh):
     if not fresh and ws.load("paper").get("meta", {}).get("pages"):
-        out(f"已在库里：{ws.id}")
-        return
+        return False
     from ..translate.translate import prepare
     prepare(ws)
+    return True
+
+
+def cmd_import(a):
+    ws, fresh = import_source(lib(), a.source, link=getattr(a, "link", False))
+    if not prepare_import(ws, fresh):
+        out(f"已在库里：{ws.id}")
+        return
     out(f"{'已导入' if fresh else '已重新准备'}：{ws.id}（{ws.root}）")
     if not a.no_translate:
         cmd_translate(argparse.Namespace(id=ws.id, pages=None))
+
+
+def submit_translation(url, ws, pages, *, before_submit=None, timeout=None):
+    options = {} if timeout is None else {"timeout": timeout}
+    token = json.loads(urllib.request.urlopen(url + "/api/library", **options).read())["token"]
+    req = urllib.request.Request(f"{url}/api/p/{ws.id}/translate", data=json.dumps({"pages": pages}).encode(),
+                                 headers={"X-Token": token, "Content-Type": "application/json"})
+    if before_submit:
+        before_submit()
+    return urllib.request.urlopen(req, **options)
 
 
 def cmd_translate(a):
@@ -107,16 +127,18 @@ def cmd_translate(a):
     pages = paperdata.parse_pages(a.pages) if a.pages else None
     if url:
         try:
-            token = json.loads(urllib.request.urlopen(url + "/api/library").read())["token"]
-            req = urllib.request.Request(f"{url}/api/p/{ws.id}/translate", data=json.dumps({"pages": pages}).encode(),
-                                         headers={"X-Token": token, "Content-Type": "application/json"})
-            urllib.request.urlopen(req)
+            submit_translation(url, ws, pages)
             out("已交给服务排队翻译，进度在文献库页面上看。")
             return
         except OSError:  # 服务刚好在退出：就在这里译
             pass
+    failed, _ = foreground_translation(ws, pages, config.load())
+    if failed:
+        out(f"没译成功的页：{sorted(failed)}，原因见 {ws.root / 'job.log'}")
+
+
+def foreground_translation(ws, pages, cfg, *, library=None):
     from ..translate.translate import translate_pages
-    cfg = config.load()
     paper = ws.load("paper")
     tl = paper.get("translation", {})
     done = set(tl.get("done_pages", [])) - set(tl.get("en_pages", []))
@@ -125,9 +147,8 @@ def cmd_translate(a):
     cancel = threading.Event()
     failed = translate_pages(ws, cfg, pages, cancel, lambda d, t, m: out(f"[{d}/{t}] {m}"), repair_only=pending)
     from ..chat.category_suggestions import after_translation
-    after_translation(lib(), ws, cfg, cancel, pages, failed)
-    if failed:
-        out(f"没译成功的页：{sorted(failed)}，原因见 {ws.root / 'job.log'}")
+    after_translation(library or lib(), ws, cfg, cancel, pages, failed)
+    return failed, pending
 
 
 def cmd_status(a):
