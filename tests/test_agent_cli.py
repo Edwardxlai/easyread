@@ -172,13 +172,13 @@ class Legacy(Sandbox):
 class Protocol(Sandbox):
     def test_entry_dispatch_keeps_agent_arguments_opaque(self):
         with patch.object(self.agent, 'main') as agent, patch.object(self.cli, 'cmd_serve') as serve:
-            self.cli.main(['agent', 'read', PID])
-            agent.assert_called_once_with(['read', PID])
+            self.cli.main(['agent', 'import', str(self.source)])
+            agent.assert_called_once_with(['import', str(self.source)])
             serve.assert_not_called()
 
     def test_help(self):
         help_data = self.call('--help')
-        for name in ('list', 'status', 'read'):
+        for name in ('list', 'import', 'status', 'read'):
             self.assertIn(name, help_data['operations'])
             self.assertIn(name, self.call(name, '--help')['operations'])
         self.assertIn('--char-offset', compact(help_data))
@@ -384,3 +384,76 @@ class Queries(Sandbox):
         for args in [('--limit', '2', '--char-offset', '0'), ('--limit', '1', '--char-offset', '-1'),
                      ('--limit', '1', '--char-offset', '99999'), ('--offset', '4', '--limit', '1', '--char-offset', '0')]:
             self.call('read', PID, *args, error='INVALID_INPUT')
+
+
+class Imports(Sandbox):
+    def test_content_identity_and_prepare_once(self):
+        data = self.call('import', str(self.source))
+        pid = data['id']
+        self.assertRegex(pid, r'^[a-f0-9]{12}$')
+        self.assertEqual(data, {'id': pid, 'created': True, 'prepared': True})
+        self.assertEqual(self.call('status', pid)['pages'], [1])
+        with patch('easyread.translate.translate.prepare') as prepare:
+            self.assertEqual(self.call('import', str(self.source)), dict(data, created=False))
+            prepare.assert_not_called()
+        self.source.write_bytes(pdf(101))
+        self.assertNotEqual(self.call('import', str(self.source))['id'], pid)
+        self.translate.assert_not_called()
+        self.fetch.assert_not_called()
+
+    def test_identifiers_and_failure(self):
+        from easyread.pdf.sources import SourceError
+        self.fetch.side_effect = [(pdf(), 'x.pdf', {'arxiv': '2301.12345v3'}),
+                                  (pdf(112), 'y.pdf', {'doi': '10.1234/hello'}), SourceError(SECRET)]
+        with patch('easyread.weblog.snapshot.fetch') as web:
+            for ref, key, actual in [('2301.12345v2', 'arxiv', '2301.12345v3'), ('10.1234/hello', 'doi', '10.1234/hello')]:
+                data = self.call('import', ref)
+                self.assertEqual(self.call('status', data['id'])[key], actual)
+            self.call('import', 'cs/1234567', error='SOURCE_UNAVAILABLE')
+            web.assert_not_called()
+        self.assertEqual(self.fetch.call_count, 3)
+        self.translate.assert_not_called()
+
+    def test_disk_failure_after_fetch_is_not_a_missing_source(self):
+        self.fetch.side_effect = [(pdf(), 'x.pdf', {'arxiv': '2301.12345v3'})]
+        with patch('easyread.library.library.Library._create_pdf', side_effect=OSError(SECRET)) as create:
+            self.call('import', '2301.12345v3', error='INTERNAL')
+            create.assert_called_once()
+        self.fetch.assert_called_once_with('2301.12345v3')
+        self.render.assert_not_called()
+
+    def test_reject_unsafe_inputs(self):
+        for source in ('https://example.org/a.pdf', 'https://arxiv.org/abs/2301.12345', 'paper 2301.12345',
+                       'Long paper title', 'doi:10.1234/hello', 'folder/2301.12345', 'x.txt'):
+            self.call('import', source, error='INVALID_INPUT')
+        self.call('import', str(self.home / 'bad file.pdf'), error='NOT_FOUND')
+        self.call('import', '10.1234/missing.pdf', error='NOT_FOUND')
+        self.source.write_bytes(b'not a pdf')
+        self.call('import', str(self.source), error='INVALID_INPUT')
+        self.fetch.assert_not_called()
+        self.http.assert_not_called()
+
+    def test_reimport_preserves_orphaned_user_files(self):
+        from easyread.library.library import sha256_bytes
+        partial = self.lib / sha256_bytes(self.source.read_bytes())[:12]
+        save(partial / 'reader.json', {'paper_note': {'body': SECRET}})
+        save(partial / 'discussion.json', {'entries': [{'id': 'original', 'body': SECRET}]})
+        before = snapshot(self.lib)
+        self.call('import', str(self.source), error='UNSUPPORTED_DATA')
+        self.assertEqual(snapshot(self.lib), before)
+        self.render.assert_not_called()
+
+    def test_does_not_race_background_preparation(self):
+        library = self.cli.lib()
+        ws, _ = library.import_pdf_path(self.source)
+        save(ws.root / 'job.json', {'state': 'running', 'type': 'prepare'})
+        before = snapshot(self.lib)
+        self.assertEqual(self.call('import', str(self.source), error='BUSY')['id'], ws.id)
+        self.assertEqual(snapshot(self.lib), before)
+        self.render.assert_not_called()
+
+    def test_prepare_recovery(self):
+        with patch('easyread.translate.translate.prepare', side_effect=RuntimeError(SECRET)):
+            error = self.call('import', str(self.source), error='INTERNAL')
+        self.assertFalse(self.call('status', error['id'])['pages'])
+        self.assertEqual(self.call('import', str(self.source)), {'id': error['id'], 'created': False, 'prepared': True})
