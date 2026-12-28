@@ -247,8 +247,12 @@ def main(argv=None):
         sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
     else:
         sys.stdout.reconfigure(encoding="utf-8")
+    if args[:1] == ["agent"]:
+        from .agent_cli import main as agent_main
+        return agent_main(args[1:])
     ap = argparse.ArgumentParser(prog="easyread", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd")
+    sub.add_parser("agent", help="JSON interface for agents")
     p = sub.add_parser("serve"); p.add_argument("--open", action="store_true"); p.add_argument("--port", type=int)
     p.add_argument("--exit-on-close", action="store_true", help="页面都关了、后台任务做完后自动退出（start.cmd / start.sh 用）")
     p.set_defaults(fn=cmd_serve)

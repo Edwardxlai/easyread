@@ -14,6 +14,8 @@ PID = 'abc123456789'
 SECRET = 'PRIVATE-NOTE-AND-KEY'
 TITLE = 'AI 论文总结'
 URL = 'http://127.0.0.1:18765'
+CODES = {'INVALID_INPUT': 2, 'NOT_FOUND': 3, 'SOURCE_UNAVAILABLE': 3, 'BUSY': 4,
+         'OUTCOME_UNKNOWN': 4, 'UNSUPPORTED_DATA': 5, 'INTERNAL': 5}
 
 
 def compact(value):
@@ -23,6 +25,10 @@ def compact(value):
 def save(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(compact(data), encoding='utf-8')
+
+
+def snapshot(root):
+    return {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in root.rglob('*') if p.is_file()}
 
 
 def pdf(width=100):
@@ -44,8 +50,8 @@ class Sandbox(unittest.TestCase):
         self.source = self.home / '双语 论文.pdf'
         self.source.write_bytes(pdf())
         self.start(patch.dict(os.environ, EASYREAD_HOME=str(self.home), EASYREAD_LIBRARY=str(self.lib)))
-        from easyread.app import cli, config
-        self.cli = cli
+        from easyread.app import agent_cli, cli, config
+        self.cli, self.agent = cli, agent_cli
         self.info = self.home / '.server.json'
         self.settings = self.home / 'config.json'
         self.start(patch.multiple(config, HOME=self.home, CONFIG_PATH=self.settings, SERVER_INFO=self.info))
@@ -69,6 +75,38 @@ class Sandbox(unittest.TestCase):
         save(self.ws / 'reader.json', {'notes': {'n': {'id': 'n', 'body': SECRET}}})
         save(self.ws / 'item.json', {'tags': [SECRET]})
         save(self.ws / 'discussion.json', {'entries': [{'id': 'old', 'kind': 'qa', 'title': TITLE, 'body': SECRET}]})
+
+    def call(self, *args, error=None, stdin=b'', retryable=False):
+        # In-process adapter boundary. No console entry point, PDF worker, service or model.
+        out, err = io.StringIO(), io.StringIO()
+        with patch('sys.stdout', out), patch('sys.stderr', err), patch('sys.stdin', io.TextIOWrapper(io.BytesIO(stdin))):
+            try:
+                code = self.agent.main(list(args)) or 0
+            except SystemExit as exc:
+                code = exc.code
+        output, diag = out.getvalue(), err.getvalue()
+        self.assertNotIn(SECRET, output + diag)
+        self.assertNotIn(str(self.home), output + diag)
+        self.assertNotIn('Traceback', diag)
+        self.assertEqual(output.count('\n'), 1, (args, diag))
+        self.assertTrue(output.endswith('\n'))
+        result = json.loads(output)
+        self.assertEqual(code, CODES.get(error, 0), result)
+        self.assertEqual(result['v'], 1)
+        self.assertIs(result['ok'], error is None)
+        if error:
+            self.assertEqual(set(result), {'v', 'ok', 'error'})
+            detail = result['error']
+            self.assertEqual(detail['code'], error)
+            self.assertIs(detail['retryable'], retryable)
+            self.assertTrue(detail['message'])
+            self.assertLessEqual(detail.keys(), {'code', 'message', 'retryable', 'id'})
+            return detail
+        self.assertEqual(set(result), {'v', 'ok', 'data', 'warnings'})
+        self.assertIsInstance(result['warnings'], list)
+        self.warnings = result['warnings']
+        return result['data']
+
 
 class Legacy(Sandbox):
     def test_default_and_worker(self):
@@ -129,3 +167,220 @@ class Legacy(Sandbox):
             self.assertIn('没译成功的页：[2]', out.call_args.args[0])
             self.assertEqual(self.translate.call_args.args[2], [2])
             self.after.assert_called_once()
+
+
+class Protocol(Sandbox):
+    def test_entry_dispatch_keeps_agent_arguments_opaque(self):
+        with patch.object(self.agent, 'main') as agent, patch.object(self.cli, 'cmd_serve') as serve:
+            self.cli.main(['agent', 'read', PID])
+            agent.assert_called_once_with(['read', PID])
+            serve.assert_not_called()
+
+    def test_help(self):
+        help_data = self.call('--help')
+        for name in ('list', 'status', 'read'):
+            self.assertIn(name, help_data['operations'])
+            self.assertIn(name, self.call(name, '--help')['operations'])
+        self.assertIn('--char-offset', compact(help_data))
+        self.assertFalse(self.lib.exists())
+
+    def test_parse_errors(self):
+        self.seed()
+        for args in [(), ('unknown',), ('list', '--foo'), ('read',), ('status', PID[:5]), ('read', PID.upper()),
+                     ('status', '../' + PID), ('list', '--limit', '101'), ('list', '--offset', '-1'),
+                     ('list', '--lim', '2'), ('read', PID, '--limit', '51'), ('read', PID, '--part', 'reader'),
+                     ('read', PID, '--limit', '0')]:
+            with self.subTest(args=args):
+                self.call(*args, error='INVALID_INPUT')
+
+
+class Queries(Sandbox):
+    def test_missing_and_empty(self):
+        self.assertEqual(self.call('list'), {'items': [], 'next_offset': None})
+        self.assertIn('LIBRARY_MISSING', compact(self.warnings))
+        for op in ('status', 'read'):
+            self.call(op, PID, stdin=b'{"body":"abc"}', error='NOT_FOUND')
+        self.assertFalse(self.lib.exists())
+        self.lib.mkdir()
+        self.assertFalse(self.call('list')['items'])
+        self.assertFalse(self.warnings)
+
+    def test_mixed_library_and_read_only(self):
+        self.paper['meta'].update(doi='10.1234/orig', arxiv='arXiv:2401.12345v3 [cs.AI]', date='Jan 2024', authors='A')
+        self.paper['translation'].update(en_pages=[1], boundary_pending=[2])
+        self.seed()
+        save(self.ws / 'item.json', {'meta_override': {'display_title': 'Override', 'doi': '', 'authors': ''}, 'tags': [SECRET]})
+        save(self.ws / 'job.json', {'state': 'partial', 'type': 'translate', 'failed': {'2': SECRET, '1': SECRET},
+                                    'boundary_failed': [2], 'model': SECRET, 'error': SECRET})
+        save(self.lib / 'legacy' / 'paper.json', {})
+        save(self.lib / '000000000000' / 'paper.json', {'meta': {}})
+        save(self.lib / '111111111111' / 'paper.json', {'meta': {'source_type': 'web'}})
+        bad = self.lib / '222222222222' / 'paper.json'
+        bad.parent.mkdir()
+        bad.write_text('{', encoding='utf-8')
+        before = snapshot(self.home)
+        with patch('easyread.translate.page_check.repair_done') as repair, patch('easyread.library.library.Library.summary') as summary:
+            first = self.call('list', '--limit', '1')
+            self.assertEqual(first, {'items': [{'id': '000000000000', 'title': None, 'arxiv': None, 'doi': None}], 'next_offset': 1})
+            self.assertEqual({w['code']: w['count'] for w in self.warnings},
+                             {'UNSUPPORTED_ID': 1, 'UNSUPPORTED_SOURCE': 1, 'UNREADABLE_RECORD': 1})
+            second = self.call('list', '--offset', '1')
+            common = {'id': PID, 'title': 'Override', 'doi': None, 'arxiv': 'arXiv:2401.12345v3 [cs.AI]'}
+            self.assertEqual(second, {'items': [common], 'next_offset': None})
+            self.assertEqual(self.call('status', PID), dict(common, authors='A', year='2024', pages=[1, 2], done_pages=[1],
+                             en_pages=[1], boundary_pending=[2], failed_pages=[1, 2], boundary_failed=[2], job_state='partial',
+                             job_type='translate', block_count=1, reference_count=0, summary_present=False))
+            self.assertEqual(self.call('read', PID)['items'], self.paper['blocks'])
+            for pid in ('111111111111', '222222222222'):
+                for op in ('status', 'read'):
+                    self.call(op, pid, error='UNSUPPORTED_DATA')
+            repair.assert_not_called()
+            summary.assert_not_called()
+        self.assertEqual(snapshot(self.home), before)
+        self.http.assert_not_called()
+        self.translate.assert_not_called()
+
+    def test_projection_never_loads_reader_or_replies(self):
+        self.seed()
+        (self.ws / 'reader.json').write_bytes(b'\xff')
+        save(self.ws / 'discussion.json', {'entries': [
+            {'kind': 'reply', 'title': TITLE, 'body': SECRET},
+            {'kind': 'insight', 'title': 'other', 'body': SECRET},
+            {'kind': 'insight', 'title': TITLE, 'body': 'public', 'quote': SECRET, 'id': SECRET},
+        ]})
+        before = snapshot(self.ws)
+        self.assertEqual(self.call('list')['items'][0]['id'], PID)
+        self.assertTrue(self.call('status', PID)['summary_present'])
+        self.assertEqual(self.call('read', PID, '--part', 'summary')['items'], [{'body': 'public', 'anchor': None}])
+        self.assertEqual(snapshot(self.ws), before)
+
+    def test_default_limits_are_item_cursors(self):
+        for n in range(31):
+            save(self.lib / f'{n:012x}' / 'paper.json', {'meta': {}})
+        self.paper['blocks'] = [{'id': str(n), 'type': 'para', 'en': str(n)} for n in range(21)]
+        self.seed()
+        page = self.call('list')
+        self.assertEqual([p['id'] for p in page['items']], [f'{n:012x}' for n in range(30)])
+        self.assertEqual(page['next_offset'], 30)
+        tail = self.call('list', '--offset', '30', '--limit', '100')
+        self.assertEqual([p['id'] for p in tail['items']], [f'{30:012x}', PID])
+        self.assertIsNone(tail['next_offset'])
+        self.assertEqual(self.call('read', PID), {'part': 'blocks', 'items': self.paper['blocks'][:20], 'next_offset': 20})
+        self.assertEqual(self.call('read', PID, '--offset', '20', '--limit', '50'),
+                         {'part': 'blocks', 'items': self.paper['blocks'][20:], 'next_offset': None})
+
+    def test_only_temporary_read_errors_are_retryable(self):
+        self.seed()
+        with patch('easyread.library.store.Workspace.load', side_effect=BlockingIOError(SECRET)):
+            for op in ('read', 'status'):
+                self.call(op, PID, error='INTERNAL', retryable=True)
+        self.translate.assert_not_called()
+
+    def test_summary_fragments_do_not_expose_neighbor_discussions(self):
+        self.seed()
+        body = '\n"😀' * 4000
+        save(self.ws / 'discussion.json', {'entries': [
+            {'kind': 'qa', 'title': TITLE, 'body': SECRET},
+            {'kind': 'insight', 'title': TITLE, 'body': body, 'anchor': 'p', 'quote': SECRET},
+        ]})
+        args = ('read', PID, '--part', 'summary', '--limit', '1')
+        first = self.call(*args)
+        self.assertEqual(first['next_char_offset'], 16000)
+        tail = self.call(*args, '--char-offset', '16000')
+        self.assertIsNone(tail['next_char_offset'])
+        self.assertIsNone(tail['next_offset'])
+        self.assertEqual(json.loads(first['fragment'] + tail['fragment']), {'body': body, 'anchor': 'p'})
+
+    def test_malformed_and_missing(self):
+        self.seed()
+        self.assertIsNone(self.call('status', PID)['job_state'])
+        self.assertEqual(self.call('read', PID, '--part', 'references')['items'], [])
+        for field in ('en_pages', 'boundary_pending', 'done_pages'):
+            save(self.ws / 'paper.json', dict(self.paper, translation={field: [True]}))
+            self.call('status', PID, error='UNSUPPORTED_DATA')
+        for pages in (None, [0], [{'n': 1}, {'n': 1}], [{'n': '1'}], [{'n': 0}], [{}]):
+            save(self.ws / 'paper.json', {'meta': {'pages': pages}})
+            self.call('status', PID, error='UNSUPPORTED_DATA')
+        self.seed()
+        self.assertEqual(self.call('list', '--offset', '100'), {'items': [], 'next_offset': None})
+        for bad in (None, {'state': 'unknown'}, {'state': 'done', 'failed': []}, {'state': 'done', 'failed': {'x': SECRET}}):
+            save(self.ws / 'job.json', bad)
+            self.call('status', PID, error='UNSUPPORTED_DATA')
+        for part in ('job', 'item', 'discussion'):
+            path = self.ws / (part + '.json')
+            path.write_bytes(b'\xff')
+            self.call('status', PID, error='UNSUPPORTED_DATA')
+            path.unlink()
+
+    def test_projections_and_order(self):
+        blocks = [{'id': 'h', 'page': 2, 'type': 'heading', 'level': 1, 'num': 'A', 'appendix': True, 'zh': '附录'},
+                  {'id': 'p', 'page': 1, 'type': 'para', 'role': 'abstract', 'cont': True, 'en': 'a'},
+                  {'id': 'l', 'type': 'list', 'items': [{'zh': '一', 'en': 'one'}]},
+                  {'id': 't', 'type': 'table', 'head': [['甲']], 'rows': [['2']], 'caption_zh': '表'},
+                  {'id': 'm', 'type': 'math', 'tex': r'\alpha', 'tag': '1'},
+                  {'id': 'f', 'type': 'figure', 'image_zh': '图', 'image_en': 'fig', 'caption_en': 'test'}]
+        refs = [{'id': 'a', 'text': 'Same', 'page': 2}, {'id': 'b', 'text': 'Same', 'page': 1}]
+        self.paper.update(blocks=[dict(b, extra=SECRET) for b in blocks], references=[dict(r, cite_key=SECRET) for r in refs])
+        self.paper['blocks'][2] = dict(blocks[2], items=[dict(blocks[2]['items'][0], internal=SECRET)])
+        self.paper['blocks'][-1].update(src=SECRET, translated_image={'src': SECRET})
+        blocks[-1]['has_src'] = True
+        self.seed()
+        for part, data in [('blocks', blocks), ('references', refs)]:
+            for i in range(0, len(data), 2):
+                self.assertEqual(self.call('read', PID, '--part', part, '--limit', '2', '--offset', str(i)),
+                                 {'items': data[i:i+2], 'part': part, 'next_offset': i+2 if i+2 < len(data) else None})
+        self.assertEqual(self.call('read', PID, '--offset', '99')['items'], [])
+        self.paper['blocks'][1]['en'] = 'updated'
+        self.seed()
+        self.assertEqual(self.call('read', PID)['items'][1]['en'], 'updated')
+
+    def test_nested_data_never_passes_through(self):
+        for block in ({'type': 'para', 'en': {'x': SECRET}}, {'type': 'list', 'items': [{'en': [SECRET]}]},
+                      {'type': 'table', 'rows': [[{'note': SECRET}]]}):
+            self.paper['blocks'] = [block]
+            self.seed()
+            self.call('read', PID, error='UNSUPPORTED_DATA')
+
+    def test_exact_budget_and_final_reference_fragment(self):
+        ref = {'id': 'r', 'text': ''}
+        ref['text'] = '界' * (16000 - len(compact(ref)))
+        self.paper['references'] = [ref]
+        self.seed()
+        args = ('read', PID, '--part', 'references')
+        self.assertEqual(self.call(*args), {'part': 'references', 'items': [ref], 'next_offset': None})
+        ref['text'] += '尾'
+        self.seed()
+        first = self.call(*args)
+        self.assertEqual(first['next_char_offset'], 16000)
+        last = self.call(*args, '--limit', '1', '--char-offset', '16000')
+        self.assertEqual(json.loads(first['fragment'] + last['fragment']), ref)
+        self.assertIsNone(last['next_char_offset'])
+        self.assertIsNone(last['next_offset'])
+        self.call(*args, '--limit', '1', '--char-offset', '16001', error='INVALID_INPUT')
+
+    def test_characters_and_cursor(self):
+        blocks = [{'type': 'para', 'id': str(i), 'en': '中😀"\n' * n} for i, n in enumerate((1500, 1500, 6000, 1))]
+        self.paper['blocks'] = blocks
+        self.seed()
+        for index in (0, 1):
+            data = self.call('read', PID, '--offset', str(index))
+            self.assertEqual(data['items'], [blocks[index]])
+            self.assertEqual(data['next_offset'], index+1)
+        data = self.call('read', PID, '--offset', '2')
+        buf = ''
+        while True:
+            self.assertEqual(data['offset'], 2)
+            self.assertEqual(data['part'], 'blocks')
+            buf += data['fragment']
+            if data['next_char_offset'] is None:
+                break
+            self.assertEqual(len(data['fragment']), 16000)
+            self.assertEqual(data['next_char_offset'], len(buf))
+            data = self.call('read', PID, '--limit', '1', '--offset', '2', '--char-offset', str(len(buf)))
+        self.assertEqual(json.loads(buf), blocks[2])
+        self.assertEqual(len(buf), len(compact(blocks[2])))
+        self.assertEqual(data['next_offset'], 3)
+        self.assertEqual(self.call('read', PID, '--offset', '3')['items'], blocks[3:])
+        for args in [('--limit', '2', '--char-offset', '0'), ('--limit', '1', '--char-offset', '-1'),
+                     ('--limit', '1', '--char-offset', '99999'), ('--offset', '4', '--limit', '1', '--char-offset', '0')]:
+            self.call('read', PID, *args, error='INVALID_INPUT')
