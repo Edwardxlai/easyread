@@ -15,7 +15,7 @@ import difflib
 import re
 
 from ..engines import engines
-from . import codeblocks, langs, prompts, sentences
+from . import codeblocks, langs, progress, prompts, sentences
 from ..app.i18n import tr
 from .terms import _MATH, _mentions, _swap, mentions_count, occurrences
 
@@ -166,62 +166,63 @@ def check(ws, cfg: dict, pages: list[int], cancel, meter, journal, lock) -> int:
     if not items:
         journal(ws, tr("术语一致性检查：没有发现不一致"))
         return 0
-    name = langs.prompt_name(langs.of_paper(paper.get("meta")))
-    from .instructions import apply
-    data = engines.parse_json(engines.run(cfg, apply(prompts.consistency(items, agree, name), cfg), ws.root, None, cancel, meter))
-    data = data if isinstance(data, dict) else {}
-    asked = {t["en"]: t["want"] for it in items for t in it["terms"]}
-    use = {en: _clean(v) for en, v in (data.get("use") or {}).items() if en in asked and len(_clean(v)) >= 2}
-    # 统一成纯英文缩写（supervised fine-tuning → SFT）不算译法，不换；保留原词（Transformer）的照常
-    use = {en: u for en, u in use.items() if not (u.isascii() and u.lower() != en.lower() and not asked[en].isascii())}
-    by_key = {it["key"]: it for it in items}
-    with lock:
-        paper = ws.load("paper")
-        edited = edited_now()
-        keep = [_clean(g.get("zh")) for g in paper.get("glossary") or [] if isinstance(g, dict)]
-        changes, why = {}, {}
-        texts = {key: (en, zh) for b in paper.get("blocks") or [] for key, en, zh in _fields(b)}
-        # 定下的说法和术语表不同：全文（只译了一部分时不动术语表，只改这次的页）原来用术语表说法的段落换过来
-        for en, u in use.items():
-            old = asked[en]
-            if u == old:
-                continue
-            for b in paper.get("blocks") or []:
-                if not whole and b.get("page") not in in_job:
+    with progress.phase_scope(meter, "checking_terms", (), restore="finalizing"):
+        name = langs.prompt_name(langs.of_paper(paper.get("meta")))
+        from .instructions import apply
+        data = engines.parse_json(engines.run(cfg, apply(prompts.consistency(items, agree, name), cfg), ws.root, None, cancel, meter))
+        data = data if isinstance(data, dict) else {}
+        asked = {t["en"]: t["want"] for it in items for t in it["terms"]}
+        use = {en: _clean(v) for en, v in (data.get("use") or {}).items() if en in asked and len(_clean(v)) >= 2}
+        # 统一成纯英文缩写（supervised fine-tuning → SFT）不算译法，不换；保留原词（Transformer）的照常
+        use = {en: u for en, u in use.items() if not (u.isascii() and u.lower() != en.lower() and not asked[en].isascii())}
+        by_key = {it["key"]: it for it in items}
+        with lock:
+            paper = ws.load("paper")
+            edited = edited_now()
+            keep = [_clean(g.get("zh")) for g in paper.get("glossary") or [] if isinstance(g, dict)]
+            changes, why = {}, {}
+            texts = {key: (en, zh) for b in paper.get("blocks") or [] for key, en, zh in _fields(b)}
+            # 定下的说法和术语表不同：全文（只译了一部分时不动术语表，只改这次的页）原来用术语表说法的段落换过来
+            for en, u in use.items():
+                old = asked[en]
+                if u == old:
                     continue
-                for key, en_text, zh in _fields(b):
-                    cur = changes.get(key, (zh, zh))[1]
-                    if _mentions(en_text, en) and _has(cur, old) and not _skip(key, edited):
-                        new = swap(cur, en_text, en, old, u, keep)
-                        if new:
-                            changes[key] = (zh, new)
-                            why.setdefault(key, []).append(f"{old} → {u}")
-        for f in data.get("fixes") or []:
-            it = by_key.get(str(f.get("key"))) if isinstance(f, dict) else None
-            term = str(f.get("term") or "") if it else ""
-            if not it or term not in {t["en"] for t in it["terms"]}:
-                continue
-            u = use.get(term, asked[term])
-            src = str(f.get("from") or "").strip()
-            en_text, zh = texts.get(it["key"], ("", None))
-            if zh != it["zh"]:
-                continue  # 检查期间这段被重译了
-            cur = changes.get(it["key"], (zh, zh))[1]
-            new = swap(cur, en_text, term, src, u, keep) if src in cur else None
-            if new:
-                changes[it["key"]] = (zh, new)
-                why.setdefault(it["key"], []).append(f"{src} → {u}")
-        done = _rewrite(ws, changes, edited) if changes else []
-        if whole:
-            renamed = {en: u for en, u in use.items() if u != asked[en]}
+                for b in paper.get("blocks") or []:
+                    if not whole and b.get("page") not in in_job:
+                        continue
+                    for key, en_text, zh in _fields(b):
+                        cur = changes.get(key, (zh, zh))[1]
+                        if _mentions(en_text, en) and _has(cur, old) and not _skip(key, edited):
+                            new = swap(cur, en_text, en, old, u, keep)
+                            if new:
+                                changes[key] = (zh, new)
+                                why.setdefault(key, []).append(f"{old} → {u}")
+            for f in data.get("fixes") or []:
+                it = by_key.get(str(f.get("key"))) if isinstance(f, dict) else None
+                term = str(f.get("term") or "") if it else ""
+                if not it or term not in {t["en"] for t in it["terms"]}:
+                    continue
+                u = use.get(term, asked[term])
+                src = str(f.get("from") or "").strip()
+                en_text, zh = texts.get(it["key"], ("", None))
+                if zh != it["zh"]:
+                    continue  # 检查期间这段被重译了
+                cur = changes.get(it["key"], (zh, zh))[1]
+                new = swap(cur, en_text, term, src, u, keep) if src in cur else None
+                if new:
+                    changes[it["key"]] = (zh, new)
+                    why.setdefault(it["key"], []).append(f"{src} → {u}")
+            done = _rewrite(ws, changes, edited) if changes else []
+            if whole:
+                renamed = {en: u for en, u in use.items() if u != asked[en]}
 
-            def regloss(p):
-                for g in p.get("glossary") or []:
-                    if isinstance(g, dict) and str(g.get("en") or "").strip() in renamed:
-                        g["zh"] = renamed[str(g["en"]).strip()]
-            ws.update("paper", regloss)
-    page_of = {key: b.get("page") for b in paper.get("blocks") or [] for key, _, _ in _fields(b)}
-    for key in done:
-        journal(ws, tr("术语一致性：第 {page} 页 {key} {what}", page=page_of.get(key), key=key, what="、".join(why[key])))  # i18n-ok 顿号
-    journal(ws, tr("术语一致性检查：查了 {n} 段，改了 {m} 段", n=len(items), m=len(done)))
-    return len(done)
+                def regloss(p):
+                    for g in p.get("glossary") or []:
+                        if isinstance(g, dict) and str(g.get("en") or "").strip() in renamed:
+                            g["zh"] = renamed[str(g["en"]).strip()]
+                ws.update("paper", regloss)
+        page_of = {key: b.get("page") for b in paper.get("blocks") or [] for key, _, _ in _fields(b)}
+        for key in done:
+            journal(ws, tr("术语一致性：第 {page} 页 {key} {what}", page=page_of.get(key), key=key, what="、".join(why[key])))  # i18n-ok 顿号
+        journal(ws, tr("术语一致性检查：查了 {n} 段，改了 {m} 段", n=len(items), m=len(done)))
+        return len(done)

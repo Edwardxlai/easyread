@@ -9,8 +9,9 @@ import re
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 
-from . import codeblocks, consistency, continuation, front_context, langs, page_check, prompts, prompts_en, segments, sentences, terms
+from . import codeblocks, consistency, continuation, front_context, langs, page_check, progress, prompts, prompts_en, segments, sentences, terms
 from ..engines import engines, netcheck
 from ..engines.timing import merge_lock, stage
 from ..pdf import figures, pdfwork, sources, blank_pages, xrefs
@@ -127,9 +128,23 @@ def _fill_batch(ws: Workspace, cfg: dict, batch: list[int], cancel, say, meter=N
     if cfg.get("translate_figure_text") is False:
         items = {k: v for k, v in items.items() if not k.endswith("#image")}
     if not items:
-        with _merge_lock:
-            fill_zh(ws, {}, [n for n in batch if n not in empty], set())
-            continuation.fill_empty(ws, empty, wait)
+        non_empty = [n for n in batch if n not in empty]
+        saved_pages = False
+        try:
+            with _merge_lock:
+                fill_zh(ws, {}, non_empty, set())
+                saved_pages = bool(non_empty)
+                continuation.fill_empty(ws, empty, wait)
+                if empty:
+                    saved_pages = True
+        except continuation.WaitPrev as e:
+            if len(empty) > len(e.pages):
+                saved_pages = True
+            if saved_pages:
+                progress.record(meter)
+            raise
+        if saved_pages:
+            progress.record(meter)
         return
     marked, ends = sentences.mark_items(blocks, items)  # 英文先按句插好 ‖，译文照着插，记句子对齐
     text = engines.run(cfg, instructions.apply(prompts_en.fill(ws, batch, marked), cfg), ws.root, None, cancel, meter)
@@ -141,19 +156,36 @@ def _fill_batch(ws: Workspace, cfg: dict, batch: list[int], cancel, say, meter=N
     if problems:
         say(tr("第 {page} 页起有 {n} 处公式或格式问题，正在让模型修正", page=batch[0], n=len(problems)))
         try:
-            data = batch_repair.repair(data, "zh", problems,
-                lambda p: engines.run(cfg, instructions.apply(p, cfg), ws.root, None, cancel, meter),
-                lambda d: _fill_problems(d["zh"], items))
+            with progress.batch_phase(meter, "repairing"):
+                data = batch_repair.repair(data, "zh", problems,
+                    lambda p: engines.run(cfg, instructions.apply(p, cfg), ws.root, None, cancel, meter),
+                    lambda d: _fill_problems(d["zh"], items))
         except engines.EngineError as e:
             journal(ws, tr("第 {pages} 页修正失败，保留原译：{err}", pages=batch, err=e))
     instructions.filter_figure_text(data, cfg)
-    with merge_lock(meter, _merge_lock):
-        _unify_terms(ws, data, batch, {k: v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for k, v in items.items()})
-        with stage(meter, "save"):
-            missing = fill_zh(ws, data, [n for n in batch if n not in empty], set(items), sentences.unmark_fill(data["zh"], ends))
-        _save_checks(ws, data.get("checks"), batch)
-        if not missing:
-            continuation.fill_empty(ws, empty, wait)
+    non_empty = [n for n in batch if n not in empty]
+    by_id = {b.get("id"): b for b in blocks}
+    saved_pages = False
+    try:
+        with merge_lock(meter, _merge_lock):
+            _unify_terms(ws, data, batch, {k: v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for k, v in items.items()})
+            with stage(meter, "save"):
+                missing = fill_zh(ws, data, non_empty, set(items), sentences.unmark_fill(data["zh"], ends))
+            left = {by_id[k.partition("#")[0]].get("page") for k in missing if k.partition("#")[0] in by_id}
+            saved_pages = bool(set(non_empty) - left)
+            _save_checks(ws, data.get("checks"), batch)
+            if not missing:
+                continuation.fill_empty(ws, empty, wait)
+                if empty:
+                    saved_pages = True
+    except continuation.WaitPrev as e:
+        if len(empty) > len(e.pages):
+            saved_pages = True
+        if saved_pages:
+            progress.record(meter)
+        raise
+    if saved_pages:
+        progress.record(meter)
     if missing:
         raise engines.EngineError(tr("漏译了 {n} 处（{ids}）", n=len(missing), ids=", ".join(missing[:5])))
 
@@ -203,11 +235,13 @@ def _one_batch(ws: Workspace, cfg: dict, batch: list[int], total_pages: int, can
     if problems:  # 给一次修的机会
         say(tr("第 {page} 页起有 {n} 处公式或格式问题，正在让模型修正", page=batch[0], n=len(problems)))
         try:
-            data = batch_repair.repair(data, "blocks", problems,
-                lambda p: engines.run(cfg, p if read else instructions.apply(p, cfg), ws.root, None, cancel, meter),
-                validate, normalize=lambda result: _normalize(result, batch, _taken(ws, batch)))
+            with progress.batch_phase(meter, "repairing"):
+                data = batch_repair.repair(data, "blocks", problems,
+                    lambda p: engines.run(cfg, p if read else instructions.apply(p, cfg), ws.root, None, cancel, meter),
+                    validate, normalize=lambda result: _normalize(result, batch, _taken(ws, batch)))
         except engines.EngineError as e:
             journal(ws, tr("第 {pages} 页修正失败，保留原译：{err}", pages=batch, err=e))
+    saved_pages = False
     with merge_lock(meter, _merge_lock):
         # 整页都是参考文献时只有 references，没有新块，也算译完；整批都是跨页续文、已经并进上一段时也不用重复输出
         if not data["blocks"] and not data.get("references") and not continuation.covered(ws, batch, read):
@@ -225,6 +259,7 @@ def _one_batch(ws: Workspace, cfg: dict, batch: list[int], total_pages: int, can
         drop = _one_references(ws, data, batch)
         with stage(meter, "save"):
             merge_blocks(ws, data, done=keep, replace_pages=keep, en_only=read, drop_ids=drop, check_boundaries=True)
+        saved_pages = bool(keep) and not read
         _save_checks(ws, data.get("checks"), batch)
         try:
             with stage(meter, "locate"):
@@ -233,6 +268,8 @@ def _one_batch(ws: Workspace, cfg: dict, batch: list[int], total_pages: int, can
                 figures.fill(ws)
         except Exception:  # noqa: BLE001 —— 定位失败不影响阅读
             log.exception("locate 失败 %s", ws.id)
+    if saved_pages:
+        progress.record(meter)
     if missing:
         raise page_check.MissingPages(missing)
 
@@ -285,14 +322,21 @@ def translate_pages(ws: Workspace, cfg: dict, pages: list[int], cancel, report, 
     blank = blank_pages.find(ws, pages, cancel)
     if cancel.is_set():
         raise engines.Cancelled()
+    tracker = progress.of(meter)
     if blank:
         with _merge_lock:
             merge_blocks(ws, {"blocks": []}, done=blank)
+        if not read:
+            progress.record(meter)
         pages = [n for n in pages if n not in blank]
     if not pages:
         if repair_only:
             return sentence_repair.settle(ws, engines.for_translation(cfg), repair_only, cancel, meter)
+        if tracker is not None:
+            tracker.set_phase("finalizing", (), publish=False)
         report(len(blank), len(blank), tr("结束，全部成功"))
+        if tracker is not None:
+            tracker.flush()
         return {}
     if blank:
         original_report = report
@@ -356,69 +400,78 @@ def translate_pages(ws: Workspace, cfg: dict, pages: list[int], cancel, report, 
             # 每段第一批、上一页还没有译文（同时在别的段里译，或从没译过）：给原文的前文参考
             front = batch is lanes[lane_of[batch[0]]][0] and batch[0] > 1 and (p not in had or skip_head)
             wait = p in job_pages and p not in state["ok"]  # 上一页这次也要译、还没做成：返回空时现在核对不了续文
-        say()
-        err, todo = None, batch
-        stage_single_page = False
-        for attempt in range(2):
-            try:
-                if stage_single_page:
-                    _one_batch(ws, cfg, todo, total_pages, cancel, say, meter, True, skip_head, peek, front)
+        with (tracker.batch(batch, publish=False) if tracker is not None else nullcontext()) as batch_handle:
+            say()
+            if tracker is not None:
+                tracker.flush()
+            err, todo = None, batch
+            stage_single_page = False
+            for attempt in range(2):
+                try:
+                    if stage_single_page:
+                        _one_batch(ws, cfg, todo, total_pages, cancel, say, meter, True, skip_head, peek, front)
+                        if cancel.is_set():
+                            raise engines.Cancelled()
+                        _fill_batch(ws, cfg, todo, cancel, say, meter, wait)
+                    elif todo[0] in en_pages:
+                        _fill_batch(ws, cfg, todo, cancel, say, meter, wait)
+                    elif todo is batch:
+                        _one_batch(ws, cfg, batch, total_pages, cancel, say, meter, read, skip_head, peek, front, wait)
+                    else:  # 只重译这批里漏掉的页：前面的页已经并进去了，不用再跳过页首续文
+                        _one_batch(ws, cfg, todo, total_pages, cancel, say, meter, read)
+                    with lock:
+                        state["ok"].update(todo)
+                    journal(ws, tr("{pages} 完成", pages=label(todo)))
+                    err = None
+                    break
+                except page_check.MissingPages as e:
+                    with lock:
+                        state["ok"].update(n for n in todo if n not in e.pages)
+                    todo = e.pages
+                    if tracker is not None:
+                        tracker.update_batch(batch_handle, pages=todo, phase="repairing")
+                    err = tr("模型漏译了这一页")
+                    journal(ws, tr("{pages} 模型整页漏译，单独再译一次", pages=label(todo)))
+                except continuation.WaitPrev as e:
+                    with lock:
+                        state["ok"].update(n for n in batch if n not in e.pages)
+                        # 核对不上时再译一次（相当于失败重试，只是挪到最后）：那时上一页已经译完，不用再跳过页首续文
+                        # 补译文的页不用：没有块要译，只等所属段落有译文
+                        retry = None if stage_single_page or batch[0] in en_pages else (
+                            lambda: _one_batch(ws, cfg, batch, total_pages, cancel, say, meter, read, False, [q] if owner else [], False))
+                        state["later"].append((e, retry))
+                    journal(ws, tr("{pages} 没有新内容，等上一页译完再核对是不是上一段的续文", pages=label(e.pages)))
+                    err = None
+                    break
+                except engines.Cancelled:
+                    raise
+                except engines.OutputLimitReached as e:
+                    err = (tr("模型输出被截断了（超过它的输出长度上限）。在设置里把“每次交给模型的页数”调成 1 页再试。")
+                           if len(todo) > 1 else str(e))
+                    journal(ws, tr("{pages} 失败：{err}", pages=label(todo), err=err))
                     if cancel.is_set():
                         raise engines.Cancelled()
-                    _fill_batch(ws, cfg, todo, cancel, say, meter, wait)
-                elif todo[0] in en_pages:
-                    _fill_batch(ws, cfg, todo, cancel, say, meter, wait)
-                elif todo is batch:
-                    _one_batch(ws, cfg, batch, total_pages, cancel, say, meter, read, skip_head, peek, front, wait)
-                else:  # 只重译这批里漏掉的页：前面的页已经并进去了，不用再跳过页首续文
-                    _one_batch(ws, cfg, todo, total_pages, cancel, say, meter, read)
-                with lock:
-                    state["ok"].update(todo)
-                journal(ws, tr("{pages} 完成", pages=label(todo)))
-                err = None
-                break
-            except page_check.MissingPages as e:
-                with lock:
-                    state["ok"].update(n for n in todo if n not in e.pages)
-                todo = e.pages
-                err = tr("模型漏译了这一页")
-                journal(ws, tr("{pages} 模型整页漏译，单独再译一次", pages=label(todo)))
-            except continuation.WaitPrev as e:
-                with lock:
-                    state["ok"].update(n for n in batch if n not in e.pages)
-                    # 核对不上时再译一次（相当于失败重试，只是挪到最后）：那时上一页已经译完，不用再跳过页首续文
-                    # 补译文的页不用：没有块要译，只等所属段落有译文
-                    retry = None if stage_single_page or batch[0] in en_pages else (
-                        lambda: _one_batch(ws, cfg, batch, total_pages, cancel, say, meter, read, False, [q] if owner else [], False))
-                    state["later"].append((e, retry))
-                journal(ws, tr("{pages} 没有新内容，等上一页译完再核对是不是上一段的续文", pages=label(e.pages)))
-                err = None
-                break
-            except engines.Cancelled:
-                raise
-            except engines.OutputLimitReached as e:
-                err = (tr("模型输出被截断了（超过它的输出长度上限）。在设置里把“每次交给模型的页数”调成 1 页再试。")
-                       if len(todo) > 1 else str(e))
-                journal(ws, tr("{pages} 失败：{err}", pages=label(todo), err=err))
-                if cancel.is_set():
-                    raise engines.Cancelled()
-                if attempt or read or len(todo) != 1 or todo[0] in had or todo[0] in en_pages:
-                    break
-                # Only stage a fresh page. A failed retranslation must preserve the reader's existing blocks.
-                if any(b.get("page") == todo[0] for b in ws.load("paper").get("blocks", [])):
-                    break
-                stage_single_page = True
-                say(tr("单页输出达到上限，正在分开整理原文和翻译"))
-            except Exception as e:  # noqa: BLE001
-                err = str(e) if isinstance(e, engines.EngineError) else f"{type(e).__name__}: {e}"
-                journal(ws, tr("{pages} 第 {n} 次失败：{err}", pages=label(todo), n=attempt + 1, err=err[:500]))
-                log.warning("翻译失败 %s %s: %s", ws.id, todo, err[:300])
-                if cancel.is_set():
-                    raise engines.Cancelled()
-                if netcheck.cannot_continue(err):
-                    state["quota"] = err[:300]
-                    journal(ws, tr("额度用完或连不上，停止翻译剩下的页"))
-                    break
+                    if attempt or read or len(todo) != 1 or todo[0] in had or todo[0] in en_pages:
+                        break
+                    # Only stage a fresh page. A failed retranslation must preserve the reader's existing blocks.
+                    if any(b.get("page") == todo[0] for b in ws.load("paper").get("blocks", [])):
+                        break
+                    stage_single_page = True
+                    if tracker is not None:
+                        tracker.update_batch(batch_handle, pages=todo, phase="repairing", publish=False)
+                    say(tr("单页输出达到上限，正在分开整理原文和翻译"))
+                    if tracker is not None:
+                        tracker.flush()
+                except Exception as e:  # noqa: BLE001
+                    err = str(e) if isinstance(e, engines.EngineError) else f"{type(e).__name__}: {e}"
+                    journal(ws, tr("{pages} 第 {n} 次失败：{err}", pages=label(todo), n=attempt + 1, err=err[:500]))
+                    log.warning("翻译失败 %s %s: %s", ws.id, todo, err[:300])
+                    if cancel.is_set():
+                        raise engines.Cancelled()
+                    if netcheck.cannot_continue(err):
+                        state["quota"] = err[:300]
+                        journal(ws, tr("额度用完或连不上，停止翻译剩下的页"))
+                        break
         with lock:
             state["active"].discard(tuple(batch))
             state["done"] += len(batch)
@@ -426,6 +479,8 @@ def translate_pages(ws: Workspace, cfg: dict, pages: list[int], cancel, report, 
                 for n in todo:
                     failed[n] = err[:300]
         say()
+        if tracker is not None:
+            tracker.flush()
 
     def run_lane(lane):
         for batch in lane:
@@ -433,14 +488,29 @@ def translate_pages(ws: Workspace, cfg: dict, pages: list[int], cancel, report, 
                 return
             work(batch)
 
+    if tracker is not None:
+        tracker.set_phase("translating", (), publish=False)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [pool.submit(run_lane, lane) for lane in lanes]
         for f in futures:
             f.result()  # Cancelled 在这里抛出去
     if cancel.is_set():
         raise engines.Cancelled()
+    if tracker is not None:
+        tracker.set_phase("finalizing", ())
     for e, retry in sorted(state["later"], key=lambda x: x[0].pages[0]):  # 按页序：连着几批都是续文时，前一批先记完成
-        err = continuation.settle(ws, e, _merge_lock, None if state["quota"] else retry, lambda m: journal(ws, f"{label(e.pages)} {m}"))
+        retried = False
+
+        def tracked_retry(fn=retry):
+            nonlocal retried
+            retried = True
+            return fn()
+
+        with (tracker.batch(e.pages, phase="repairing") if tracker is not None else nullcontext()):
+            err = continuation.settle(ws, e, _merge_lock, None if state["quota"] or not retry else tracked_retry,
+                                      lambda m: journal(ws, f"{label(e.pages)} {m}"))
+        if not err and not retried and not read:
+            progress.record(meter)
         failed.update(dict.fromkeys(e.pages, err) if err else {})
         state["ok"].update([] if err else e.pages)
         journal(ws, tr("{pages} 失败：{err}", pages=label(e.pages), err=err) if err else tr("{pages} 完成", pages=label(e.pages)))

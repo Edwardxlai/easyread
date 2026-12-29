@@ -206,6 +206,12 @@ def unobserved_call(meter):
     return tracker.unobserved_call() if tracker is not None else nullcontext()
 
 
+def record(meter) -> None:
+    tracker = of(meter)
+    if tracker is not None:
+        tracker.record_progress()
+
+
 class Tracker:
     """Thread-safe per-run translation progress state for one workspace."""
 
