@@ -12,38 +12,25 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from . import agent_projection as view, cli, config
+from . import agent_reads
+from .agent_protocol import ERRORS, SUMMARY, Failure
 from ..library import paperdata
 from ..library.library import Library
 from ..library.store import DataReadError, read_json
 from ..pdf import sources
 
-SUMMARY = {'kind': 'insight', 'title': 'AI 论文总结'}
-ERRORS = {
-    'INVALID_INPUT': (2, '参数或输入无效'),
-    'NOT_FOUND': (3, '找不到论文或文件'),
-    'SOURCE_UNAVAILABLE': (3, '无法取得可用 PDF'),
-    'BUSY': (4, '任务已排队、运行中或待确认'),
-    'OUTCOME_UNKNOWN': (4, '无法确认写入结果，请先查询状态'),
-    'UNSUPPORTED_DATA': (5, '数据或当前设置不支持此操作'),
-    'INTERNAL': (5, '操作未完成'),
-}
 OPERATIONS = {
     'list': {'--offset': '>=0, default 0', '--limit': '1..100, default 30'},
     'import': {'SOURCE': 'local PDF, bare DOI or arXiv ID'},
     'status': {'ID': '[0-9a-f]{12}'},
     'read': {'ID': '[0-9a-f]{12}', '--part': 'blocks (default), references, summary', '--offset': '>=0, default 0',
-             '--limit': '1..50, default 20', '--char-offset': '>=0, requires --limit 1'},
+             '--limit': '1..50, default 20', '--char-offset': '>=0, requires --limit 1',
+             '--anchor': 'exact block ID (blocks only)', '--consistent': 'return guard for entire selection',
+             '--if-revision': '64 lowercase hex, requires --consistent, reuse on every page and fragment',
+             'budget': '16000 compact JSON code points, continue at next_offset or next_char_offset'},
     'translate': {'ID': '[0-9a-f]{12}'},
     'discuss': {'ID': '[0-9a-f]{12}', 'stdin': {'body': '1..6000 characters', 'anchor': 'optional block ID'}},
 }
-
-
-class Failure(Exception):
-    def __init__(self, code, pid=None, *, retryable=False):
-        self.exit_code, message = ERRORS[code]
-        self.error = dict(code=code, retryable=retryable, message=message)
-        if pid:
-            self.error['id'] = pid
 
 
 class Parser(argparse.ArgumentParser):
@@ -61,8 +48,15 @@ def parse(argv):
     if op in ('list', 'read'):
         parser.add_argument('--offset', type=int, default=0)
         parser.add_argument('--limit', type=int, default=30 if op == 'list' else 20)
+    if op in ('read', 'discuss'):
+        options = [arg.partition('=')[0] for arg in argv[1:] if arg.startswith('--')]
+        if len(set(options)) != len(options):
+            raise Failure('INVALID_INPUT')
     if op == 'read':
-        parser.add_argument('--part', choices=('blocks', 'references', 'summary'), default='blocks')
+        parser.add_argument('--part', choices=agent_reads.PARTS, default='blocks')
+        parser.add_argument('--anchor')
+        parser.add_argument('--consistent', action='store_true')
+        parser.add_argument('--if-revision')
         parser.add_argument('--char-offset', type=int)
     args = parser.parse_args(argv[1:])
     if hasattr(args, 'id') and not view.ID.fullmatch(args.id):
@@ -71,6 +65,8 @@ def parse(argv):
         raise Failure('INVALID_INPUT')
     if op == 'read' and args.char_offset is not None and (args.char_offset < 0 or args.limit != 1):
         raise Failure('INVALID_INPUT')
+    if op == 'read':
+        args.scope = agent_reads.selection(args)
     return op, args
 
 
@@ -262,10 +258,10 @@ def discuss(ws, item):
 
 
 def dispatch(argv, warnings):
-    if argv in (['--help'], ['-h']):
-        return {'operations': OPERATIONS, 'exit_codes': {k: v[0] for k, v in ERRORS.items()}}
-    if len(argv) == 2 and argv[0] in OPERATIONS and argv[1] in ('--help', '-h'):
-        return {'operations': {argv[0]: OPERATIONS[argv[0]]}}
+    if argv in (['--help'], ['-h']) or (len(argv) == 2 and argv[0] in OPERATIONS and argv[1] in ('--help', '-h')):
+        return {'operations': OPERATIONS if len(argv) == 1 else {argv[0]: OPERATIONS[argv[0]]},
+                'capabilities': {'consistent_reads': True},
+                'exit_codes': {k: v[0] for k, v in ERRORS.items()}}
     op, args = parse(argv)
     if op == 'import':
         return import_pdf(args.source)
@@ -286,6 +282,8 @@ def dispatch(argv, warnings):
     if not ws:
         raise Failure('NOT_FOUND')
     view.require(ws.root == lib.root / args.id)
+    if op == 'read':
+        return agent_reads.read(ws, args, warnings)
     paper = view.paper_for(ws)
     if op == 'translate':
         return translate(lib, ws, paper, cfg)
@@ -293,11 +291,6 @@ def dispatch(argv, warnings):
         return discuss(ws, item)
     if op == 'status':
         return view.status(ws, paper, SUMMARY)
-    if op == 'read':
-        try:
-            return view.read(ws, paper, args, SUMMARY)
-        except IndexError:
-            raise Failure('INVALID_INPUT') from None
     raise Failure('INVALID_INPUT')
 
 

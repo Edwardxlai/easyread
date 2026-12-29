@@ -168,15 +168,13 @@ def project(row, part):
     return result
 
 
-def read(ws, paper, args, summary):
+def paginate(rows, args):
     part, start, char = args.part, args.offset, args.char_offset
-    rows = summaries(ws, summary) if part == 'summary' else records(paper, part)
     if char is not None and start >= len(rows):
         raise IndexError()
     items = []
     remaining = BUDGET
-    for row in rows[start:start + args.limit]:
-        item = project(row, part)
+    for item in rows[start:start + args.limit]:
         encoded = json.dumps(item, ensure_ascii=False, separators=(',', ':'))
         if char is not None or (not items and len(encoded) > BUDGET):
             char = char or 0
