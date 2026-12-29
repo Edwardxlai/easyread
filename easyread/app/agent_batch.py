@@ -1,4 +1,5 @@
 """Strict v1 plan input and optimistic, read-only preflight."""
+import http.client
 import json
 import sys
 from pathlib import Path
@@ -124,5 +125,84 @@ def preflight(plan):
     return report, requests, root
 
 
-def dry_run():
-    return preflight(plan_input(sys.stdin.buffer.read(MAX_BYTES + 1)))[0]
+def exchange(url, path, *, body=None, token=None):
+    """Exactly one loopback request; no proxies, redirects or automatic retries."""
+    connection = http.client.HTTPConnection('127.0.0.1', int(url.rsplit(':', 1)[1]), timeout=10)
+    try:
+        if body is None:
+            connection.request('GET', path)
+        else:
+            data = json.dumps(body, separators=(',', ':')).encode()
+            connection.request('POST', path, data, {'Content-Type': 'application/json', 'X-Token': token})
+        response = connection.getresponse()
+        raw = response.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES or response.length:
+            raise ValueError
+        return response.status, json.loads(raw.decode('utf-8'), object_pairs_hook=unique_json_fields)
+    finally:
+        connection.close()
+
+
+def get(url, path):
+    try:
+        status, data = exchange(url, path)
+        if status == 200 and isinstance(data, dict):
+            return data
+    except (OSError, ValueError, http.client.HTTPException, RecursionError):
+        pass
+    raise Failure('OUTCOME_UNKNOWN')
+
+
+def _post(url, pid, request, token):
+    try:
+        status, data = exchange(url, f'/api/p/{pid}/agent-translate', body=request, token=token)
+        if status == 200 and data == dict(id=pid, state='queued'):
+            return 'queued', None
+        if status in (403, 409) and isinstance(data, dict):
+            code = data.get('code')
+            if (code in ('INVALID_INPUT', 'BUSY', 'NOT_FOUND', 'VERSION_CONFLICT', 'SERVER_UNAVAILABLE', 'UNSUPPORTED_DATA')
+                    and data == dict(id=pid, state='rejected', code=code)):
+                return 'rejected', code
+    except Exception:
+        pass
+    return 'unknown', 'OUTCOME_UNKNOWN'
+
+
+def run(args, verified_server):
+    plan = plan_input(sys.stdin.buffer.read(MAX_BYTES + 1))
+    try:
+        report, requests, root = preflight(plan)
+    except Failure as exc:
+        if args.submit and exc.error['code'] == 'NOT_FOUND':
+            raise Failure('VERSION_CONFLICT') from None
+        raise
+    if not args.submit:
+        return report
+    if not report['ready'] or args.if_revision != report['revision']:
+        raise Failure('VERSION_CONFLICT')
+
+    receipts = [dict(id=r['id'], target_pages=r['target_pages'], new_pages=r['new_pages'], state='not_submitted')
+                for r in report['items']]
+    if report['new_pages_total']:
+        url = verified_server(root, for_batch=True)
+        if not url:
+            raise Failure('SERVER_UNAVAILABLE')
+        token = get(url, '/api/library?agent_translation_plan=1').get('token')
+        if not isinstance(token, str) or not token or not token.isascii() or not token.isprintable():
+            raise Failure('OUTCOME_UNKNOWN')
+
+    queued = 0
+    for receipt, request in zip(receipts, requests):
+        size = len(request['new_pages'])
+        if not size:
+            receipt['state'] = 'already_covered'
+            continue
+        state, code = _post(url, receipt['id'], request, token)
+        receipt['state'] = state
+        if code:
+            failure = Failure(code, receipt['id'])
+            failure.error.update(items=receipts, queued_new_pages=queued,
+                                 reserved_new_pages=queued + (size if state == 'unknown' else 0))
+            raise failure
+        queued += size
+    return dict(items=receipts, queued_new_pages=queued)

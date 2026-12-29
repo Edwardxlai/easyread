@@ -41,6 +41,14 @@ OPERATIONS = {
                  'returns': 'page_count, references_page, revision, items (physical page, text_state, char_count, '
                             'head, tail, headings), next_offset; 16000 compact JSON code points; not a write guard'},
     'translate-batch': {'--dry-run': 'read-only preflight; no queue or network',
+                        '--submit': 'instead of --dry-run, once after explicit user confirmation; same stdin; '
+                                    'requires compatible running server for the same library; no retries or rollback',
+                        '--if-revision': 'required only for --submit: 64 lowercase hex plan revision from ready dry-run',
+                        'scope': 'new body pages only; adjacent material may reach the model or be repaired; '
+                                 'figures and other processing may cost extra; not a token or spend cap',
+                        'receipts': 'ordered items: queued or already_covered; on failure error.items may also '
+                                    'contain rejected, unknown or not_submitted. Reserve unknown pages; never resend. '
+                                    'queued_new_pages is not completion; use status to verify each target',
                         'stdin': 'one UTF-8 JSON object (<=256 KiB): v=1, max_new_pages=1..5000, '
                                  'items (1..50): id, map_revision and either strictly increasing physical '
                                  'pages (integer array) or scope all|body (through References inclusive); '
@@ -80,7 +88,10 @@ def parse(argv):
         if len(set(options)) != len(options):
             raise Failure('INVALID_INPUT')
     if op == 'translate-batch':
-        parser.add_argument('--dry-run', action='store_true', required=True)
+        mode = parser.add_mutually_exclusive_group(required=True)
+        mode.add_argument('--dry-run', action='store_true')
+        mode.add_argument('--submit', action='store_true')
+        parser.add_argument('--if-revision')
     if op == 'page-map':
         parser.add_argument('--if-revision')
     if op == 'status':
@@ -102,6 +113,10 @@ def parse(argv):
     args = parser.parse_args(argv[1:])
     if hasattr(args, 'id') and not view.ID.fullmatch(args.id):
         raise Failure('INVALID_INPUT')
+    if op == 'translate-batch':
+        agent_batch.require(args.submit == (args.if_revision is not None))
+        if args.submit:
+            agent_batch.revision(args.if_revision)
     if op == 'page-map' and args.if_revision is not None and not agent_page_map.REVISION.fullmatch(args.if_revision):
         raise Failure('INVALID_INPUT')
     if op in ('list', 'read', 'page-map') and (args.offset < 0 or not 1 <= args.limit <= (100 if op == 'list' else 50)):
@@ -183,7 +198,7 @@ def check_translation(ws, paper):
         view.require(view.number(block.get('page')) in safe)
 
 
-def verified_server(root):
+def verified_server(root, *, for_batch=False):
     # Only a missing record permits offline writes. A stale record is ambiguous.
     absent = object()
     try:
@@ -193,11 +208,18 @@ def verified_server(root):
         url = info['url']
         if not re.fullmatch(r'http://127\.0\.0\.1:[0-9]{1,5}', url):
             raise Failure('OUTCOME_UNKNOWN')
-        with urllib.request.urlopen(url + '/api/library/location', timeout=5) as response:
-            location = json.load(response)
+        if for_batch:
+            location = agent_batch.get(url, '/api/library/location')
+        else:
+            with urllib.request.urlopen(url + '/api/library/location', timeout=5) as response:
+                location = json.load(response)
         path = Path(location['path'])
         if (location['library_status'] == 'idle' and location['moving'] is False
                 and not location.get('restart_required') and path.is_absolute() and path.resolve() == root):
+            if for_batch:
+                capability = location.get('agent_translation_plan')
+                if type(capability) is not int or capability != 1:
+                    raise Failure('SERVER_UNAVAILABLE')
             return url
     except (OSError, ValueError, KeyError, TypeError, RuntimeError):
         raise Failure('OUTCOME_UNKNOWN') from None
@@ -253,11 +275,11 @@ def dispatch(argv, warnings):
         return {'operations': OPERATIONS if len(argv) == 1 else {argv[0]: OPERATIONS[argv[0]]},
                 'capabilities': {'consistent_reads': True, 'scoped_reads': agent_reads.SCOPED,
                                  'guarded_discussions': agent_discussion.ACTIONS,
-                                 'translation_progress': True, 'page_map': True},
+                                 'translation_progress': True, 'page_map': True, 'translation_batch': True},
                 'exit_codes': {k: v[0] for k, v in ERRORS.items()}}
     op, args = parse(argv)
     if op == 'translate-batch':
-        return agent_batch.dry_run()
+        return agent_batch.run(args, verified_server)
     if op == 'import':
         return import_pdf(args.source)
     if op == 'discuss':

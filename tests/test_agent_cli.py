@@ -18,7 +18,7 @@ PID = 'abc123456789'
 SECRET = 'PRIVATE-NOTE-AND-KEY'
 TITLE = 'AI 论文总结'
 URL = 'http://127.0.0.1:18765'
-CODES = {'PRIVATE_SCOPE_REQUIRED': 2, 'VERSION_CONFLICT': 4, 'INVALID_INPUT': 2, 'NOT_FOUND': 3, 'SOURCE_UNAVAILABLE': 3, 'BUSY': 4,
+CODES = {'SERVER_UNAVAILABLE': 4, 'PRIVATE_SCOPE_REQUIRED': 2, 'VERSION_CONFLICT': 4, 'INVALID_INPUT': 2, 'NOT_FOUND': 3, 'SOURCE_UNAVAILABLE': 3, 'BUSY': 4,
          'OUTCOME_UNKNOWN': 4, 'UNSUPPORTED_DATA': 5, 'INTERNAL': 5}
 
 
@@ -104,7 +104,10 @@ class Sandbox(unittest.TestCase):
             self.assertEqual(detail['code'], error)
             self.assertIs(detail['retryable'], retryable)
             self.assertTrue(detail['message'])
-            self.assertLessEqual(detail.keys(), {'code', 'message', 'retryable', 'id'})
+            fields = {'code', 'message', 'retryable', 'id'}
+            if args and args[0] == 'translate-batch' and '--submit' in args:
+                fields.update(('items', 'queued_new_pages', 'reserved_new_pages'))
+            self.assertLessEqual(detail.keys(), fields)
             return detail
         self.assertEqual(set(result), {'v', 'ok', 'data', 'warnings'})
         self.assertIsInstance(result['warnings'], list)

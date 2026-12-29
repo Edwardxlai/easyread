@@ -8,6 +8,7 @@ ERRORS = {
     'NOT_FOUND': (3, '找不到论文或文件'),
     'SOURCE_UNAVAILABLE': (3, '无法取得可用 PDF'),
     'BUSY': (4, '任务已排队、运行中或待确认'),
+    'SERVER_UNAVAILABLE': (4, '请启动或更新同库 EasyRead 后台后再预检'),
     'OUTCOME_UNKNOWN': (4, '无法确认写入结果，请先查询状态'),
     'UNSUPPORTED_DATA': (5, '数据或当前设置不支持此操作'),
     'INTERNAL': (5, '操作未完成'),
