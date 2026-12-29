@@ -84,3 +84,87 @@ class ConsistentRead(Sandbox):
         self.paper['blocks'] *= 2
         self.seed()
         self.call('read', PID, '--anchor', 'p', error='UNSUPPORTED_DATA')
+
+
+class SavedEdits(Sandbox):
+    def setUp(self):
+        super().setUp()
+        self.paper['blocks'] = [
+            {'id': 'h', 'type': 'heading', 'zh': '译', 'en': 'Title'},
+            {'id': 'p', 'type': 'para', 'zh': '', 'en': '😀'},
+            {'id': 'l', 'type': 'list', 'items': [{'zh': '甲'}, {'en': 'b'}, {}]},
+            {'id': 't', 'type': 'table', 'caption_en': 'Table', 'rows': [['cell']]},
+            {'id': 'f', 'type': 'figure', 'image_zh': '图', 'caption_zh': '图注'},
+            {'id': 'm', 'type': 'math'}, {'id': 'r', 'type': 'references'}, {'id': 'n', 'type': 'note'}]
+        self.seed()
+        self.edits = {'f#image': {'zh': '标签'}, 'l#0': {'zh': '', 'base': 'old'},
+                      'l#1': {'prev': SECRET, 'reverted': True}, 't#caption': {'zh': '表'},
+                      'p': {'zh': '改', 'base': store.text_hash('😀'), 'prev': SECRET}, 'gone': {'zh': SECRET}}
+        save(self.ws / 'reader.json', {'edits': self.edits})
+
+    def test_reader_fields_and_edits_share_order_and_text(self):
+        before = snapshot(self.ws)
+        args = ('read', PID, '--private', '--consistent')
+        effective = self.call(*args, '--view', 'effective')
+        self.assertEqual(effective['guard']['view'], 'effective')
+        self.assertEqual(self.warnings, [{'code': 'ORPHAN_EDIT', 'count': 1}])
+        fields = [item.pop('fields') for item in effective['items']]
+        self.assertEqual(effective['items'], self.call('read', PID, '--view', 'source')['items'])
+        self.assertEqual(effective['items'][1]['en'], '😀')
+        self.assertEqual(fields, [[dict(key=k, text=t, origin=o, stale=s) for k, t, o, s in group] for group in [
+            [('h', '译', 'translation', False)], [('p', '改', 'user', False)],
+            [('l#0', '', 'user', True), ('l#1', 'b', 'original', False), ('l#2', '', 'missing', False)],
+            [('t#caption', '表', 'user', False)],
+            [('f#caption', '图注', 'translation', False), ('f#image', '标签', 'user', False)], [], [], []]])
+        edits = self.call(*args, '--part', 'edits')
+        self.assertEqual(edits['items'], [dict(key=k, anchor=a, text=t, stale=s) for k, a, t, s in [
+            ('p', 'p', '改', False), ('l#0', 'l', '', True), ('t#caption', 't', '表', False),
+            ('f#image', 'f', '标签', False)]])
+        self.assertEqual(self.call(*args, '--part', 'edits', '--anchor', 'l')['items'], edits['items'][1:2])
+        self.assertFalse(self.warnings)
+        self.assertEqual(snapshot(self.ws), before)
+
+    def test_public_reads_never_open_reader_or_report_edits(self):
+        original = store.Workspace.load
+        opened = []
+
+        def watch(ws, name):
+            opened.append(name)
+            return original(ws, name)
+
+        with patch.object(store.Workspace, 'load', watch):
+            for args in [('list',), ('status', PID), ('read', PID, '--consistent'), ('read', PID, '--part', 'summary')]:
+                self.call(*args)
+                self.assertFalse(self.warnings)
+            self.assertNotIn('reader', opened)
+        with patch.object(self.agent.config, 'load') as config:
+            for option in [('--part', 'edits'), ('--view', 'effective')]:
+                self.call('read', PID, *option, '--anchor', 'absent', error='PRIVATE_SCOPE_REQUIRED')
+            for extra in [(), ('--view', 'source'), ('--part', 'edits', '--view', 'source'), ('--private',)]:
+                self.call('read', PID, '--private', *extra, error='INVALID_INPUT')
+            config.assert_not_called()
+
+    def test_only_selected_text_affects_revision_and_media_is_removed_before_slicing(self):
+        args = ('read', PID, '--anchor', 'p', '--view', 'effective', '--consistent', '--private')
+        rev = self.call(*args)['guard']['revision']
+        self.edits['l#0']['zh'] = SECRET
+        save(self.ws / 'reader.json', {'edits': self.edits})
+        self.assertEqual(self.call(*args, '--if-revision', rev)['guard']['revision'], rev)
+        self.edits['p']['zh'] = '前![' + SECRET + '](data:image/png;base64,' + SECRET * 2000 + ')后'
+        save(self.ws / 'reader.json', {'edits': self.edits})
+        self.call(*args, '--if-revision', rev, error='VERSION_CONFLICT')
+        self.assertEqual(self.call(*args)['items'][0]['fields'][0]['text'], '前[媒体已省略]后')
+        self.assertEqual(self.warnings, [{'code': 'MEDIA_OMITTED'}])
+        self.edits['p']['zh'] = '![bad](data:broken,' + SECRET
+        save(self.ws / 'reader.json', {'edits': self.edits})
+        self.assertEqual(self.call('read', PID, '--part', 'edits', '--anchor', 'p', '--private')['items'][0]['text'],
+                         '[媒体已省略]')
+
+    def test_ambiguous_fields_and_invalid_edits(self):
+        for bad in [{'zh': [SECRET]}, {'zh': 'x', 'base': {}}, SECRET]:
+            save(self.ws / 'reader.json', {'edits': {'p': bad}})
+            self.call('read', PID, '--part', 'edits', '--private', error='UNSUPPORTED_DATA')
+        for block in [{'id': 'p'}, {'id': 'l#0', 'type': 'para'}, {'id': 'new', 'type': 'list', 'items': [SECRET]}]:
+            save(self.ws / 'reader.json', {})
+            save(self.ws / 'paper.json', dict(self.paper, blocks=self.paper['blocks'] + [block]))
+            self.call('read', PID, '--view', 'effective', '--private', error='UNSUPPORTED_DATA')

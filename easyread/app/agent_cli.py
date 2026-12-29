@@ -23,9 +23,10 @@ OPERATIONS = {
     'list': {'--offset': '>=0, default 0', '--limit': '1..100, default 30'},
     'import': {'SOURCE': 'local PDF, bare DOI or arXiv ID'},
     'status': {'ID': '[0-9a-f]{12}'},
-    'read': {'ID': '[0-9a-f]{12}', '--part': 'blocks (default), references, summary', '--offset': '>=0, default 0',
+    'read': {'ID': '[0-9a-f]{12}', '--part': 'blocks (default), references, summary, edits', '--offset': '>=0, default 0',
              '--limit': '1..50, default 20', '--char-offset': '>=0, requires --limit 1',
-             '--anchor': 'exact block ID (blocks only)', '--consistent': 'return guard for entire selection',
+             '--anchor': 'exact block ID (blocks or edits)', '--view': 'blocks: source (default) or effective',
+             '--private': 'required only for effective or edits, per request', '--consistent': 'return guard for entire selection',
              '--if-revision': '64 lowercase hex, requires --consistent, reuse on every page and fragment',
              'budget': '16000 compact JSON code points, continue at next_offset or next_char_offset'},
     'translate': {'ID': '[0-9a-f]{12}'},
@@ -55,6 +56,8 @@ def parse(argv):
     if op == 'read':
         parser.add_argument('--part', choices=agent_reads.PARTS, default='blocks')
         parser.add_argument('--anchor')
+        parser.add_argument('--view', choices=('source', 'effective'))
+        parser.add_argument('--private', action='store_true')
         parser.add_argument('--consistent', action='store_true')
         parser.add_argument('--if-revision')
         parser.add_argument('--char-offset', type=int)
@@ -260,7 +263,7 @@ def discuss(ws, item):
 def dispatch(argv, warnings):
     if argv in (['--help'], ['-h']) or (len(argv) == 2 and argv[0] in OPERATIONS and argv[1] in ('--help', '-h')):
         return {'operations': OPERATIONS if len(argv) == 1 else {argv[0]: OPERATIONS[argv[0]]},
-                'capabilities': {'consistent_reads': True},
+                'capabilities': {'consistent_reads': True, 'scoped_reads': agent_reads.SCOPED},
                 'exit_codes': {k: v[0] for k, v in ERRORS.items()}}
     op, args = parse(argv)
     if op == 'import':

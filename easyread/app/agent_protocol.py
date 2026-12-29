@@ -2,6 +2,7 @@
 
 SUMMARY = {'kind': 'insight', 'title': 'AI 论文总结'}
 ERRORS = {
+    'PRIVATE_SCOPE_REQUIRED': (2, '此范围需要明确授权和 --private'),
     'VERSION_CONFLICT': (4, '已读内容或目标发生变化，请重新核对'),
     'INVALID_INPUT': (2, '参数或输入无效'),
     'NOT_FOUND': (3, '找不到论文或文件'),

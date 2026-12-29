@@ -6,19 +6,23 @@ import json
 import re
 from functools import cached_property
 
-from . import agent_projection as view
+from . import agent_private as private, agent_projection as view
 from .agent_protocol import SUMMARY, Failure
 from ..library.store import file_version
 
-PARTS = ('blocks', 'references', 'summary')
+PRIVATE_PARTS = ('edits',)
+SCOPED = ('effective', *PRIVATE_PARTS)
+PARTS = ('blocks', 'references', 'summary', *PRIVATE_PARTS)
 REVISION = re.compile('[0-9a-f]{64}')
 
 
 def validate_scope(scope):
     part = scope.get('part')
     allowed = {'part'}
-    if part == 'blocks':
+    if part in ('blocks', 'edits'):
         allowed.add('anchor')
+    if part == 'blocks' and scope.get('view') == 'effective':
+        allowed.add('view')
     if part not in PARTS or scope.keys() - allowed:
         raise Failure('INVALID_INPUT')
     for value in scope.values():
@@ -30,11 +34,28 @@ def validate_scope(scope):
             raise Failure('INVALID_INPUT') from None
 
 
+def is_private(scope):
+    return scope['part'] in PRIVATE_PARTS or scope.get('view') == 'effective'
+
+
+def authorize(required, enabled):
+    if required and not enabled:
+        raise Failure('PRIVATE_SCOPE_REQUIRED')
+    if enabled and not required:
+        raise Failure('INVALID_INPUT')
+
+
 def selection(args):
     scope = {'part': args.part}
     if args.anchor is not None:
         scope['anchor'] = args.anchor
+    if args.view is not None:
+        if args.part != 'blocks':
+            raise Failure('INVALID_INPUT')
+        if args.view != 'source':
+            scope['view'] = args.view
     validate_scope(scope)
+    authorize(is_private(scope), args.private)
     if args.if_revision is not None and (not args.consistent or not REVISION.fullmatch(args.if_revision)):
         raise Failure('INVALID_INPUT')
     return scope
@@ -46,6 +67,10 @@ class Snapshot:
     def __init__(self, ws):
         self.ws = ws
         self.paper = view.paper_for(ws)
+
+    @cached_property
+    def reader(self):
+        return view.obj(self.ws.load('reader'))
 
     @cached_property
     def entries(self):
@@ -62,6 +87,8 @@ class Snapshot:
         anchor = scope.get('anchor')
         if anchor and anchor not in self.blocks:
             raise Failure('VERSION_CONFLICT' if checked else 'NOT_FOUND')
+        if is_private(scope):
+            return private.edited_blocks(self.blocks, self.reader, scope, warnings)
         if part == 'summary':
             rows = [e for e in self.entries if all(e.get(k) == v for k, v in SUMMARY.items())]
         elif part == 'blocks':
@@ -79,6 +106,8 @@ def revision(pid, scope, items):
 
 def versions(ws, scope):
     paths = [ws.paper_path]
+    if is_private(scope):
+        paths.append(ws.reader_path)
     if scope['part'] == 'summary':
         paths.append(ws.discussion_path)
     return tuple(file_version(path) for path in paths)
