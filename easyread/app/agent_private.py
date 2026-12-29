@@ -90,6 +90,9 @@ def strings(row, keys, warnings):
     result = {}
     for key in keys:
         if key in row:
+            if row[key] is None and key in ('anchor', 'reply_to', 'title', 'q'):
+                result[key] = None
+                continue
             value = view.string(row[key])
             if key in ('body', 'quote', 'title', 'q'):
                 value = clean(value, warnings)
@@ -104,7 +107,7 @@ def paper_note(reader, warnings):
 
 def replies(entries):
     view.unique_ids(entries)
-    return {view.string(e['reply_to']) for e in entries if 'reply_to' in e}
+    return {view.string(e['reply_to']) for e in entries if e.get('reply_to') is not None}
 
 
 def notes(reader, entries, scope, warnings):

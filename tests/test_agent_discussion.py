@@ -147,6 +147,22 @@ class Answers(Guarded):
             save_once.assert_called_once()
         self.assert_only_append(before, dict(kind='reply', reply_to='n', body='evidence'))
 
+    def test_unanchored_translator_check_survives_legacy_and_guarded_appends(self):
+        from easyread.translate import sentence_repair
+        save(self.path, {'entries': []})
+        sentence_repair._review(self.workspace, 3, 'boundary', self.paper['blocks'])
+        prior = self.workspace.load('discussion')['entries']
+        check = prior[-1]
+        self.assertIsNone(check['anchor'])
+        self.assertEqual(check['kind'], 'check')
+        self.assertTrue(self.call('discuss', PID, stdin=b'{"body":"summary"}')['added'])
+        self.assertTrue(self.send('reply', self.answer())['added'])
+        entries = self.workspace.load('discussion')['entries']
+        self.assertEqual(entries[:-2], prior)
+        self.assertEqual([e['kind'] for e in entries[-2:]], ['insight', 'reply'])
+        projected = self.call('read', PID, '--part', 'discussions', '--private')['items']
+        self.assertEqual(projected[0], {k: check[k] for k in ('id', 'kind', 'anchor', 'title', 'body')})
+
     def test_invalid_utf8_in_saved_question_is_known_to_prevent_append(self):
         item = self.answer()
         self.workspace.reader_path.write_bytes(

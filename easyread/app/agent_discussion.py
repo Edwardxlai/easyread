@@ -79,7 +79,7 @@ def check_target(snapshot, item, action, entry):
     for existing in entries:
         view.require(view.string(existing.get('body')).strip())
         for key in ('kind', 'title', 'q', 'anchor', 'reply_to'):
-            if key in existing:
+            if existing.get(key) is not None:
                 view.string(existing[key])
     anchor = item.get('anchor')
     if action == 'reply':
