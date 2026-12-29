@@ -292,6 +292,14 @@ class SavedRecords(Sandbox):
         save(self.ws / 'discussion.json', {'entries': [dict(self.entries[1], title='blob:' + SECRET)]})
         self.assertEqual(self.read('discussions')['items'][0]['title'], '[媒体已省略]')
 
+    def test_public_summary_retains_prose_around_unambiguous_attachment_links(self):
+        for url in ['../files/' + SECRET + '.pdf', 'https://example.org/' + SECRET + '.pdf']:
+            text = '结果见[附件](' + url + ')，样本有限。'
+            save(self.ws / 'discussion.json', {'entries': [dict(id='d', kind='insight', title=TITLE, body=text)]})
+            data = self.call('read', PID, '--part', 'summary')
+            self.assertEqual(data['items'], [dict(body='结果见[媒体已省略]，样本有限。', anchor=None)])
+            self.assertEqual(self.warnings, [{'code': 'MEDIA_OMITTED'}])
+
     def test_local_links_and_embedded_media_are_removed_from_discussion_projections(self):
         for text in ['[notes](../private/' + SECRET + '.pdf)', '[file](C:\\docs\\' + SECRET + ')',
                      '[figure](https://host/' + SECRET + '.png)', '<a href="/files/' + SECRET + '">file</a>',

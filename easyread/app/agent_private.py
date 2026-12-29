@@ -7,9 +7,9 @@ from . import agent_projection as view
 from ..library.store import text_hash
 
 OMITTED = '[媒体已省略]'
-# Only strip complete, unambiguous inline images. For other media syntax
+# Only strip complete, unambiguous inline links. For other media syntax
 # with uncertain boundaries withhold the whole field, including any payload.
-IMAGE = re.compile(r'!\[[^\[\]\\\n]*\]\([^()<>"\'\\\n]*\)')
+INLINE = re.compile(r'!?\[[^\[\]\\\n]*\]\([^()<>"\'\\\n]*\)')
 MEDIA = re.compile(
     r'!\[|<\s*(?:img|picture|audio|video|source|object|embed|iframe|svg|a\s+[^>]*href)\b|'
     r'(?<![a-z0-9_])(?:data|file|blob|attachment|media|easyread-media)\s*:|'
@@ -19,7 +19,11 @@ MEDIA = re.compile(
 
 
 def clean(text, warnings):
-    value = IMAGE.sub(OMITTED, view.string(text))
+    def strip_media(match):
+        link = match.group()
+        return OMITTED if MEDIA.search(link) else link
+
+    value = INLINE.sub(strip_media, view.string(text))
     if MEDIA.search(value):
         value = OMITTED
     if value != text and {'code': 'MEDIA_OMITTED'} not in warnings:
