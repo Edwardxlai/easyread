@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..app.i18n import tr
+from ..library.block_text import list_depths
 from ..library.store import Workspace
 from .epub_math import render_equation
 
@@ -1111,13 +1112,19 @@ class _EpubBuilder:
         elif btype == "list":
             tag = "ol" if b.get("ordered") else "ul"
             items = b.get("items") if isinstance(b.get("items"), list) else []
+            depths = list_depths(items)
             li_parts: list[str] = []
-            for idx, it in enumerate(items):
+            sub_tags: list[str] = []
+            for idx, (it, depth, following) in enumerate(zip(items, depths, depths[1:] + [1])):
                 if isinstance(it, dict):
                     li_inner = self._bilingual_html(f"{bid}#{idx}", str(it.get("zh") or ""), str(it.get("en") or ""), current_file, matched_ids)
                 else:
                     li_inner = self._bilingual_html(f"{bid}#{idx}", str(it or ""), "", current_file, matched_ids)
-                li_parts.append(f"<li>{li_inner}</li>")
+                if following > depth:
+                    sub_tags.append("ol" if items[idx + 1].get("ordered") else "ul")
+                    li_parts.append(f"<li>{li_inner}<{sub_tags[-1]}>")
+                else:
+                    li_parts.append(f"<li>{li_inner}</li>" + "".join(f"</{sub_tags.pop()}></li>" for _ in range(depth - following)))
             inner = f"<{tag}>" + "".join(li_parts) + f"</{tag}>"
 
         elif btype == "math":

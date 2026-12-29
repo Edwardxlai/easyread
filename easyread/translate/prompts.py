@@ -5,6 +5,7 @@ import json
 import re
 
 from . import langs, sentences, prompt_style
+from ..library.block_text import list_depths
 from ..library.glossary import valid_entries
 from ..library.store import Workspace
 from ..pdf import emphasis, links, xrefs
@@ -46,7 +47,7 @@ SCHEMA = """只输出紧凑 JSON，不加缩进。没有新术语、参考文献
 块（每块都要 id、type、page；page 是这块在原 PDF 中开始的页码）：
 - {"id":"p3-2","type":"para","page":3,"en":"英文原文第一句. ‖ Second sentence（行内数学也写成 $TeX$）.","zh":"中文译文第一句。‖第二句。"}   摘要段落加 "role":"abstract"；紧接在公式后的半句（如 where …）加 "cont": true
 - {"id":"s2-1","type":"heading","page":2,"level":1或2,"num":"2.1","en":"Independent questions","zh":"相互独立的题目"}   附录标题加 "appendix": true，摘要标题 num 留空
-- {"id":"p2-5","type":"list","page":2,"ordered":true,"items":[{"en":"…","zh":"…"}]}
+- {"id":"p2-5","type":"list","page":2,"ordered":true,"items":[{"en":"…","zh":"…"},{"level":2,"en":"…","zh":"…"}]}   每个条目（含子条目）单独一项，文字里不带项目符号（•、–）和缩进。原页的缩进或符号形状清楚分出层级时，子条目加 "level"：第二层写 2，第三层写 3；顶层和看不出层级的不写。编号的子列表，每项再加 "ordered": true
 - {"id":"eq1","type":"math","page":3,"tex":"…","tag":"1"}   没有编号不写 tag；多行用 \\begin{aligned}…\\end{aligned}
 - {"id":"tab2","type":"table","page":3,"num":"2","head":[["","题目数","…"]],"rows":[["MATH","5,000","65.5%\\n(0.7%)"]],"align":"lrr","caption_en":"Table 2: …","caption_zh":"表 2：…"}
 - {"id":"fig1","type":"figure","page":4,"num":"1","src":"","box":[0.1,0.2,0.9,0.8],"image_en":"图内可读文字原文（没有就留空）","image_zh":"图内文字的译文（没有就留空）","caption_en":"Figure 1: …","caption_zh":"图 1：…"}
@@ -265,7 +266,8 @@ def repair(original_json: str, problems: list[str]) -> str:
 def _block_text(b: dict) -> str:
     """块的正文：有译文用译文，只读原文、还没译的块用英文。"""
     if b.get("type") == "list":
-        return "\n".join(f"- {it.get('zh') or it.get('en', '')}" for it in b.get("items", []))
+        items = b.get("items", [])
+        return "\n".join("  " * (depth - 1) + f"- {it.get('zh') or it.get('en', '')}" for it, depth in zip(items, list_depths(items)))
     if b.get("type") in ("table", "figure"):
         return "\n".join(filter(None, [b.get("caption_zh") or b.get("caption_en", ""), b.get("image_zh") or b.get("image_en", "")]))
     if b.get("type") == "math":

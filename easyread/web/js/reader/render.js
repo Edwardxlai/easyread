@@ -146,9 +146,21 @@
     },
     para: (b) => (b.role === "footnote" ? '<span class="footnote-label"><sup>' + PR.esc(b.num || "") + "</sup></span>" : "") + zhDiv(b.id) + enIfZh(b.id, b.en),
     list(b) {
-      const tag = b.ordered ? "ol" : "ul";
       const items = Array.isArray(b.items) ? b.items : [];
-      return "<" + tag + ">" + items.map((it, i) => '<li><div class="list-text">' + zhDiv(b.id + "#" + i) + enIfZh(b.id + "#" + i, it && it.en) + "</div></li>").join("") + "</" + tag + ">";
+      const level = (i) => (Number.isInteger(items[i]?.level) ? Math.max(1, items[i].level) : 1);
+      let i = 0;
+      const nest = (above, ordered) => {
+        const tag = ordered ? "ol" : "ul";
+        let html = "<" + tag + ">";
+        while (i < items.length && level(i) > above) {
+          const own = level(i), key = b.id + "#" + i;
+          html += '<li><div class="list-text">' + zhDiv(key) + enIfZh(key, items[i]?.en) + "</div>";
+          i++;
+          html += (level(i) > own ? nest(own, items[i].ordered) : "") + "</li>";
+        }
+        return html + "</" + tag + ">";
+      };
+      return nest(0, b.ordered);
     },
     math: (b) => '<div class="math-row"><div class="math-body">' + PR.tex(b.tex, true) + "</div>" + (b.tag ? '<div class="math-tag">(' + PR.esc(b.tag) + ")</div>" : "") + "</div>",
     table(b) {

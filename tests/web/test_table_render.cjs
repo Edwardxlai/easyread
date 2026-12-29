@@ -154,6 +154,34 @@ test("flat table head renders as one header row and does not hide later blocks",
   assert.match(html, /AFTER_TABLE/);
 });
 
+const listHtml = (items, ordered = false) => render([{ id: "l", type: "list", page: 1, ordered, items }]).match(/<([uo]l)>[\s\S]*<\/\1>/)[0];
+const listShape = (html) => html.replace(/<(?!\/?(?:ul|ol|li)>)[^>]*>/g, "");
+
+test("list levels nest inside the parent item and keep the item keys", () => {
+  const html = listHtml([
+    { zh: "A" }, { zh: "B", level: 2 }, { zh: "C", level: 3, ordered: true }, { zh: "D", level: 3, ordered: true },
+    { zh: "E", level: 2 }, { zh: "F", level: 1 }, { zh: "G", level: 2, ordered: true },
+  ]);
+  assert.equal(listShape(html), "<ul><li>A<ul><li>B<ol><li>C</li><li>D</li></ol></li><li>E</li></ul></li><li>F<ol><li>G</li></ol></li></ul>");
+  assert.deepEqual([...html.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1]), [0, 1, 2, 3, 4, 5, 6].map((i) => "l#" + i));
+  assert.match(html, /<li><div class="list-text"><div class="zh" data-key="l#0">A<\/div><\/div><ul>/);
+});
+
+test("invalid list levels still nest without losing or reordering an item", () => {
+  const shape = (...levels) => listShape(listHtml(levels.map((level, i) => ({ zh: "ABCDE"[i], level }))));
+  assert.equal(shape(2, 2, 1, 2), "<ul><li>A</li><li>B</li><li>C<ul><li>D</li></ul></li></ul>");
+  assert.equal(shape(1, 3, 3, 2, 1), "<ul><li>A<ul><li>B</li><li>C</li><li>D</li></ul></li><li>E</li></ul>");
+  assert.equal(shape(1, "2", 2.5, null, -1), "<ul><li>A</li><li>B</li><li>C</li><li>D</li><li>E</li></ul>");
+});
+
+test("lists without levels keep their flat markup", () => {
+  const items = [{ zh: "甲", en: "A" }, { zh: "乙", en: "B" }];
+  const li = (i, zh, en) => `<li><div class="list-text"><div class="zh" data-key="l#${i}">${zh}</div><div class="en" lang="en">${en}</div></div></li>`;
+  assert.equal(listHtml(items), "<ul>" + li(0, "甲", "A") + li(1, "乙", "B") + "</ul>");
+  assert.equal(listHtml(items, true), "<ol>" + li(0, "甲", "A") + li(1, "乙", "B") + "</ol>");
+  assert.equal(listHtml([]), "<ul></ul>");
+});
+
 test("one malformed block does not blank the rest of the reader", () => {
   const html = render([
     { id: "bad", type: "list", page: 1, items: "not-an-array" },
