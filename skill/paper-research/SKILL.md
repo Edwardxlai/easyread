@@ -21,7 +21,7 @@ description: "用 EasyRead 导入、翻译、阅读和总结 PDF，按授权保�
 
 首先运行 `easyread agent --help`。每次传独立 argv，禁用 shell 插值，只有 discuss 从 stdin 接收一个 UTF-8 JSON 对象。示例中的 ID、SOURCE、N 和 K 都是占位参数。解析整个 stdout，必须恰好一个 JSON 对象。帮助需退出 0、`v=1`、`ok=true`，且 `data.operations` 包含下面六个操作，否则报告入口不兼容并停止。成功读 `data` 和 `warnings`，留意缺库、跳过网页、旧 ID 和损坏项。同版本未知字段可忽略。失败读 `error.code`、`retryable`，不解析提示文案。
 
-再逐项核对 `data.capabilities`。一致读取须有 `consistent_reads=true`。公共 blocks、references、summary 不查 `scoped_reads`。私人读取须在该数组中逐项找到所需名称。生效正文只检查 `effective`，另读校订列表才检查 `edits`。写回另须在 `guarded_discussions` 数组中找到对应 action，并支持全部所需读取。能力缺失时只停受影响的操作，仍可读取可用的公共材料。禁止改用旧 `easyread status`、文件、UI API、其他 Skill 或无条件 discuss 绕过。所有 ID 取真实返回值并精确匹配，BLOCK、NOTE、KEY、REV 也都是占位参数。
+再逐项核对 `data.capabilities`。一致读取须有 `consistent_reads=true`。进度详情须有 `translation_progress=true`，具备时在翻译核查和轮询中用 `easyread agent status ID --progress` 替代同一轮的普通 `status ID`，不增加查询次数；老版本缺失此能力时继续用原有 `easyread agent status ID`。公共 blocks、references、summary 不查 `scoped_reads`。私人读取须在该数组中逐项找到所需名称。生效正文只检查 `effective`，另读校订列表才检查 `edits`。写回另须在 `guarded_discussions` 数组中找到对应 action，并支持全部所需读取。能力缺失时只停受影响的操作，仍可读取可用的公共材料。禁止改用旧 `easyread status`、文件、UI API、其他 Skill 或无条件 discuss 绕过。所有 ID 取真实返回值并精确匹配，BLOCK、NOTE、KEY、REV 也都是占位参数。
 
 | 退出 | 处理 |
 | --- | --- |
@@ -45,17 +45,19 @@ description: "用 EasyRead 导入、翻译、阅读和总结 PDF，按授权保�
 
 - 计算实际译页 `(done_pages − en_pages) ∩ pages`，原文整理页为 `en_pages ∩ pages`，未整理页为 `pages − 实际译页 − 原文整理页`。只有 pages 非空且全部覆盖、`boundary_pending` 为空、没有正文相关失败或不确定状态、没有活动任务时，才可称正文已译完。`failed_pages` 和 `boundary_failed` 取并集。`job_type=figure-images` 是译图任务，和正文分开报告。任务 done、命令退出 0、检查通过或已有块都不能单独证明译完。
 - 仅在授权、页码明确、有缺译或待核对页界、无活动任务、无既往失败或不确定结果时执行一次 `easyread agent translate ID`。沿用现有翻译设置，可能产生费用并触发现有翻译后处理。不要替用户选择模型、重译、指定页、取消或确认。已有 queued、running、confirm 一律不提交。partial、error、cancelled、空页码、禁用引擎或无法判断时报告实际覆盖并停下该篇翻译。
-- `mode=foreground` 时等进程结束，前台没有后台 page_cap 保护，可能仅处理 `repair_pages` 的页界。保留本次返回的 `failed_pages`，与旧后台任务记录分列。`mode=queued` 仅代表已提交，返回的 `failed_pages=[]` 只表示提交时尚无本次结果，`repair_pages=null` 表示未在前台执行。前台进程正常结束或后台提交成功后，立即查一次 `easyread agent status ID`，不虚构任务 ID。
-- 后台按批保存译文。`running` 且实际译页为 0 只说明尚未看到已保存的译页，不能据此判定卡死、失败或模型未调用。页数已满但任务仍在运行时也要等它结束。报告任务状态、实际译页、待核对页界和失败页，不猜测具体耗时原因。
+- `mode=foreground` 时等进程结束，前台没有后台 page_cap 保护，可能仅处理 `repair_pages` 的页界。保留本次返回的 `failed_pages`，与旧后台任务记录分列。`mode=queued` 仅代表已提交，返回的 `failed_pages=[]` 只表示提交时尚无本次结果，`repair_pages=null` 表示未在前台执行。前台进程正常结束或后台提交成功后，立即查一次状态（支持 `translation_progress=true` 时用 `easyread agent status ID --progress`，否则用 `easyread agent status ID`），不虚构任务 ID。
+- 后台按批保存译文。`running` 且实际译页为 0 只说明尚未看到已保存的译页，不能据此判定卡死、失败或模型未调用。页数已满但任务仍在运行时也要等它结束，不得据满页数继续下一篇。
+- 启用 `--progress` 后，仅引用当前响应的真实 `data.progress` 解释状态，不套用示例页码或编造原因。`data.progress` 为 `null`（或出现 `PROGRESS_UNAVAILABLE` 警告）时，直接使用同一响应的基础状态字段，不去读文件、旧 `easyread status` 或 UI 接口。说明证据与未知项：`total_pages` 与 `translated_pages` 均为整篇口径，不把它们说成选页或重译本轮的完成量；`waiting_for_model=true` 表示存在尚未返回的受观测调用（可能包含引擎重试、限流或网络等待），不能证明服务商已接收、仍在生成或产生多少费用；`waiting_for_model=null` 表示存在未完整观测的步骤（如图像重绘）；`elapsed_seconds` 与 `seconds_since_progress` 仅表示距记录起点或最近已确认成果（保存译页或消除待核对页界）的秒数，不能证明服务仍存活或任务已卡死。
+- `progress` 仅用于解释，不替代完成或停止判定。继续以 `job_state`、`job_type`、实际译页集合、`failed_pages`、`boundary_failed`、`boundary_pending` 和前台返回结果为准。
 
 ### 等待与继续翻译
 
 用户明确授权翻译一组指定论文时，在会话中按原顺序记下去重后的论文 ID、授权范围和预算，区分已完成、已提交待核实、失败和未提交。按篇串行，最多一个未确认结束的翻译。每次提交前重新查该篇 status，跳过已译完的论文。追读发现的论文仍受下文的追读额度限制，不自动加入指定清单。
 
-1. 首次核实后台任务时，若 `job_state` 为 `queued` 或 `running`，后续只查状态，不重发 translate。每篇随后最多主动轮询 20 次，第 1–4 次各等 15 秒，第 5–8 次各等 30 秒，第 9–14 次各等 60 秒，第 15–20 次各等 120 秒，合计约 21 分钟。状态或页数变化不重置计数。用户指定的更短时限和宿主执行上限优先。不要为等待反复唤起模型或输出相同进度。
+1. 首次核实后台任务时，若 `job_state` 为 `queued` 或 `running`，后续只查状态（具备 `translation_progress=true` 时用 `status ID --progress` 替代同一轮普通查询），不重发 translate。每篇随后最多主动轮询 20 次，第 1–4 次各等 15 秒，第 5–8 次各等 30 秒，第 9–14 次各等 60 秒，第 15–20 次各等 120 秒，合计约 21 分钟。状态、阶段或页数变化不重置计数。用户指定的更短时限和宿主执行上限优先。不要为等待反复唤起模型或输出相同进度。
 2. 看到 `confirm` 立即暂停整批，提示用户在 EasyRead 界面确认，不代确认。其他非活动状态也立即结束轮询。后台任务须核实为该篇 `job_type=translate`、`job_state=done` 且满足上面的正文完成条件，才在原授权和剩余额度内继续下一篇。前台任务以进程结果和随后核实的正文覆盖为准。失败、取消、覆盖不足、任务类型改变或结果不明时暂停并报告，不自动重试或切换模式。
-3. 达到上限仍未完成，或断连、宿主无法继续等待时，暂停后续提交，不取消后台任务。报告当前论文 ID、最后一次状态、已译页数、仍未提交的清单和暂停原因。不能把未提交的论文说成已排队，也不承诺会话结束后自动继续。
-4. 暂停后，用户只问“现在呢”时只读核实并报告。明确要求“继续原批次”时，先核实同库、原清单和剩余额度。对上次待核实的论文只复查一次 status，不重置轮询计数，也不自动开始新一轮等待。若仍在排队、运行、待确认，或无法确认上次提交结果，保持暂停。按第 2 条确认已成功完成后，从第一篇仍未提交且符合条件的论文继续。不得重发已提交过的请求，不能把一次状态查询当作新增翻译授权。跨会话缺少原清单或授权范围时，先请用户明确剩余目标。
+3. 达到上限仍未完成，或断连、宿主无法继续等待时，暂停后续提交，不取消后台任务。报告当前论文 ID、最后一次状态（有 `progress` 时一并说明真实阶段、活动页、模型等待和运行时长及未知项）、已译页数、仍未提交的清单和暂停原因。不能把未提交的论文说成已排队，也不承诺会话结束后自动继续。
+4. 暂停后，用户只问进度（如“现在呢”）时只读核实并报告。明确要求“继续原批次”时，先核实同库、原清单和剩余额度。对上次待核实的论文只复查一次状态（支持时用 `status ID --progress`），不重置轮询计数，也不自动开始新一轮等待。若仍在排队、运行、待确认，或无法确认上次提交结果，保持暂停。按第 2 条确认已成功完成后，从第一篇仍未提交且符合条件的论文继续。不得重发已提交过的请求，不能把一次状态查询当作新增翻译授权。跨会话缺少原清单或授权范围时，先请用户明确剩余目标。
 
 ## 读取、取证和总结
 

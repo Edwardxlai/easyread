@@ -157,6 +157,8 @@ EasyRead ships with a CLI, so agents like Claude Code or Codex can read your not
 
 To have an agent explain a paper in depth rather than only translate it — reconstruct where the authors actually started, make the key formulas concrete enough to work through by hand, then check where the conclusions stop holding — use [`skill/paper-xray/SKILL.md`](../skill/paper-xray/SKILL.md). It reads the same `library/<ID>/` and writes its findings as discussion entries anchored to the paragraphs they belong to.
 
+For external agents that use the structured JSON CLI to import, inspect translation progress, read, and append guarded discussions, use [`skill/paper-research/SKILL.md`](../skill/paper-research/SKILL.md) with `easyread agent`; `easyread agent status ID --progress` reports the current phase, active pages, model-wait state, and elapsed seconds for background PDF translation jobs in read-only mode (see `easyread agent status --help`).
+
 ```bash
 easyread list                          # list the library
 easyread import paper.pdf              # or an arXiv ID / link

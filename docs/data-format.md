@@ -118,6 +118,8 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 
 `{"type": "translate", "state": "queued | running | done | partial | error | cancelled", "message": "…", "done": 4, "total": 14, "error": "", "failed": {"7": "原因"}, "scope": "all | body | first:N"}`。服务重启后 queued / running 的任务会自动继续。`partial` 表示还有未完成的内容。`failed` 记录页码和原因，其中 `boundary_failed` 列出的页已保存正文，点重试只处理页首句。旧任务没有此字段时沿用原有的失败页重试。每篇的翻译过程记在 `job.log`。
 
+后台 PDF `type: "translate"` 任务可附带可选的 `translation_progress`（`v: 1`），记录本轮结构化阶段 `phase`（非运行态为 `queued` / `confirm` / `done` / `partial` / `error` / `cancelled`；运行中为 `preparing` / `translating` / `repairing` / `checking_boundaries` / `checking_terms` / `translating_figures` / `finalizing` / `unknown`）、当前明确处理的 `active_pages`、正文并发 `batches`（每项仅含 `pages`、`phase`、`waiting_for_model`）、三值 `waiting_for_model`（`true` / `false` / `null`）、UTC 时间基准 `started_at` / `last_progress_at`，以及在 `confirm` 和终态冻结的非负整数秒 `elapsed_seconds` / `seconds_since_progress`。内部 `run_id` 与递增 `seq` 仅用于防止旧轮次或乱序写入覆盖新状态，不向外部 Agent 暴露。重新入队、服务重启恢复、转为 `prepare` 或切换为 `read` / `figure-images` 等非翻译任务时会清理旧快照；旧版本任务不含该字段时保持兼容。
+
 PDF 的 `paper.json` 在同一次写入中保存正文、`translation.done_pages` 和 `translation.boundary_pending`。后者用后一页的页码标记两页交界，其中 `translation.boundary_starts` 标记分属两批的交界。服务重启后可以继续核对。确认缺句时每次只补一句；无法确定原文顺序的位置可在 `discussion.json` 留下原文核对提示。
 
 ## layout.json（自动生成的原页定位）

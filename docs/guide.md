@@ -181,6 +181,8 @@ EasyRead 自带命令行，Claude Code / Codex 这类 agent 可以在对话里�
 
 想让 agent 把一篇论文**讲透**而不是只译出来——还原作者真实的思考起点、把关键公式落到能自己算的例子、再把结论的边界查一遍——用 [`skill/paper-xray/SKILL.md`](../skill/paper-xray/SKILL.md)。它读的是同一份 `library/<ID>/`，谈出来的东西照样写成锚在段落旁的讨论条目。
 
+需要结构化 JSON 接口给外部 agent 按授权导入、查询翻译进度、阅读与写回时，可使用 [`skill/paper-research/SKILL.md`](../skill/paper-research/SKILL.md) 与 `easyread agent` 子命令；其中 `easyread agent status ID --progress` 可只读查看后台 PDF 翻译任务的当前阶段、处理页码、模型等待状态和运行时长（详见 `easyread agent status --help`）。
+
 ```bash
 easyread list                          # 列出文献库
 easyread import 论文.pdf                # 或 arXiv 编号 / 链接
