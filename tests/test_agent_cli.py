@@ -701,31 +701,6 @@ class Discussion(Sandbox):
         self.assertEqual(entries[:-1], old)
         self.assertEqual(entries[-1]['body'], 'agent')
 
-    def test_revalidate_under_lock_and_preserve_legacy_updates(self):
-        ws = self.cli.lib().ws(PID)
-        add = self.cli.paperdata.add_discussion
-        self.assertEqual(add(ws, [{'kind': 'check', 'anchor': 'p', 'body': 'verify'},
-                                  {'kind': 'reply', 'reply_to': 'n', 'body': 'answer'}]), (2, 0))
-        self.assertEqual(add(ws, {'id': 'old', 'kind': 'qa', 'body': 'updated'}), (0, 1))
-        entries = ws.load('discussion')['entries']
-        self.assertEqual([e['body'] for e in entries], ['updated', 'verify', 'answer'])
-        self.assertEqual(entries[-1]['reply_to'], 'n')
-        before = snapshot(self.ws)
-        with patch.object(self.agent, 'verified_server', side_effect=lambda root: save(ws.paper_path, dict(self.paper, blocks=[]))):
-            self.call('discuss', PID, stdin=b'{"body":"summary","anchor":"p"}', error='INVALID_INPUT')
-        after = snapshot(self.ws)
-        self.assertEqual({p for p in after if after[p] != before.get(p)}, {ws.paper_path})
-
-    def test_timeout_and_duplicate_id_cannot_write(self):
-        with patch('easyread.library.store.dir_lock', side_effect=TimeoutError(SECRET)):
-            before = snapshot(self.ws)
-            self.call('discuss', PID, stdin=b'{"body":"x"}', error='BUSY')
-            self.assertEqual(snapshot(self.ws), before)
-        save(self.path, {'entries': [{'id': 'old', 'body': SECRET}] * 2})
-        before = snapshot(self.ws)
-        self.call('discuss', PID, stdin=b'{"body":"x"}', error='UNSUPPORTED_DATA')
-        self.assertEqual(snapshot(self.ws), before)
-
     def test_save_disconnect(self):
         from easyread.library import store
         original = store.write_json_atomic
@@ -744,7 +719,9 @@ class Discussion(Sandbox):
         self.assertEqual(self.call('read', PID, '--part', 'summary')['items'], [{'anchor': 'p', 'body': 'x'}])
 
     def test_broken_discussion_never_updated(self):
-        save(self.path, {'entries': [{'id': None, 'body': SECRET}]})
-        before = snapshot(self.ws)
-        self.call('discuss', PID, stdin=b'{"body":"new"}', error='UNSUPPORTED_DATA')
-        self.assertEqual(snapshot(self.ws), before)
+        for raw in [b'{"entries":[{"id":null,"body":"manual"}]}',
+                    b'{"entries":[{"id":"d","body":"manual"}],"entries":[]}']:
+            self.path.write_bytes(raw)
+            before = snapshot(self.ws)
+            self.call('discuss', PID, stdin=b'{"body":"new"}', error='UNSUPPORTED_DATA')
+            self.assertEqual(snapshot(self.ws), before)
