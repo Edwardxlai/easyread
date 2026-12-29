@@ -118,11 +118,13 @@ def translation_info(paper):
                 boundary_pending=pages(tr.get('boundary_pending', [])))
 
 
-def summaries(ws, summary, *, writing=False):
+def unique_ids(entries):
+    ids = [string(e.get('id')) for e in entries]
+    require(all(i.strip() for i in ids) and len(set(ids)) == len(ids))
+
+
+def summaries(ws, summary):
     entries = records(obj(ws.load('discussion')), 'entries')
-    if writing:
-        # add_discussion matches by id. A corrupt null id would match an append with no id.
-        require(all(isinstance(e.get('id'), str) and e['id'] for e in entries))
     return [e for e in entries if all(e.get(k) == v for k, v in summary.items())]
 
 

@@ -226,17 +226,36 @@ def discussion_input():
     return item
 
 
-def discuss(ws, paper, item):
-    if 'anchor' in item:
-        matches = sum(b.get('id') == item['anchor'] for b in view.records(paper, 'blocks'))
-        if matches != 1:
-            raise Failure('INVALID_INPUT')
-    if view.summaries(ws, SUMMARY, writing=True):
-        return dict(id=ws.id, added=False)
+class AlreadyPresent(Exception):
+    """Abort Workspace.update without replacing the discussion file."""
+
+
+def discuss(ws, item):
     verified_server(ws.root.parent)
+    validated = False
+
+    def preflight(disc):
+        nonlocal validated
+        paper = view.paper_for(ws)
+        entries = view.records(view.obj(disc), 'entries')
+        view.unique_ids(entries)
+        if 'anchor' in item:
+            matches = sum(b.get('id') == item['anchor'] for b in view.records(paper, 'blocks'))
+            if matches != 1:
+                raise Failure('INVALID_INPUT')
+        if any(all(e.get(k) == v for k, v in SUMMARY.items()) for e in entries):
+            raise AlreadyPresent()
+        validated = True
+
     try:
-        if paperdata.add_discussion(ws, {**SUMMARY, **item}) != (1, 0):
+        if paperdata.add_discussion(ws, {**SUMMARY, **item}, preflight=preflight) != (1, 0):
             raise Failure('OUTCOME_UNKNOWN')
+    except AlreadyPresent:
+        return dict(id=ws.id, added=False)
+    except (Failure, view.Unsupported, DataReadError):
+        raise
+    except TimeoutError:
+        raise Failure('OUTCOME_UNKNOWN' if validated else 'BUSY') from None
     except Exception:
         raise Failure('OUTCOME_UNKNOWN') from None
     return dict(id=ws.id, added=True)
@@ -271,7 +290,7 @@ def dispatch(argv, warnings):
     if op == 'translate':
         return translate(lib, ws, paper, cfg)
     if op == 'discuss':
-        return discuss(ws, paper, item)
+        return discuss(ws, item)
     if op == 'status':
         return view.status(ws, paper, SUMMARY)
     if op == 'read':

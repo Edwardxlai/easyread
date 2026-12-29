@@ -5,6 +5,8 @@ import os
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
@@ -625,6 +627,24 @@ class Translation(Sandbox):
         self.assertEqual(emitted, [True])
 
 
+def race(workspaces, write):
+    # Each caller has finished its preflight before either can enter update's lock.
+    barrier = Barrier(len(workspaces), timeout=5)
+
+    def run(ws):
+        update = ws.update
+
+        def contend(name, merge):
+            barrier.wait()
+            return update(name, merge)
+
+        with patch.object(ws, 'update', contend):
+            return write(ws)
+
+    with ThreadPoolExecutor(max_workers=len(workspaces)) as pool:
+        return list(pool.map(run, workspaces))
+
+
 class Discussion(Sandbox):
     def setUp(self):
         super().setUp()
@@ -671,16 +691,56 @@ class Discussion(Sandbox):
         self.assertFalse(self.call('discuss', PID, stdin=b'{"body":"new"}')['added'])
         self.assertEqual(snapshot(self.ws), before)
 
+    def test_concurrent_append_preserves_manual_entries(self):
+        from easyread.library.store import Workspace
+        old = json.loads(self.path.read_bytes())['entries']
+        results = race([Workspace(self.ws), Workspace(self.ws)],
+                       lambda ws: self.agent.discuss(ws, {'body': 'agent'}))
+        self.assertCountEqual(results, [{'id': PID, 'added': added} for added in (True, False)])
+        entries = json.loads(self.path.read_bytes())['entries']
+        self.assertEqual(entries[:-1], old)
+        self.assertEqual(entries[-1]['body'], 'agent')
+
+    def test_revalidate_under_lock_and_preserve_legacy_updates(self):
+        ws = self.cli.lib().ws(PID)
+        add = self.cli.paperdata.add_discussion
+        self.assertEqual(add(ws, [{'kind': 'check', 'anchor': 'p', 'body': 'verify'},
+                                  {'kind': 'reply', 'reply_to': 'n', 'body': 'answer'}]), (2, 0))
+        self.assertEqual(add(ws, {'id': 'old', 'kind': 'qa', 'body': 'updated'}), (0, 1))
+        entries = ws.load('discussion')['entries']
+        self.assertEqual([e['body'] for e in entries], ['updated', 'verify', 'answer'])
+        self.assertEqual(entries[-1]['reply_to'], 'n')
+        before = snapshot(self.ws)
+        with patch.object(self.agent, 'verified_server', side_effect=lambda root: save(ws.paper_path, dict(self.paper, blocks=[]))):
+            self.call('discuss', PID, stdin=b'{"body":"summary","anchor":"p"}', error='INVALID_INPUT')
+        after = snapshot(self.ws)
+        self.assertEqual({p for p in after if after[p] != before.get(p)}, {ws.paper_path})
+
+    def test_timeout_and_duplicate_id_cannot_write(self):
+        with patch('easyread.library.store.dir_lock', side_effect=TimeoutError(SECRET)):
+            before = snapshot(self.ws)
+            self.call('discuss', PID, stdin=b'{"body":"x"}', error='BUSY')
+            self.assertEqual(snapshot(self.ws), before)
+        save(self.path, {'entries': [{'id': 'old', 'body': SECRET}] * 2})
+        before = snapshot(self.ws)
+        self.call('discuss', PID, stdin=b'{"body":"x"}', error='UNSUPPORTED_DATA')
+        self.assertEqual(snapshot(self.ws), before)
+
     def test_save_disconnect(self):
-        original = self.cli.paperdata.add_discussion
-        def disconnect(ws, item):
-            self.assertNotIn('id', item)
-            original(ws, item)
-            raise OSError(SECRET)
-        with patch.object(self.cli.paperdata, 'add_discussion', side_effect=disconnect) as add:
+        from easyread.library import store
+        original = store.write_json_atomic
+
+        def disconnect(path, data):
+            original(path, data)
+            raise TimeoutError(SECRET)
+
+        with patch.object(store, 'write_json_atomic', side_effect=disconnect) as write:
             self.call('discuss', PID, stdin=b'{"body":"x","anchor":"p"}', error='OUTCOME_UNKNOWN')
+            after = snapshot(self.ws)
+            self.assertTrue(self.call('status', PID)['summary_present'])
             self.assertFalse(self.call('discuss', PID, stdin=b'{"body":"again"}')['added'])
-            add.assert_called_once()
+            write.assert_called_once()
+            self.assertEqual(snapshot(self.ws), after)
         self.assertEqual(self.call('read', PID, '--part', 'summary')['items'], [{'anchor': 'p', 'body': 'x'}])
 
     def test_broken_discussion_never_updated(self):
