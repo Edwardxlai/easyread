@@ -98,8 +98,8 @@ def listing(lib, offset, limit, warnings):
     return {'items': items[offset:end], 'next_offset': end if end < len(items) else None}
 
 
-def job_info(ws):
-    job = obj(ws.load('job'))
+def job_info(ws, job=None):
+    job = obj(ws.load('job') if job is None else job)
     state, kind = job.get('state'), job.get('type')
     require(not job or state in (*ACTIVE, 'done', 'partial', 'error', 'cancelled'))
     require(kind in (None, 'translate', 'prepare', 'read', 'figure-images'))
@@ -128,8 +128,8 @@ def summaries(ws, summary):
     return [e for e in entries if all(e.get(k) == v for k, v in summary.items())]
 
 
-def status(ws, paper, summary):
-    return dict(metadata(ws, paper, detail=True), **translation_info(paper), **job_info(ws),
+def status(ws, paper, summary, *, job=None):
+    return dict(metadata(ws, paper, detail=True), **translation_info(paper), **job_info(ws, job),
                 block_count=len(records(paper, 'blocks')), reference_count=len(records(paper, 'references')),
                 summary_present=bool(summaries(ws, summary)))
 

@@ -12,7 +12,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from . import agent_projection as view, cli, config
-from . import agent_discussion, agent_reads
+from . import agent_discussion, agent_progress, agent_reads
 from .agent_protocol import ERRORS, SUMMARY, Failure
 from ..library.library import Library
 from ..library.store import DataReadError, read_json
@@ -21,7 +21,10 @@ from ..pdf import sources
 OPERATIONS = {
     'list': {'--offset': '>=0, default 0', '--limit': '1..100, default 30'},
     'import': {'SOURCE': 'local PDF, bare DOI or arXiv ID'},
-    'status': {'ID': '[0-9a-f]{12}'},
+    'status': {'ID': '[0-9a-f]{12}',
+               '--progress': 'optional structured snapshot for background PDF job.type=translate; '
+                             'elapsed_seconds and seconds_since_progress are non-negative integer seconds; '
+                             'progress or time fields may be null when absent, unsupported, unstarted, unavailable or unreliable'},
     'read': {'ID': '[0-9a-f]{12}', '--part': ', '.join(agent_reads.PARTS), '--offset': '>=0, default 0',
              '--limit': '1..50, default 20', '--char-offset': '>=0, requires --limit 1',
              '--anchor': 'block ID except references, summary and paper-note; head for notes and discussions',
@@ -59,10 +62,12 @@ def parse(argv):
     if op in ('list', 'read'):
         parser.add_argument('--offset', type=int, default=0)
         parser.add_argument('--limit', type=int, default=30 if op == 'list' else 20)
-    if op in ('read', 'discuss'):
+    if op in ('status', 'read', 'discuss'):
         options = [arg.partition('=')[0] for arg in argv[1:] if arg.startswith('--')]
         if len(set(options)) != len(options):
             raise Failure('INVALID_INPUT')
+    if op == 'status':
+        parser.add_argument('--progress', action='store_true')
     if op == 'read':
         parser.add_argument('--part', choices=agent_reads.PARTS, default='blocks')
         parser.add_argument('--anchor')
@@ -228,7 +233,8 @@ def dispatch(argv, warnings):
     if argv in (['--help'], ['-h']) or (len(argv) == 2 and argv[0] in OPERATIONS and argv[1] in ('--help', '-h')):
         return {'operations': OPERATIONS if len(argv) == 1 else {argv[0]: OPERATIONS[argv[0]]},
                 'capabilities': {'consistent_reads': True, 'scoped_reads': agent_reads.SCOPED,
-                                 'guarded_discussions': agent_discussion.ACTIONS},
+                                 'guarded_discussions': agent_discussion.ACTIONS,
+                                 'translation_progress': True},
                 'exit_codes': {k: v[0] for k, v in ERRORS.items()}}
     op, args = parse(argv)
     if op == 'import':
@@ -259,6 +265,8 @@ def dispatch(argv, warnings):
         return agent_reads.read(ws, args, warnings)
     if op == 'discuss' and args.action:
         return discuss(ws, item, args.action)
+    if op == 'status' and args.progress:
+        return agent_progress.status_with_progress(ws, SUMMARY, warnings)
     paper = view.paper_for(ws)
     if op == 'translate':
         return translate(lib, ws, paper, cfg)
