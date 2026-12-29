@@ -33,11 +33,12 @@ OPERATIONS = {
              'budget': '16000 compact JSON code points, continue at next_offset or next_char_offset'},
     'translate': {'ID': '[0-9a-f]{12}'},
     'discuss': {'ID': '[0-9a-f]{12}', '--action': agent_discussion.ACTIONS,
-                '--private': 'required for reply or any private guard',
+                '--private': 'required for reply, suggest or any private guard',
                 'stdin': {'body': '1..6000 nonblank characters', 'anchor': 'optional for summary',
                           'guards': 'with --action only: 1..8 distinct scopes copied from consistent reads',
                           'summary': 'blocks guard for whole paper or covering anchor',
-                          'reply': 'note_id, exact questions --note-id guard and blocks covering primary anchor'},
+                          'reply': 'note_id, exact questions --note-id guard and blocks covering primary anchor',
+                          'suggest': 'anchor, key, effective blocks guard covering the field'},
                 'preconditions': 'guarded writes require idle task and unchanged evidence, no automatic retries'},
 }
 

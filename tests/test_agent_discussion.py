@@ -162,3 +162,71 @@ class Answers(Guarded):
                          dict(id=PID, added=True, action='summary'))
         self.assert_only_append(before, dict(kind='insight', title=TITLE, body='summary', anchor='p'))
         self.assertEqual(self.send('summary', dependent)['reason'], 'already_present')
+
+
+class Suggestions(Guarded):
+    def setUp(self):
+        super().setUp()
+        self.paper['blocks'].extend([
+            dict(id='f', type='figure', caption_en='Caption', image_zh='图'),
+            dict(id='t', type='table', caption_en='Table', rows=[['a']]),
+            dict(id='l', type='list', items=[{'zh': '甲'}, {'en': 'b'}])])
+        save(self.workspace.paper_path, self.paper)
+        self.workspace.apply_reader_ops([dict(op='edit', block='f#image', zh='图像')])
+
+    def suggest(self, anchor, key):
+        guard = self.guard('--anchor', anchor, '--view', 'effective', '--private')
+        return dict(anchor=anchor, key=key, body='建议译为图形，依据为原文用词，语境待核对。', guards=[guard])
+
+    def test_append_only_preserves_prior_advice_and_history(self):
+        item = self.suggest('f', 'f#image')
+        title = 'AI 译文建议 · f#image'
+        self.old.extend([dict(id='prior', kind='check', title=title, anchor='f', body=SECRET),
+                         dict(id='other', kind='check', title=title, anchor='p', body=item['body'])])
+        save(self.path, {'entries': self.old})
+        before = snapshot(self.ws)
+        with patch.object(store.Workspace, 'apply_reader_ops') as ops, \
+                patch.object(self.cli.paperdata, 'merge_blocks') as merge, \
+                patch.object(self.cli.paperdata, 'set_block_text') as edit:
+            self.assertEqual(self.send('suggest', item), dict(id=PID, added=True, action='suggest'))
+            self.assert_only_append(before, dict(kind='check', title=title, anchor='f', body=item['body']))
+            after = snapshot(self.ws)
+            self.assertEqual(self.send('suggest', item),
+                             dict(id=PID, added=False, action='suggest', reason='already_present'))
+            self.assertEqual(snapshot(self.ws), after)
+            for forbidden in (ops, merge, edit, self.translate):
+                forbidden.assert_not_called()
+
+    def test_key_must_be_an_actual_field_covered_by_effective_guard(self):
+        item = self.suggest('l', 'l#1')
+        before = snapshot(self.ws)
+        self.send('suggest', item, private=False, error='PRIVATE_SCOPE_REQUIRED')
+        for key in ['l#2', 'l#01', 'p', 't#caption', 'l#caption']:
+            self.send('suggest', dict(item, key=key), error='INVALID_INPUT')
+        for guards in [[self.guard()], [self.guard('--anchor', 'l')], self.suggest('t', 't#caption')['guards']]:
+            self.send('suggest', dict(item, guards=guards), error='INVALID_INPUT')
+        self.assertEqual(snapshot(self.ws), before)
+        whole = self.guard('--view', 'effective', '--private')
+        self.assertTrue(self.send('suggest', dict(item, guards=[whole]))['added'])
+
+    def test_changed_edit_missing_caption_and_removed_anchor_conflict(self):
+        image = self.suggest('f', 'f#image')
+        caption = self.suggest('t', 't#caption')
+        self.workspace.apply_reader_ops([dict(op='edit', block='f#image', zh='新校订')])
+        before = snapshot(self.ws)
+        self.send('suggest', image, error='VERSION_CONFLICT')
+        self.assertEqual(snapshot(self.ws), before)
+        self.paper['blocks'][3].pop('caption_en')
+        for blocks in [self.paper['blocks'], self.paper['blocks'][:2]]:
+            save(self.workspace.paper_path, dict(self.paper, blocks=blocks))
+            before = snapshot(self.ws)
+            self.send('suggest', caption, error='VERSION_CONFLICT')
+            self.assertEqual(snapshot(self.ws), before)
+
+    def test_concurrent_identical_suggestions_append_once(self):
+        item = self.suggest('t', 't#caption')
+        before = snapshot(self.ws)
+        results = race([store.Workspace(self.ws), store.Workspace(self.ws)],
+                       lambda ws: self.agent.discuss(ws, item, action='suggest'))
+        self.assertCountEqual([r['added'] for r in results], [True, False])
+        self.assert_only_append(before, dict(kind='check', anchor='t', title='AI 译文建议 · t#caption', body=item['body']))

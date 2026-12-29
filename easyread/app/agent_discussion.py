@@ -9,7 +9,8 @@ from .agent_protocol import SUMMARY, Failure
 from ..library import paperdata
 from ..library.store import DataReadError
 
-ACTIONS = ('summary', 'reply')
+REQUIRED = {'summary': set(), 'reply': {'note_id'}, 'suggest': {'anchor', 'key'}}
+ACTIONS = tuple(REQUIRED)
 
 
 class AlreadyPresent(Exception):
@@ -40,31 +41,35 @@ def validate_guards(item, action, private):
         if scope in scopes:
             raise Failure('INVALID_INPUT')
         scopes.append(scope)
-    reads.authorize(action == 'reply' or any(map(reads.is_private, scopes)), private)
+    reads.authorize(action in ('reply', 'suggest') or any(map(reads.is_private, scopes)), private)
     if action == 'reply':
         if {'part': 'questions', 'note_id': item['note_id']} not in scopes or not any(g['part'] == 'blocks' for g in scopes):
+            raise Failure('INVALID_INPUT')
+    elif action == 'suggest':
+        if not covers([g for g in scopes if g.get('view') == 'effective'], item['anchor']):
             raise Failure('INVALID_INPUT')
     elif not covers(scopes, item.get('anchor')):
         raise Failure('INVALID_INPUT')
 
 
 def discussion_input(action, private):
-    if action == 'reply' and not private:
+    if action in ('reply', 'suggest') and not private:
         raise Failure('PRIVATE_SCOPE_REQUIRED')
     try:
         if sys.stdin is None or sys.stdin.isatty():
             raise ValueError()
         raw = sys.stdin.buffer.read().decode('utf-8')
         item = view.obj(json.loads(raw, object_pairs_hook=unique_fields))
-        allowed = {'body', 'note_id'} if action == 'reply' else {'body', 'anchor'}
+        required = {'body'}
         if action:
-            allowed.add('guards')
-        if item.keys() - allowed or (action == 'reply' and 'note_id' not in item):
+            required.update(REQUIRED[action], {'guards'})
+        optional = {'anchor'} if action in (None, 'summary') else set()
+        if item.keys() - required - optional or required - item.keys():
             raise ValueError()
         for key in item.keys() - {'guards'}:
             if not view.string(item[key]).strip():
                 raise ValueError()
-        if 'body' not in item or len(item['body']) > 6000:
+        if len(item['body']) > 6000:
             raise ValueError()
         if action:
             validate_guards(item, action, private)
@@ -75,7 +80,7 @@ def discussion_input(action, private):
     return item
 
 
-def check_target(snapshot, item, action):
+def check_target(snapshot, item, action, entry):
     entries = snapshot.entries
     view.unique_ids(entries)
     anchor = item.get('anchor')
@@ -93,12 +98,15 @@ def check_target(snapshot, item, action):
     if action == 'reply':
         if question['answered']:
             raise AlreadyPresent()
-    elif any(all(e.get(k) == v for k, v in SUMMARY.items()) for e in entries):
-        raise AlreadyPresent()
+    else:
+        match = entry if action == 'suggest' else SUMMARY
+        if any(all(e.get(k) == v for k, v in match.items()) for e in entries):
+            raise AlreadyPresent()
     return anchor
 
 
-def verify(snapshot, guards, anchor):
+def verify(snapshot, item, anchor):
+    guards = item['guards']
     if view.job_info(snapshot.ws)['job_state'] in view.ACTIVE:
         raise Failure('BUSY')
     for guard in guards:
@@ -107,6 +115,11 @@ def verify(snapshot, guards, anchor):
         rows = snapshot.project(scope, [], checked=True)
         if reads.revision(snapshot.ws.id, scope, rows) != expected:
             raise Failure('VERSION_CONFLICT')
+    if 'key' in item:
+        from .agent_private import editable
+        keys = [key for key, _, _ in editable(snapshot.blocks[anchor])]
+        if keys.count(item['key']) != 1:
+            raise Failure('INVALID_INPUT')
     if not covers(guards, anchor):
         raise Failure('INVALID_INPUT')
 
@@ -114,6 +127,8 @@ def verify(snapshot, guards, anchor):
 def append(ws, item, action):
     if action == 'reply':
         entry = dict(kind='reply', reply_to=item['note_id'], body=item['body'])
+    elif action == 'suggest':
+        entry = dict(kind='check', title='AI 译文建议 · ' + item['key'], anchor=item['anchor'], body=item['body'])
     else:
         entry = dict(SUMMARY, body=item['body'])
         if 'anchor' in item:
@@ -129,9 +144,9 @@ def append(ws, item, action):
         digest = snapshot.paper['meta'].get('source_sha256')
         if digest is not None:
             view.require(view.string(digest).startswith(ws.id))
-        anchor = check_target(snapshot, item, action)
+        anchor = check_target(snapshot, item, action, entry)
         if action:
-            verify(snapshot, item['guards'], anchor)
+            verify(snapshot, item, anchor)
         validated = True
 
     result = dict(id=ws.id, added=True)
