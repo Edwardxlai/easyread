@@ -99,7 +99,7 @@ class Snapshot:
     def project(self, scope, warnings, *, checked=False):
         part = scope['part']
         anchor = scope.get('anchor')
-        if anchor and anchor not in self.blocks:
+        if needs_blocks(scope) and anchor and anchor not in self.blocks:
             raise Failure('VERSION_CONFLICT' if checked else 'NOT_FOUND')
         if part == 'paper-note':
             return private.paper_note(self.reader, warnings)
@@ -134,8 +134,15 @@ def revision(pid, scope, items):
     return hashlib.sha256(encoded.encode('utf-8')).hexdigest()
 
 
+def needs_blocks(scope):
+    # The reader's heading sentinel is a real note/discussion anchor, not a block.
+    return scope['part'] in ('blocks', 'edits') or scope.get('anchor') not in (None, 'head')
+
+
 def versions(ws, scope):
-    paths = [ws.paper_path]
+    paths = []
+    if needs_blocks(scope) or scope['part'] == 'references':
+        paths.append(ws.paper_path)
     if is_private(scope) and scope['part'] != 'discussions':
         paths.append(ws.reader_path)
     if scope['part'] in ('summary', 'discussions', 'questions'):

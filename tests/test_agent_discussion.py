@@ -147,6 +147,14 @@ class Answers(Guarded):
             save_once.assert_called_once()
         self.assert_only_append(before, dict(kind='reply', reply_to='n', body='evidence'))
 
+    def test_invalid_utf8_in_saved_question_is_known_to_prevent_append(self):
+        item = self.answer()
+        self.workspace.reader_path.write_bytes(
+            b'{"notes":{"n":{"id":"n","kind":"question","anchor":"p","body":"\\ud800"}}}')
+        before = snapshot(self.ws)
+        self.send('reply', item, error='UNSUPPORTED_DATA')
+        self.assertEqual(snapshot(self.ws), before)
+
     def test_corrupt_discussion_is_not_normalized_by_an_append(self):
         item = dict(body='public', guards=[self.guard()])
         for raw in [b'{"entries":[{"id":"d","body":"lost"}],"entries":[]}',

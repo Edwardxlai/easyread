@@ -61,6 +61,30 @@ class ConsistentRead(Sandbox):
         self.call(*args, error='NOT_FOUND')
         self.call(*again, error='VERSION_CONFLICT')
 
+    def test_summary_tracks_discussion_but_not_concurrent_translation(self):
+        original = store.Workspace.load
+        save(self.ws / 'discussion.json', dict(entries=[dict(id='s', kind='insight', title=TITLE, body='summary')]))
+        args = ('read', PID, '--part', 'summary', '--consistent')
+        initial = self.call(*args)
+
+        def translating(ws, name):
+            data = original(ws, name)
+            if name == 'discussion':
+                save(ws.paper_path, dict(self.paper, blocks=[]))
+            return data
+
+        with patch.object(store.Workspace, 'load', translating):
+            self.assertEqual(self.call(*args, '--if-revision', initial['guard']['revision']), initial)
+
+        def changing(ws, name):
+            data = original(ws, name)
+            if name == 'discussion':
+                save(ws.discussion_path, dict(entries=[]))
+            return data
+
+        with patch.object(store.Workspace, 'load', changing):
+            self.call(*args, error='VERSION_CONFLICT')
+
     def test_change_during_load_discards_result(self):
         original = store.Workspace.load
 
@@ -208,6 +232,18 @@ class SavedRecords(Sandbox):
         for target in ['n', 'd', 'A', '../a']:
             self.read('questions', '--note-id', target, error='NOT_FOUND')
         self.assertEqual(snapshot(self.ws), self.before)
+
+    def test_reader_head_is_an_explicit_note_or_discussion_anchor_only(self):
+        head = dict(id='top', kind='question', anchor='head', body='whole?')
+        save(self.ws / 'reader.json', {'notes': dict(self.notes, top=head)})
+        entry = dict(id='d', kind='qa', anchor='head', body='introduction')
+        save(self.ws / 'discussion.json', {'entries': [*self.entries, entry, dict(id='global', body=SECRET)]})
+        before = snapshot(self.ws)
+        self.assertEqual(self.read('questions', '--anchor', 'head')['items'], [dict(head, answered=False)])
+        self.assertEqual(self.read('discussions', '--anchor', 'head')['items'], [entry])
+        self.call('read', PID, '--anchor', 'head', error='NOT_FOUND')
+        self.read('edits', '--anchor', 'head', error='NOT_FOUND')
+        self.assertEqual(snapshot(self.ws), before)
 
     def test_whole_cross_block_record_once_and_no_neighbor_fields(self):
         expected = dict(id='h', kind='highlight', anchor='p', key='p', quote='one two', color='blue', style='underline',
