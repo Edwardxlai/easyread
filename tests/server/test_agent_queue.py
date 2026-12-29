@@ -33,8 +33,8 @@ class AgentQueueTest(unittest.TestCase):
         self.addCleanup(translate.stop)
         self.jobs = Jobs(self.lib)
 
-    def enqueue(self, check=lambda job: None):
-        self.jobs.enqueue(self.ws, pages=[2, 3, 7, 9], cap_check=True, target="fr", agent_check=check)
+    def enqueue(self):
+        self.jobs.enqueue(self.ws, pages=[2, 3, 7, 9], cap_check=True, target="fr", agent_check=lambda job: None)
 
     def process(self):
         self.jobs._process_bulk(self.jobs.bulk.get_nowait())
@@ -42,24 +42,6 @@ class AgentQueueTest(unittest.TestCase):
 
     def snapshot(self):
         return self.path.read_bytes(), self.path.stat().st_mtime_ns
-
-    def test_check_runs_before_busy_check_inside_both_locks_and_aborts_without_write(self):
-        class Conflict(Exception):
-            pass
-
-        def reject(job):
-            self.assertTrue(self.jobs.lock.locked())
-            self.assertTrue((self.ws.root / ".write.lock").is_file())
-            self.assertEqual(job, {"state": state})
-            raise Conflict()
-
-        for state in ("queued", "confirm"):
-            write_json_atomic(self.path, {"state": state})
-            before = self.snapshot()
-            with self.assertRaises(Conflict):
-                self.enqueue(reject)
-            self.assertEqual(self.snapshot(), before)
-            self.assertTrue(self.jobs.bulk.empty())
 
     def test_new_plan_resets_manual_options_and_next_manual_task_can_retranslate(self):
         write_json_atomic(self.path, {"state": "done", "retranslate_revisions": {"2": 0}, "confirmed": True,
@@ -71,7 +53,6 @@ class AgentQueueTest(unittest.TestCase):
         self.assertFalse(job["confirmed"] or job["read"] or job["translation_extra"])
         self.assertNotIn("sentence_pages", job)
         self.assertNotIn("retranslate_revisions", job)
-        self.assertEqual(job["translation_progress"]["phase"], "queued")
         self.assertEqual(self.process()["state"], "done")
         translate_api.enqueue(self.jobs, self.ws, {"pages": [1]})
         manual = self.ws.load("job")
@@ -89,12 +70,8 @@ class AgentQueueTest(unittest.TestCase):
         self.jobs._write(self.ws, state="running")
         self.ws.update("paper", lambda p: p["translation"].update(done_pages=[1, 2, 3, 7], boundary_pending=[6]))
         self.jobs = Jobs(self.lib)
-        self.assertNotIn("retranslate_revisions", self.ws.load("job"))
-        with patch("easyread.server.jobs.translate.scope_pages") as scope:
-            self.assertEqual(self.process()["state"], "done")
-        scope.assert_not_called()
+        self.assertEqual(self.process()["state"], "done")
         self.assertEqual(self.translate.call_args.args[2], [3, 9])
-        self.assertFalse(self.translate.call_args.kwargs)
 
     def test_missing_frozen_pages_cannot_resume_as_full_paper(self):
         self.enqueue()

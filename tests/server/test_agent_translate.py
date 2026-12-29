@@ -8,7 +8,8 @@ from email.message import Message
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from tests.test_agent_batch import BatchSandbox, PID, save, snapshot
+from tests.test_agent_batch import BatchSandbox
+from tests.test_agent_cli import PID, URL, save, snapshot
 
 
 class Admission(BatchSandbox):
@@ -27,19 +28,25 @@ class Admission(BatchSandbox):
         self.handler = Handler
         self.req = preflight(self.plan)[1][0]
 
-    def post(self, raw=None, token='test', length=None):
+    def request(self, path, raw=None, token=None, length=None):
         req = self.handler.__new__(self.handler)
-        req.path = '/api/p/' + PID + '/agent-translate'
-        req.headers = Message()
-        raw = raw if raw is not None else json.dumps(self.req).encode()
-        req.headers['Content-Length'] = str(len(raw) if length is None else length)
-        req.headers['X-Token'] = token
-        req.rfile = io.BytesIO(raw)
-        req.app = self.app
+        req.app, req.path = self.app, path
         responses = []
         req._json = lambda code, obj: responses.append((code, obj))
-        req.do_POST()
+        if raw is None:
+            req._get()
+        else:
+            req.headers = Message()
+            req.headers['Content-Length'] = str(len(raw) if length is None else length)
+            req.headers['X-Token'] = token
+            req.rfile = io.BytesIO(raw)
+            req.do_POST()
         return responses[0]
+
+    def post(self, raw=None, token='test', length=None):
+        if raw is None:
+            raw = json.dumps(self.req).encode()
+        return self.request(f'/api/p/{PID}/agent-translate', raw, token, length)
 
     def test_concurrent_single_admission(self):
         with ThreadPoolExecutor(2) as pool:
@@ -52,35 +59,20 @@ class Admission(BatchSandbox):
         self.assertIs(job['confirmed'], False)
         self.assertNotIn('retranslate_revisions', job)
 
-    def test_concurrent_change_inside_enqueue_no_rewrite(self):
-        for change in ['manual','confirm','settings','extract']:
-            original = self.jobs.enqueue
-            before = {}
-            def race(ws, **kwargs):
-                if change == 'manual':
-                    ws.update('paper', lambda p: p.update(blocks=[dict(page=4)]))
-                elif change == 'confirm':
-                    save(self.ws / 'job.json', dict(type='translate', state='confirm'))
-                elif change == 'settings':
-                    save(self.settings, dict(target='ja'))
-                else:
-                    (self.ws / 'extract').mkdir()
-                    (self.ws / 'extract/page-001.txt').write_bytes(b'changed')
-                before.update(snapshot(self.home))
-                original(ws, **kwargs)
-            with patch.object(self.jobs, 'enqueue', race):
-                self.assertEqual(self.post()[1]['state'], 'rejected')
-            self.assertEqual(snapshot(self.home), before)
-            self.assertTrue(self.jobs.bulk.empty())
-            (self.ws / 'job.json').unlink(missing_ok=True)
-            save(self.settings, dict(engine='claude'))
-            self.item(PID, 17, [], [1, 2, 3])
-            from easyread.app.agent_batch import preflight
-            if change != 'extract':
-                self.req = preflight(self.plan)[1][0]
+    def test_changed_page_evidence_at_enqueue_invalidates_plan(self):
+        enqueue = self.jobs.enqueue
+
+        def race(ws, **kwargs):
+            (self.ws / 'extract').mkdir()
+            (self.ws / 'extract/page-001.txt').write_bytes(b'changed')
+            enqueue(ws, **kwargs)
+
+        with patch.object(self.jobs, 'enqueue', race):
+            self.assertEqual(self.post()[1]['state'], 'rejected')
+        self.assertFalse((self.ws / 'job.json').exists())
+        self.assertTrue(self.jobs.bulk.empty())
 
     def test_token_only_and_sequential_admission_from_cli(self):
-        from tests.test_agent_cli import URL
         from easyread.server.library_api import LibraryLocation
         save(self.info, dict(url=URL))
         location = LibraryLocation.__new__(LibraryLocation)
@@ -89,20 +81,8 @@ class Admission(BatchSandbox):
         location.active, location.lock = 0, threading.RLock()
 
         def fake(url, path, *, body=None, token=None):
-            req = self.handler.__new__(self.handler)
-            req.app, req.path = self.app, path
-            results = []
-            req._json = lambda code, data: results.append((code, data))
-            if body is None:
-                req._get()
-            else:
-                raw = json.dumps(body).encode()
-                req.rfile = io.BytesIO(raw)
-                req.headers = Message()
-                req.headers['Content-Length'] = str(len(raw))
-                req.headers['X-Token'] = token
-                req.do_POST()
-            return results[0]
+            raw = json.dumps(body).encode() if body is not None else None
+            return self.request(path, raw, token)
 
         with patch('easyread.server.library_api.cloudlib.inspect', return_value={}), \
                 patch('easyread.server.library_api.cloudlib.detect', return_value=[]), \

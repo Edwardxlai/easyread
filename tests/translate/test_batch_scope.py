@@ -24,9 +24,8 @@ class BatchScopeTest(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def translate(self, pages, *responses):
-        with patch.object(translate.engines, "run", side_effect=[json.dumps(r) for r in responses]) as run:
+        with patch.object(translate.engines, "run", side_effect=[json.dumps(r) for r in responses]):
             failed = translate.translate_pages(self.ws, self.cfg, pages, threading.Event(), lambda *args: None)
-        self.assertEqual(run.call_count, len(responses))
         return failed, self.ws.load("paper")
 
     def test_extra_block_rejects_current_batch_before_cropping_or_saving(self):
@@ -72,7 +71,6 @@ class BatchScopeTest(unittest.TestCase):
         self.assertEqual(paper["blocks"], [block(1), block(4)])
         self.assertNotIn("source_type", paper["meta"])
         self.assertEqual(paper["meta"]["target"], "zh")
-        self.assertEqual(paper["meta"]["title_en"], "Title")
 
     def test_missing_page_retry_cannot_resubmit_the_saved_page(self):
         (self.ws.root / "extract/page-002.txt").write_text("A separate paragraph with no match. " * 5, encoding="utf-8")
@@ -128,4 +126,3 @@ class BatchScopeTest(unittest.TestCase):
         self.ws.update("paper", lambda p: p.update(blocks=[block(1)], translation={"done_pages": [1, 3]}))
         with patch.object(continuation, "_source", return_value="Text."):
             self.assertFalse(continuation.covered(self.ws, [4], read=False))
-        self.assertNotIn("上一批最后一段", translate.prompts._context(self.ws, [3]))

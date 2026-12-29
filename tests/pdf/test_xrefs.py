@@ -72,7 +72,7 @@ class XrefsTest(unittest.TestCase):
     def test_marks_are_dropped_where_text_is_not_rendered_as_markdown(self):
         data = translate._normalize({"blocks": [], "meta": {"authors": "Ann Lee[^*]", "pages": [1]},
                                      "references": [{"id": "1", "text": "See [Section 2](#sec:2) and [a\\]b](#fig:1)."}]}, [1], set())
-        self.assertEqual(data["meta"], {"authors": "Ann Lee", "pages": [1]})
+        self.assertEqual(data["meta"], {"authors": "Ann Lee"})  # 页码由本地提取，不采信模型返回的 pages。
         self.assertEqual(data["references"][0]["text"], "See Section 2 and a]b.")
 
     def test_locating_reads_the_printed_words_not_link_targets(self):

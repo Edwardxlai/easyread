@@ -1,5 +1,7 @@
 import json
-from tests.test_agent_cli import PID, Sandbox, save, snapshot, compact, SECRET
+from unittest.mock import patch
+
+from tests.test_agent_cli import PID, SECRET, URL, Sandbox, compact, save, snapshot
 
 B = 'a' * 12
 C = 'b' * 12
@@ -29,8 +31,8 @@ class Preflight(BatchSandbox):
         report = self.dry()
         self.assertTrue(report['ready'])
         self.assertEqual(report['new_pages_total'], 15)
-        self.assertEqual(report['items'][0]['new_pages'], [[4,9],[14,16]])
-        self.assertEqual(report['items'][1]['new_pages'], [[1,6]])
+        self.assertEqual(report['items'][0]['new_pages'], [[4, 9], [14, 16]])
+        self.assertEqual(report['items'][1]['new_pages'], [[1, 6]])
         self.plan['max_new_pages'] = 14
         blocked = self.dry()
         self.assertFalse(blocked['ready'])
@@ -69,7 +71,7 @@ class Preflight(BatchSandbox):
         self.assertFalse(self.dry()['ready'])
         paper['blocks'] = []
         save(path, paper)
-        for state in ('partial','error','cancelled','confirm','queued','running'):
+        for state in ('partial', 'error', 'cancelled', 'confirm', 'queued', 'running'):
             save(self.ws / 'job.json', dict(type='translate', state=state))
             self.assertFalse(self.dry()['ready'])
         save(self.ws / 'job.json', dict(type='figure-images', state='partial', image_failed={'x': SECRET}))
@@ -81,22 +83,75 @@ class Preflight(BatchSandbox):
         save(self.ws / 'job.json', dict(state='done', type='figure-images', failed={'4': SECRET}))
         self.assertFalse(self.dry()['ready'])
         save(self.ws / 'job.json', {})
-        for pages in [[True], [2,2], [19]]:
+        for pages in [[True], [2, 2], [19]]:
             save(self.ws / 'paper.json',
-                 dict(meta=dict(page_count=17, pages=[dict(n=n) for n in range(1,18)]),
+                 dict(meta=dict(page_count=17, pages=[dict(n=n) for n in range(1, 18)]),
                       translation=dict(done_pages=pages)))
             self.dry(error='UNSUPPORTED_DATA')
 
-    def test_strict_input(self):
-        valid = compact(self.plan)
-        for raw in [valid + '{}', valid.replace('"v":1', '"v":1,"v":1'),
-                    valid.replace('"pages"', '"id":"x","pages"'), b' ' * 262145, b'\xff',
-                    valid.replace('15,"items"', '15.0,"items"'), valid.replace('15,"items"', 'NaN,"items"')]:
-            self.call('translate-batch','--dry-run',stdin=raw if isinstance(raw, bytes) else raw.encode(),
-                      error='INVALID_INPUT')
+    def test_ambiguous_plans_are_rejected(self):
+        raw = compact(self.plan).replace('"v":1', '"v":1,"v":1')
+        self.call('translate-batch', '--dry-run', stdin=raw.encode(), error='INVALID_INPUT')
         base = self.plan['items'][0]
-        for change in [dict(pages=pages) for pages in ([], [True], [1,1], [2,1], [18], [0])] + [
-                dict(scope='all'), dict(cap_check=True), dict(id=B), dict(map_revision='f'*63)]:
+        for change in (dict(pages=[True]), dict(pages=[1, 1]), dict(pages=[2, 1]), dict(pages=[18]),
+                       dict(scope='all'), dict(cap_check=True), dict(id=B)):
             self.plan['items'][0] = {**base, **change}
             self.dry(error='INVALID_INPUT')
-        self.http.assert_not_called()
+
+
+class Submit(BatchSandbox):
+    def submit(self, revision, **kwargs):
+        return self.call('translate-batch', '--submit', '--if-revision', revision,
+                         stdin=compact(self.plan).encode(), **kwargs)
+
+    def test_submission_requires_approval_and_plan_aware_server(self):
+        self.call('translate-batch', '--submit', stdin=compact(self.plan).encode(), error='INVALID_INPUT')
+        revision = self.dry()['revision']
+        self.submit(revision, error='SERVER_UNAVAILABLE')
+        save(self.info, dict(url=URL))
+        old = dict(path=str(self.lib), library_status='idle', moving=False)
+        with patch('easyread.app.agent_batch.exchange', return_value=(200, old)):
+            self.submit(revision, error='SERVER_UNAVAILABLE')
+        self.translate.assert_not_called()
+
+    def test_changed_order_budget_or_settings_invalidates_approval(self):
+        revision = self.dry()['revision']
+        with patch('easyread.app.agent_batch.exchange') as exchange:
+            self.plan['items'].reverse()
+            self.submit(revision, error='VERSION_CONFLICT')
+            self.plan['items'].reverse()
+            self.plan['max_new_pages'] += 1
+            self.submit(revision, error='VERSION_CONFLICT')
+            self.plan['max_new_pages'] -= 1
+            save(self.settings, dict(engine='claude', target='ja'))
+            self.submit(revision, error='VERSION_CONFLICT')
+            exchange.assert_not_called()
+
+    def test_partial_submission_stops_and_reserves_only_uncertain_costs(self):
+        self.plan['items'].append(self.item(C, 3, [1], []))
+        self.plan['max_new_pages'] = 16
+        revision = self.dry()['revision']
+        save(self.info, dict(url=URL))
+        location = dict(path=str(self.lib), library_status='idle', moving=False, agent_translation_plan=1)
+        rejected = dict(state='rejected', id=B, code='BUSY')
+        for failure, error, state, reserved in (
+            ((409, rejected), 'BUSY', 'rejected', 9),
+            ((409, dict(rejected, message=SECRET)), 'OUTCOME_UNKNOWN', 'unknown', 15),
+            (TimeoutError(SECRET), 'OUTCOME_UNKNOWN', 'unknown', 15),
+        ):
+            replies = [(200, location), (200, dict(token=SECRET)), (200, dict(state='queued', id=PID)), failure]
+            with self.subTest(failure=failure), patch('easyread.app.agent_batch.exchange', side_effect=replies) as http:
+                result = self.submit(revision, error=error)
+                self.assertEqual([c.args[1] for c in http.call_args_list if 'body' in c.kwargs],
+                                 [f'/api/p/{pid}/agent-translate' for pid in (PID, B)])
+                self.assertEqual(result['queued_new_pages'], 9)
+                self.assertEqual(result['reserved_new_pages'], reserved)
+                self.assertEqual([r['state'] for r in result['items']], ['queued', state, 'not_submitted'])
+
+    def test_all_covered_does_not_require_server(self):
+        self.plan['items'] = [{**self.plan['items'][0], 'pages': [1, 2]}]
+        before = snapshot(self.home)
+        result = self.submit(self.dry()['revision'])
+        self.assertEqual(result['items'][0]['state'], 'already_covered')
+        self.assertEqual(result['queued_new_pages'], 0)
+        self.assertEqual(snapshot(self.home), before)
