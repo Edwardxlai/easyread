@@ -23,10 +23,13 @@ OPERATIONS = {
     'list': {'--offset': '>=0, default 0', '--limit': '1..100, default 30'},
     'import': {'SOURCE': 'local PDF, bare DOI or arXiv ID'},
     'status': {'ID': '[0-9a-f]{12}'},
-    'read': {'ID': '[0-9a-f]{12}', '--part': 'blocks (default), references, summary, edits', '--offset': '>=0, default 0',
+    'read': {'ID': '[0-9a-f]{12}', '--part': ', '.join(agent_reads.PARTS), '--offset': '>=0, default 0',
              '--limit': '1..50, default 20', '--char-offset': '>=0, requires --limit 1',
-             '--anchor': 'exact block ID (blocks or edits)', '--view': 'blocks: source (default) or effective',
-             '--private': 'required only for effective or edits, per request', '--consistent': 'return guard for entire selection',
+             '--anchor': 'block ID except references, summary and paper-note', '--view': 'blocks: source (default) or effective',
+             '--note-id': 'annotations, highlights or questions, excludes --anchor and --unanswered',
+             '--reply-to': 'discussions only, excludes --anchor', '--unanswered': 'questions only',
+             '--private': 'required per request except source blocks (default), references and summary',
+             '--consistent': 'return guard for entire selection',
              '--if-revision': '64 lowercase hex, requires --consistent, reuse on every page and fragment',
              'budget': '16000 compact JSON code points, continue at next_offset or next_char_offset'},
     'translate': {'ID': '[0-9a-f]{12}'},
@@ -56,6 +59,9 @@ def parse(argv):
     if op == 'read':
         parser.add_argument('--part', choices=agent_reads.PARTS, default='blocks')
         parser.add_argument('--anchor')
+        parser.add_argument('--note-id')
+        parser.add_argument('--reply-to')
+        parser.add_argument('--unanswered', action='store_true')
         parser.add_argument('--view', choices=('source', 'effective'))
         parser.add_argument('--private', action='store_true')
         parser.add_argument('--consistent', action='store_true')

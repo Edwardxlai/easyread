@@ -10,7 +10,7 @@ from . import agent_private as private, agent_projection as view
 from .agent_protocol import SUMMARY, Failure
 from ..library.store import file_version
 
-PRIVATE_PARTS = ('edits',)
+PRIVATE_PARTS = ('edits', *private.KINDS, 'paper-note', 'discussions')
 SCOPED = ('effective', *PRIVATE_PARTS)
 PARTS = ('blocks', 'references', 'summary', *PRIVATE_PARTS)
 REVISION = re.compile('[0-9a-f]{64}')
@@ -19,13 +19,24 @@ REVISION = re.compile('[0-9a-f]{64}')
 def validate_scope(scope):
     part = scope.get('part')
     allowed = {'part'}
-    if part in ('blocks', 'edits'):
+    if not isinstance(part, str):
+        raise Failure('INVALID_INPUT')
+    if part in ('blocks', 'edits', *private.KINDS, 'discussions'):
         allowed.add('anchor')
+    if 'anchor' not in scope:
+        if part in private.KINDS:
+            allowed.add('note_id')
+        if part == 'discussions':
+            allowed.add('reply_to')
+    if part == 'questions' and 'note_id' not in scope and scope.get('unanswered') is True:
+        allowed.add('unanswered')
     if part == 'blocks' and scope.get('view') == 'effective':
         allowed.add('view')
     if part not in PARTS or scope.keys() - allowed:
         raise Failure('INVALID_INPUT')
-    for value in scope.values():
+    for key, value in scope.items():
+        if key == 'unanswered':
+            continue
         if not isinstance(value, str) or not value.strip():
             raise Failure('INVALID_INPUT')
         try:
@@ -47,8 +58,11 @@ def authorize(required, enabled):
 
 def selection(args):
     scope = {'part': args.part}
-    if args.anchor is not None:
-        scope['anchor'] = args.anchor
+    for key in ('anchor', 'note_id', 'reply_to'):
+        if getattr(args, key) is not None:
+            scope[key] = getattr(args, key)
+    if args.unanswered:
+        scope['unanswered'] = True
     if args.view is not None:
         if args.part != 'blocks':
             raise Failure('INVALID_INPUT')
@@ -87,6 +101,16 @@ class Snapshot:
         anchor = scope.get('anchor')
         if anchor and anchor not in self.blocks:
             raise Failure('VERSION_CONFLICT' if checked else 'NOT_FOUND')
+        if part == 'paper-note':
+            return private.paper_note(self.reader, warnings)
+        if part == 'discussions':
+            return private.discussions(self.entries, scope, warnings)
+        if part in private.KINDS:
+            entries = self.entries if part == 'questions' else []
+            rows = private.notes(self.reader, entries, scope, warnings)
+            if not rows and 'note_id' in scope:
+                raise Failure('VERSION_CONFLICT' if checked else 'NOT_FOUND')
+            return rows
         if is_private(scope):
             return private.edited_blocks(self.blocks, self.reader, scope, warnings)
         if part == 'summary':
@@ -106,9 +130,9 @@ def revision(pid, scope, items):
 
 def versions(ws, scope):
     paths = [ws.paper_path]
-    if is_private(scope):
+    if is_private(scope) and scope['part'] != 'discussions':
         paths.append(ws.reader_path)
-    if scope['part'] == 'summary':
+    if scope['part'] in ('summary', 'discussions', 'questions'):
         paths.append(ws.discussion_path)
     return tuple(file_version(path) for path in paths)
 

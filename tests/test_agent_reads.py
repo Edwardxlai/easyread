@@ -168,3 +168,97 @@ class SavedEdits(Sandbox):
             save(self.ws / 'reader.json', {})
             save(self.ws / 'paper.json', dict(self.paper, blocks=self.paper['blocks'] + [block]))
             self.call('read', PID, '--view', 'effective', '--private', error='UNSUPPORTED_DATA')
+
+
+class SavedRecords(Sandbox):
+    def setUp(self):
+        super().setUp()
+        self.paper['blocks'].append({'id': 'end', 'type': 'para'})
+        self.seed()
+        self.notes = {
+            'z': dict(id='z', kind='question', body='why?', anchor='p', prefix=SECRET, media=[SECRET]),
+            'b': dict(id='b', kind='question', body='why?'),
+            'a': dict(id='a', kind='question', body='answered', anchor='p'),
+            'd': dict(id='d', deleted=True, body=SECRET),
+            'h': dict(id='h', kind='highlight', anchor='p', key='p', color='blue', style='underline',
+                      quote='one two', parts=[dict(anchor=k, key=k, quote=q, side='en', suffix=SECRET)
+                                             for k, q in [('p', 'one'), ('end', 'two')]]),
+            'n': dict(id='n', kind='note', anchor='p', body='memo', color=SECRET, created=SECRET)}
+        self.entries = [dict(id='one', kind='qa', reply_to='a', body='old', live=True, by=SECRET, quote=SECRET),
+                        dict(id='two', kind='check', anchor='p', title='check', q='q', body='text', model=SECRET)]
+        save(self.ws / 'discussion.json', {'entries': self.entries})
+        save(self.ws / 'reader.json', {'notes': self.notes, 'paper_note': {'body': SECRET}})
+        self.before = snapshot(self.ws)
+
+    def read(self, part, *opts, **kw):
+        return self.call('read', PID, '--private', '--consistent', '--part', part, *opts, **kw)
+
+    def test_questions_use_any_reply_and_paginate_after_filter(self):
+        args = ('questions', '--unanswered')
+        first = self.read(*args, '--limit', '1')
+        self.assertEqual(first['items'], [dict(id='b', kind='question', body='why?', answered=False)])
+        self.assertEqual(first['next_offset'], 1)
+        last = self.read(*args, '--offset', '1', '--if-revision', first['guard']['revision'])
+        self.assertEqual(last['items'], [dict(id='z', kind='question', body='why?', anchor='p', answered=False)])
+        self.assertEqual(last['guard'], first['guard'])
+        self.assertEqual(self.read(*args, '--anchor', 'p')['items'], last['items'])
+        single = self.read('questions', '--note-id', 'a')
+        self.assertEqual(single['items'], [dict(self.notes['a'], answered=True)])
+        self.assertEqual(single['guard']['note_id'], 'a')
+        for target in ['n', 'd', 'A', '../a']:
+            self.read('questions', '--note-id', target, error='NOT_FOUND')
+        self.assertEqual(snapshot(self.ws), self.before)
+
+    def test_whole_cross_block_record_once_and_no_neighbor_fields(self):
+        expected = dict(id='h', kind='highlight', anchor='p', key='p', quote='one two', color='blue', style='underline',
+                        parts=[dict(anchor=k, key=k, quote=q, side='en') for k, q in [('p', 'one'), ('end', 'two')]])
+        for opts in [('--note-id', 'h'), ('--anchor', 'p'), ('--anchor', 'end')]:
+            self.assertEqual(self.read('highlights', *opts)['items'], [expected])
+        self.assertEqual(self.read('annotations', '--anchor', 'end')['items'], [])
+        self.assertEqual(self.read('annotations')['items'], [dict(id='n', kind='note', anchor='p', body='memo')])
+        self.assertEqual(snapshot(self.ws), self.before)
+
+    def test_discussion_does_not_follow_question_or_load_reader(self):
+        (self.ws / 'reader.json').write_bytes(b'broken')
+        before = snapshot(self.ws)
+        expected = [dict(id='one', kind='qa', reply_to='a', body='old'),
+                    dict(id='two', kind='check', anchor='p', title='check', q='q', body='text')]
+        self.assertEqual(self.read('discussions')['items'], expected)
+        self.assertEqual(self.read('discussions', '--anchor', 'p')['items'], expected[1:])
+        self.assertEqual(self.read('discussions', '--reply-to', 'a')['items'], expected[:1])
+        self.assertEqual(self.read('discussions', '--reply-to', 'none')['items'], [])
+        self.assertEqual(snapshot(self.ws), before)
+
+    def test_media_in_notes_quotes_and_discussion_is_not_returned(self):
+        for body in ['<img src="file:///' + SECRET + '">', 'chat-media/' + SECRET, '[file](attachment:' + SECRET + ')',
+                     '![alt](data:image/png;base64,' + SECRET * 2000 + ')', '[media](#media:' + SECRET + ')']:
+            save(self.ws / 'reader.json', {'paper_note': {'body': body, 'prev': SECRET}})
+            before = snapshot(self.ws)
+            self.assertEqual(self.read('paper-note')['items'], [{'body': '[媒体已省略]'}])
+            self.assertEqual(self.warnings, [{'code': 'MEDIA_OMITTED'}])
+            self.assertEqual(snapshot(self.ws), before)
+        self.notes['h']['parts'][1]['quote'] = 'data:' + SECRET
+        save(self.ws / 'reader.json', {'notes': self.notes, 'paper_note': {'body': '  '}})
+        self.assertEqual(self.read('paper-note')['items'], [])
+        self.assertEqual(self.read('highlights')['items'][0]['parts'][1]['quote'], '[媒体已省略]')
+        save(self.ws / 'discussion.json', {'entries': [dict(self.entries[1], title='blob:' + SECRET)]})
+        self.assertEqual(self.read('discussions')['items'][0]['title'], '[媒体已省略]')
+
+    def test_selector_matrix_and_corrupt_records(self):
+        with patch.object(self.agent.config, 'load') as config:
+            for part in ['questions', 'annotations', 'highlights', 'discussions', 'paper-note']:
+                self.call('read', PID, '--part', part, error='PRIVATE_SCOPE_REQUIRED')
+            for part, opts in [('questions', ['--note-id', 'z', '--unanswered']),
+                               ('annotations', ['--note-id', 'n', '--anchor', 'p']),
+                               ('highlights', ['--unanswered']), ('paper-note', ['--anchor', 'p']),
+                               ('questions', ['--reply-to', 'a']), ('discussions', ['--note-id', 'a']),
+                               ('discussions', ['--reply-to', 'a', '--anchor', 'p'])]:
+                self.read(part, *opts, error='INVALID_INPUT')
+            config.assert_not_called()
+        for bad in [dict(body={'text': SECRET}), dict(parts=[{'quote': [SECRET]}]), dict(id='b'), dict(deleted='no')]:
+            save(self.ws / 'reader.json', {'notes': dict(self.notes, a=dict(self.notes['a'], **bad))})
+            before = snapshot(self.ws)
+            self.read('questions', '--note-id', 'a', error='UNSUPPORTED_DATA')
+            self.assertEqual(snapshot(self.ws), before)
+        save(self.ws / 'discussion.json', {'entries': self.entries * 2})
+        self.read('discussions', error='UNSUPPORTED_DATA')

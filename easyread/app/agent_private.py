@@ -77,3 +77,66 @@ def edited_blocks(blocks, reader, scope, warnings):
         if lost:
             warnings.append({'code': 'ORPHAN_EDIT', 'count': lost})
     return rows
+
+
+KINDS = {'annotations': 'note', 'highlights': 'highlight', 'questions': 'question'}
+EXCERPT = ('anchor', 'key', 'quote', 'side')
+
+
+def strings(row, keys, warnings):
+    result = {}
+    for key in keys:
+        if key in row:
+            value = view.string(row[key])
+            if key in ('body', 'quote', 'title', 'q'):
+                value = clean(value, warnings)
+            result[key] = value
+    return result
+
+
+def paper_note(reader, warnings):
+    body = view.string(view.obj(reader.get('paper_note', {})).get('body', ''))
+    return [{'body': clean(body, warnings)}] if body.strip() else []
+
+
+def replies(entries):
+    view.unique_ids(entries)
+    return {view.string(e['reply_to']) for e in entries if 'reply_to' in e}
+
+
+def notes(reader, entries, scope, warnings):
+    saved = view.obj(reader.get('notes', {}))
+    kind = KINDS[scope['part']]
+    answered = replies(entries) if kind == 'question' else set()
+    anchor = scope.get('anchor')
+    result = []
+    for nid in sorted(saved):
+        if 'note_id' in scope and nid != scope['note_id']:
+            continue
+        row = view.obj(saved[nid])
+        view.require(nid.strip() and row.get('id') == nid and type(row.get('deleted', False)) is bool)
+        if row.get('deleted'):
+            continue
+        view.require(row.get('kind') in KINDS.values())
+        if row['kind'] != kind or (scope.get('unanswered') and nid in answered):
+            continue
+        parts = view.records(row, 'parts')
+        if anchor and row.get('anchor') != anchor and not any(p.get('anchor') == anchor for p in parts):
+            continue
+        keys = ('id', 'kind', 'body', *EXCERPT)
+        if kind == 'highlight':
+            keys += ('color', 'style')
+        item = strings(row, keys, warnings)
+        if 'parts' in row:
+            item['parts'] = [strings(p, EXCERPT, warnings) for p in parts]
+        if kind == 'question':
+            item['answered'] = nid in answered
+        result.append(item)
+    return result
+
+
+def discussions(entries, scope, warnings):
+    view.unique_ids(entries)
+    keys = ('id', 'kind', 'anchor', 'reply_to', 'title', 'q', 'body')
+    return [strings(e, keys, warnings) for e in entries
+            if all(e.get(k) == scope[k] for k in ('anchor', 'reply_to') if k in scope)]
