@@ -143,12 +143,12 @@ def fill_zh(ws: Workspace, data: dict, pages: list[int], keys: set[str], sents: 
     got = {k: v for k, v in (data.get("zh") or {}).items() if k in keys and v}
 
     def apply(paper):
-        by_id = {b.get("id"): b for b in paper.get("blocks", [])}
+        by_id = {b.get("id"): b for b in paper.get("blocks", []) if b.get("page") in pages}
+        if any(key.partition("#")[0] not in by_id for key in keys):
+            raise ValueError(tr("译者稿有更新"))
         for key, zh in got.items():
             bid, _, field = key.partition("#")
-            b = by_id.get(bid)
-            if not b:
-                continue
+            b = by_id[bid]
             if field == "caption":
                 b["caption_zh"] = str(zh)
             elif field == "image":

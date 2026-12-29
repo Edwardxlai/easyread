@@ -167,7 +167,9 @@ def _context(ws: Workspace, pages: list[int], new_blocks: bool = True, skip_head
         return "\n".join(lines)
     # 只看紧挨着的前两页：再往前的段落不可能续到本批（分段并行时更早的页可能是别的段译的）
     # 脚注不算：模型常把脚注排在页的最后一块，拿它当“上一段”会让下一批误把页首正文当续文跳过
-    near = [b for b in blocks if pages[0] - 2 <= (b.get("page") or 0) < pages[0] and not _is_note(b)]
+    previous_page = pages[0] - 1
+    start = previous_page - 1 if previous_page in paper.get("translation", {}).get("done_pages", []) else previous_page
+    near = [b for b in blocks if start <= (b.get("page") or 0) < pages[0] and not _is_note(b)]
     prev = next((b for b in reversed(near) if b.get("en") and b.get("type") != "references"), None)
     if prev:
         end = prev["en"].rstrip()

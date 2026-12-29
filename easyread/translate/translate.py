@@ -66,16 +66,21 @@ def _normalize(data: dict, pages: list[int], taken: set[str]) -> dict:
     """补页码、去掉和已有块撞车的 id、丢掉明显无效的块。"""
     if isinstance(data, list):
         data = {"blocks": data}
+    # 覆盖记录只能由本地保存产生；模型可能照抄了上下文中的整篇数据。
+    data.pop("translation", None)
+    page_numbers = {str(n): n for n in pages}
     blocks = []
     for b in data.get("blocks") or []:
         if not isinstance(b, dict) or not b.get("type"):
             continue
         codeblocks.normalize(b)
-        b.setdefault("page", pages[0])
-        try:
-            b["page"] = int(b["page"])
-        except (TypeError, ValueError):
-            b["page"] = pages[0]
+        page = b.get("page", pages[0])
+        if isinstance(page, str):
+            page = page_numbers.get(page.strip())
+        if type(page) is not int or page not in pages:
+            raise engines.EngineError(tr("接口返回格式不对：{res}", res="blocks[].page"))
+        b["page"] = page
+        b.pop("_after", None)  # 仅供手工并入块时指定位置。
         bid = re.sub(r"[^A-Za-z0-9_\-]", "-", str(b.get("id") or f"p{b['page']}-{len(blocks) + 1}"))
         base, k = bid, 2
         while bid in taken:
@@ -90,8 +95,10 @@ def _normalize(data: dict, pages: list[int], taken: set[str]) -> dict:
         blocks.append(b)
     data["blocks"] = blocks
     # 标题、作者和参考文献条目不按 Markdown 显示：模型照抄过去的内部链接、脚注标记去掉
-    for k, v in (data.get("meta") or {}).items():
-        data["meta"][k] = xrefs.plain(v)
+    if data.get("meta"):
+        # 只收提示词约定的书目信息，不能重定向下一批或续跑时的源类型和目标语言。
+        fields = {"title_en", "title_zh", "short_zh", "authors", "affiliation", "date", "venue"}
+        data["meta"] = {k: xrefs.plain(v) for k, v in data["meta"].items() if k in fields}
     for r in data.get("references") or []:
         if isinstance(r, dict):
             r["text"] = xrefs.plain(r.get("text"))
@@ -248,19 +255,23 @@ def _one_batch(ws: Workspace, cfg: dict, batch: list[int], total_pages: int, can
             if wait:
                 raise continuation.WaitPrev(batch, read, lambda: merge_blocks(ws, {"blocks": []}, done=batch, replace_pages=batch, en_only=read))
             raise engines.EngineError(tr("模型没有整理出任何内容") if read else tr("模型没有译出任何内容"))
-        data = _normalize(data, batch, _taken(ws, batch))  # 并发时别的批可能刚占用了同名 id
         missing = page_check.missing_pages(ws, batch, data)  # 有的页有内容、有的页整页漏了：漏的页不算译完
         keep = [n for n in batch if n not in missing]
+        if not keep:
+            raise page_check.MissingPages(missing)
+        if missing:  # 缺条目的文献页可能仍有标题块，不能用它替换已有的文献锚点。
+            data["blocks"] = [b for b in data["blocks"] if b["page"] in keep]
+        data = _normalize(data, keep, _taken(ws, keep))  # 漏页及其他并发批次已占用的 id 都不能替换。
         if not read:
             instructions.filter_figure_text(data, cfg)
         with stage(meter, "crop"):
             prepare_figures(ws.root, data["blocks"], total_pages)
-        _unify_terms(ws, data, batch)
-        drop = _one_references(ws, data, batch)
+        _unify_terms(ws, data, keep)
+        drop = _one_references(ws, data, keep)
         with stage(meter, "save"):
             merge_blocks(ws, data, done=keep, replace_pages=keep, en_only=read, drop_ids=drop, check_boundaries=True)
-        saved_pages = bool(keep) and not read
-        _save_checks(ws, data.get("checks"), batch)
+        saved_pages = not read
+        _save_checks(ws, data.get("checks"), keep)
         try:
             with stage(meter, "locate"):
                 pdfwork.locate(ws.root)
