@@ -18,8 +18,8 @@ from ..pdf import figures, pdfwork
 from ..app import cli_models, config, i18n, open_link, prefs, updates
 from ..engines import detect, engines, usage
 from ..translate import langs
-from ..library import citations, trash
-from . import agent_translate, citation_import, figure_api, settings_api, library_api, jobs_api, paper_api, wsock
+from ..library import category_structure, citations, trash
+from . import agent_categories, agent_translate, citation_import, figure_api, settings_api, library_api, jobs_api, paper_api, wsock
 from .babeldoc_api import BabelDocJobs
 from ..app.log import log, tail
 from ..bulk import api as bulk_api
@@ -27,7 +27,7 @@ from ..bulk.folder_watch import FolderWatch
 from .jobs import Jobs
 from ..library.library import Library, sha256_bytes
 from ..app.i18n import tr
-from ..library.store import now_iso
+from ..library.store import VersionConflict, now_iso
 from ..library.reader_files import prepare_later as _prepare_later
 
 WEB = config.WEB
@@ -50,6 +50,7 @@ class App:
         self.token = os.urandom(12).hex()
         self.location = library_api.LibraryLocation(self)
         self.folder_watch = FolderWatch(self)
+        category_structure.recover(self)
         self.presence = None  # presence.Presence，serve() 里设
 
 
@@ -168,6 +169,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         path = unquote(url.path)
         app, lib = self.app, self.app.lib
+        if self.path == "/api/agent/categories":
+            return agent_categories.admission(self)
         if path in ("/", "/index.html"):
             return self._page(WEB / "library.html")
         if path in ("/babeldoc", "/web/babeldoc.html"):
@@ -194,7 +197,11 @@ class Handler(BaseHTTPRequestHandler):
             if url.query == "agent_translation_plan=1":
                 return self._json(200, {"token": app.token})
             cfg = config.load()
-            return self._json(200, {"items": lib.list(), "projects": app.folder_watch.projects(), "token": app.token, "jobs": app.jobs.small_status(),
+            # Keep moved tags and their selection history in the same poll snapshot.
+            with prefs.lock:
+                side = prefs.library_state(prefs.load())
+                items = lib.list()
+            return self._json(200, {**side, "items": items, "projects": app.folder_watch.projects(), "token": app.token, "jobs": app.jobs.small_status(),
                                     "library_status": app.location.status, "other_device": app.location.marker.other_device(),
                                     "engine": cfg.get("engine"), "engine_label": cli_models.engine_label(cfg),
                                     "first_run": config.is_first_run(), "version": __version__, "trash": len(trash.items(lib.root))})
@@ -215,7 +222,7 @@ class Handler(BaseHTTPRequestHandler):
             from ..app import fonts
             return self._json(200, {"fonts": fonts.list_families(fresh=parse_qs(url.query).get("fresh") == ["1"])})
         if path == "/api/prefs":
-            return self._json(200, prefs.load())
+            return self._json(200, prefs.web_prefs(prefs.load()))
         if path == "/api/chat/models":
             return self._json(200, chat_models.listing(config.load()))
         if path == "/api/log":
@@ -312,6 +319,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- POST ----------
     def do_POST(self):
+        if self.path == "/api/agent/categories":
+            return agent_categories.handle(self)
         plan = agent_translate.ROUTE.fullmatch(self.path)
         if plan:
             return agent_translate.handle(self, plan[1])
@@ -320,6 +329,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             with self.app.location.request("POST", self.path):
                 self._post()
+        except VersionConflict as e:
+            self._json(409, {"error": str(e)})
         except (ValueError, KeyError) as e:
             self._json(400, {"error": str(e)})
         except Exception as e:  # noqa: BLE001
@@ -379,7 +390,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in settings_api.POST:  # 设置页：保存配置、模型名单、试一下、取模型列表
             return self._json(200, settings_api.POST[path](json.loads(self._body() or b"{}")))
         if path == "/api/prefs":
-            return self._json(200, prefs.save(json.loads(self._body() or b"{}")))
+            return self._json(200, prefs.save_web(json.loads(self._body() or b"{}")))
         if path == "/api/trash":  # 回收站：restore 恢复一篇 / purge 彻底删一篇 / empty 清空
             body = json.loads(self._body() or b"{}")
             act, name = body.get("action"), body.get("name", "")

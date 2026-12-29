@@ -2,9 +2,11 @@
 问 AI（chat）和笔记助手（notehelp）是流式回复，留在 server.py。"""
 from __future__ import annotations
 
+from ..app import prefs
 from ..chat import chat_store
 from ..library import paperdata
 from ..library.reader_files import reveal
+from ..library.store import VersionConflict
 from ..translate import translate_api
 from ..app.i18n import tr
 
@@ -53,9 +55,19 @@ def post(app, ws, parts: list[str], body: dict):
         res["versions"] = ws.versions()
         return res
     if action == "item":
-        before = set((ws.load("item") or {}).get("tags") or [])
-        res = ws.patch_item(body)
-        added = set(res.get("tags") or []) - before
+        added = set()
+        if "tags" in body:
+            if "if_tags" not in body:
+                raise VersionConflict()
+            for key in ("tags", "if_tags"):
+                if not isinstance(body[key], list) or not all(isinstance(tag, str) for tag in body[key]):
+                    raise ValueError("Invalid tags")
+            # An unchanged item can still target a renamed or removed folder.
+            with prefs.lock:
+                prefs.check_library_revision(body, prefs.load())
+                res = ws.patch_item(body, added_tags=added)
+        else:
+            res = ws.patch_item(body, added_tags=added)
         if added and getattr(app, "folder_watch", None):
             app.folder_watch.maybe_translate_joined(ws, added)
         return res

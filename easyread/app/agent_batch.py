@@ -22,8 +22,8 @@ def _reject_number(_):
     raise ValueError
 
 
-def decode(raw):
-    require(0 < len(raw) <= MAX_BYTES)
+def decode(raw, *, max_bytes=MAX_BYTES):
+    require(0 < len(raw) <= max_bytes)
     try:
         obj = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_json_fields,
                          parse_constant=_reject_number, parse_float=_reject_number)
@@ -129,18 +129,18 @@ def preflight(plan):
     return report, requests, root
 
 
-def exchange(url, path, *, body=None, token=None):
+def exchange(url, path, *, body=None, token=None, max_response=MAX_BYTES):
     """Exactly one loopback request; no proxies, redirects or automatic retries."""
     connection = http.client.HTTPConnection('127.0.0.1', int(url.rsplit(':', 1)[1]), timeout=10)
     try:
         if body is None:
             connection.request('GET', path)
         else:
-            data = json.dumps(body, separators=(',', ':')).encode()
+            data = json.dumps(body, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
             connection.request('POST', path, data, {'Content-Type': 'application/json', 'X-Token': token})
         response = connection.getresponse()
-        raw = response.read(MAX_BYTES + 1)
-        if len(raw) > MAX_BYTES or response.length:
+        raw = response.read(max_response + 1)
+        if len(raw) > max_response or response.length:
             raise ValueError
         return response.status, json.loads(raw.decode('utf-8'), object_pairs_hook=unique_json_fields)
     finally:

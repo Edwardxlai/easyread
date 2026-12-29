@@ -214,6 +214,7 @@
   "没有新的分类建议": "No new category suggestions",
   "模型没有返回可用的分类建议": "The model returned no usable category suggestions",
   "分类名称无效": "Invalid category name",
+  "分类已变化，正在刷新，请稍后重试": "Categories have changed. Refreshing the library. Please try again shortly.",
   "这条建议已处理，请刷新": "This suggestion has been reviewed. Please refresh.",
   "论文选择无效": "Invalid paper selection",
   "跳过": "Skip",

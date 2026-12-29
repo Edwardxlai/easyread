@@ -53,6 +53,37 @@ EasyRead 运行时把地址写在数据目录的 `.server.json`（默认 `~/Easy
 
 单篇核对原文的内部接口 `POST /api/p/{id}/match-category` 接受 `rule`。返回状态为 `match` 时附可核对的 `quote`、`page` 和可用的 `anchor`，其余状态为 `no_match`、`no_source` 或 `excluded`。
 
+## Agent 分类协议（命令行 v1）
+
+`easyread agent --help` 的 `capabilities.category_reads` 列出 tree、paper、members、uncategorized，`category_actions` 列出 create、add、remove、rename、reparent、delete-empty。外部 Agent 逐项核实授权和能力，每次调用带 `--private`。仅使用运行中的同库后台，不能回退到文件写入。
+
+```text
+easyread agent categories --private --tree --path '对齐/DPO'
+easyread agent categories --private --paper 0123456789ab
+easyread agent categories --private --members '对齐' --include-children
+easyread agent categories --private --uncategorized
+```
+
+四选一。结果读 `items` 和按原因计数的 `skipped`。首请求可用 `--limit 30`（1–100），续页带 `--offset NEXT --if-revision REV`，取上一页的 `next_offset` 和整份选择的 `revision`，直到游标为 null。版本变化时丢弃旧分页。
+
+- tree 省略 path 时读取全树，需另行授权。指定路径只返回它和必要祖先。每行含 path、exists、registered、direct_count、subtree_count（去重）、pdf_count 和 other_count（子树口径）、linked、auto_translate、writable。后两种规则都检查父类，自动翻译单独限制实际新增。历史深路径和超长名称原样只读。
+- paper 返回直接路径字符串数组和 `membership_revision`。members 默认只查直属，加 include-children 才含后代。uncategorized 只选无任何直接归属的可识别 PDF。后二者每行含 id、title、命中的 paths 及 membership_revision。跳过记录意味着结果可能不完整。
+- `easyread agent category-batch --private --dry-run` 的 stdin 是一个 UTF-8 JSON 对象，至多 256 KiB。用查询返回的真实单篇版本替换下例占位符。按序先登记最多 20 个分类，再修改最多 50 个不同 ID。可以只建空类。禁止重复键、未知字段、重复或抵消的动作及通配符。名称一至两段，每段至多 30 个 UTF-16 单元，父类不存在时先显式创建。
+
+```json
+{"v":1,"create":["对齐","对齐/DPO"],"items":[{"id":"0123456789ab","membership_revision":"MEMBERSHIP_REV","add":["对齐/DPO"],"remove":["待整理"]}]}
+```
+
+预检返回 `ready,revision,create,items,disappearing,skipped`。create 中 register 表示登记已有隐含分类，避免最后一篇移出后消失。items 标明实际 add/remove、保留数 retained_count、uncategorized、各祖先及目标的 views（修改前后直属与可见性）。移动时精确源关系必须存在。任一 blocked 使整批 ready=false，查看 reason 和相关 path。全部 unchanged 或有阻断时 revision=null，免提交。
+
+独立的结构计划使用相同命令，stdin 换成 `{"v":1,"action":"rename","path":"对齐","target":"模型对齐"}`。rename 保持父类，reparent 保持末段并传完整新路径，delete-empty 省略 target。检查 `structure.mapping` 和涉及的 items。拒绝循环、同名、过深路径、规则冲突、不完整盘点和不可写成员。仅可删除无任何成员、子类和规则的空分类。
+
+用户确认后，以相同 stdin 执行一次 `easyread agent category-batch --private --submit --if-revision PLAN_REV`。计划版本绑定同库、有序动作、相关归属、树和规则。查询、单篇和计划版本不可互换。首写前冲突返回 VERSION_CONFLICT，零写入。逐项检查成功的 data 或失败的 error 中的 create、items、structure。applied 是确认落盘的变化，unchanged 无变化，首个 rejected 或 unknown 后均为 not_submitted。响应丢失时所有可能写入项均为未知。只读核实，不重发或回滚。仅对 applied 回执的实际 add/remove 做反向预检，重新确认。
+
+内部 `GET /api/agent/categories` 仅返回能力标记、库标识摘要、迁移状态及 token。对应 POST 要求 X-Token、同库摘要、v=1、private=true 并受迁移闸门保护。普通归类逐篇落盘。独立结构操作会在偏好文件旁暂存该库的变更记录，重启后仅在原计划前后版本吻合时补完，逐项核实后清除。冲突时保留记录，查询仍可用，进一步的 Agent 分类写入返回 BUSY。
+
+文献库窗口通过 `GET /api/library` 轮询 library 和 library_revision。向 `/api/prefs` 保存 library 或向 `/api/p/{id}/item` 替换 tags 时须携带 if_library_revision，后者还须传当前的 if_tags 数组。遇 HTTP 409 VERSION_CONFLICT 刷新后重新操作。结构变更同步 cats、pinned/hidden 的 c: 键、collapsed/expanded，窗口按只读的 category_moves 顺序跟随改名、换父类和删除。
+
 ## Agent 选页协议（命令行 v1）
 
 外部 Agent 使用 `easyread agent --help` 发现能力，不直接调用下述内部 HTTP 动作。命令输出一个 JSON 对象：成功读 `data`，失败读 `error.code`；不要解析文案。需要新版 CLI、同库后台和配套的 `paper-research`，升级后完全退出旧进程再启动。原 `agent translate ID` 和手工重译的语义不变。

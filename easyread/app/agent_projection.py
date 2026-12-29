@@ -59,9 +59,10 @@ def paper_for(ws):
     return paper
 
 
-def metadata(ws, paper, *, detail=False):
+def metadata(ws, paper, *, detail=False, item=None):
     meta = paper['meta'].copy()
-    override = obj(obj(ws.load('item')).get('meta_override', {}))
+    item = obj(ws.load('item')) if item is None else item
+    override = obj(item.get('meta_override', {}))
     meta.update({k: v for k, v in override.items() if v or k == 'doi'})
     title = meta.get('display_title') or meta.get('title_zh') or meta.get('title_en')
     fields = dict(title=title, arxiv=meta.get('arxiv'), doi=meta.get('doi'))

@@ -169,6 +169,18 @@ easyread export ID                     # export single-file offline HTML
 
 See `easyread --help` for all commands and [docs/data-format.md](data-format.md) for the data format.
 
+### Organize categories in a conversation
+
+Update EasyRead and [paper-research](../skill/paper-research/SKILL.md), then open the same library in EasyRead. Try asking:
+
+> Only look at uncategorized PDFs and Alignment/DPO. Add papers that study preference optimization directly. Leave evaluation-only papers alone. Show me the list first.
+
+The agent starts with titles and asks for permission before checking existing text or page snippets. Category names may reveal private projects, so reading the full tree requires separate permission. You can stop at suggestions or remove papers from the list. Every change requires a new preview. Review titles, IDs, membership changes and any categories to create before confirming. Organization never starts translation. Folder-managed categories are read-only. An addition that would trigger automatic translation on the category or its parent is blocked.
+
+Adding a paper keeps its other categories. Moving removes only the specified direct membership. A paper still in a child category remains visible in its parent. Renaming, changing a parent and deleting an empty category each require a separate preview and confirmation. Refresh before editing after a conflict with another window.
+
+If submission stops, completed changes remain. Check uncertain outcomes before taking further action. Do not resend the batch. After an interrupted structural change, reopening the same library checks the confirmed scope and pauses further category writes on conflict. To undo confirmed additions, ask to remove just those memberships and review the reverse plan before confirming.
+
 ### Let an agent select pages and queue them after your review
 
 With `paper-research`, try: “Translate the main text and proofs in these two papers. Skip references-only pages and submission checklists. Add at most 15 new pages. Show me the plan first.” You can also specify nonconsecutive pages. Count from the first page of the PDF, not the printed page numbers. Even a single paper gets a preview. Asking for a plan or a progress update alone never submits work.

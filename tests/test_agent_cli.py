@@ -105,6 +105,8 @@ class Sandbox(unittest.TestCase):
             fields = {'code', 'message', 'retryable', 'id'}
             if args and args[0] == 'translate-batch' and '--submit' in args:
                 fields.update(('items', 'queued_new_pages', 'reserved_new_pages'))
+            if args and args[0] == 'category-batch' and '--submit' in args:
+                fields.update(('create', 'items', 'structure'))
             self.assertLessEqual(detail.keys(), fields)
             return detail
         self.assertEqual(set(result), {'v', 'ok', 'data', 'warnings'})

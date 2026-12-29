@@ -143,8 +143,8 @@
     }
   }
   L.catMenuItems = function (id, where) {
-    const it = L.byId(id), cats = L.cats();
-    const rows = cats.map((c) => ({ label: c, icon: L.catIcon ? L.catIcon(c) : "tag", kbd: (it.tags || []).includes(c) ? "✓" : "", fn: () => L.toggleInCat(id, c) }));
+    const tags = L.byId(id).tags || [], cats = L.cats();
+    const rows = cats.map((c) => ({ label: c, icon: L.catIcon ? L.catIcon(c) : "tag", kbd: tags.includes(c) ? "✓" : "", fn: () => L.toggleInCat(id, c, tags) }));
     return rows.concat(rows.length ? ["-"] : [], [{ label: PR.t("新建分类并放进去…"), icon: "plus", fn: () => startAdd(id, where) }]);
   };
 
@@ -279,7 +279,7 @@
     e.preventDefault();
     row.classList.add("drop");
   });
-  side.addEventListener("drop", (e) => {
+  side.addEventListener("drop", async (e) => {
     if (dragCat) {
       const row = e.target.closest(".srow[data-cat]:not([data-pinrow])");
       const moving = dragCat;
@@ -307,8 +307,10 @@
     else {
       const add = its.filter((i) => !(i.tags || []).includes(c));
       const name = PR.esc(T.label(c));
-      if (add.length) { L.patchMany(add.map((i) => [i.id, { tags: (i.tags || []).concat(c) }])); PR.toast(n > 1 ? PR.t("已把 {n} 篇放进“{name}”", { n, name }) : PR.t("已放进“{name}”", { name })); }
-      else PR.toast(PR.t("已经在“{name}”里了", { name }));
+      if (!add.length) return PR.toast(PR.t("已经在“{name}”里了", { name }));
+      if (await L.patchMany(add.map((i) => [i.id, { tags: (i.tags || []).concat(c) }]))) {
+        PR.toast(n > 1 ? PR.t("已把 {n} 篇放进“{name}”", { n, name }) : PR.t("已放进“{name}”", { name }));
+      }
     }
   });
 })(window.PR);

@@ -197,7 +197,7 @@
         }
         const paperId = s.paperId, hadPath = Boolean(s.path);
         closeDlg();
-        await L.addCat(full, paperId);
+        if (!await L.addCat(full, paperId)) return;
         if (!paperId) { L.tag = full; L.view = "all"; L.render(); }
         if (hadPath || s.auto) await L.load();
       } catch (err) {

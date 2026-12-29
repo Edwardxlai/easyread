@@ -4,14 +4,64 @@
   "use strict";
   const L = PR.lib, T = PR.catTree;
 
-  L.side = Object.assign({ cats: [], hidden: [], pinned: [], collapsed: [], expanded: [] }, PR.ls.get("easyread-lib-side", {}));
-  const fixLists = () => ["collapsed", "expanded"].forEach((k) => { if (!Array.isArray(L.side[k])) L.side[k] = []; });
-  fixLists();
-  L.saveSide = function () {
-    PR.ls.set("easyread-lib-side", L.side);
-    PR.savePrefs("library", { cats: L.side.cats, hidden: L.side.hidden, pinned: L.side.pinned, collapsed: L.side.collapsed, expanded: L.side.expanded });
+  const sideFields = ["cats", "hidden", "pinned", "collapsed", "expanded"];
+  const sidebar = (data) => Object.fromEntries(sideFields.map(k => [k, Array.isArray(data?.[k]) ? data[k] : []]));
+  L.side = sidebar(PR.ls.get("easyread-lib-side", {}));
+  let revision = null, moves = [], pending = 0, lastSave = Promise.resolve();
+  L.sideEpoch = 0;
+  L.categoryMoveCount = () => moves.length;
+  L.currentCategory = function (tag, offset) {
+    if (!tag) return null;
+    if (Number.isInteger(offset) && offset >= 0) {
+      for (const { from, to } of moves.slice(offset)) {
+        if (T.under(tag, from)) tag = to ? T.move(tag, from, to) : null;
+        if (!tag) return null;
+      }
+    }
+    return L.cats().includes(tag) ? tag : null;
   };
-  L.useServerSide = (p) => { if (p && p.library) { Object.assign(L.side, p.library); fixLists(); PR.ls.set("easyread-lib-side", L.side); L.render(); } };
+  L.useServerSide = function (data, epoch) {
+    // A poll started before a save must not restore its old sidebar or revision.
+    if (pending || epoch !== L.sideEpoch || !data.library_revision) return false;
+    const changed = revision !== data.library_revision, offset = moves.length;
+    if (changed) {
+      revision = data.library_revision;
+      L.side = sidebar(data.library);
+      moves = data.library.category_moves || [];
+      PR.ls.set("easyread-lib-side", L.side);
+    }
+    const oldTag = L.tag;
+    L.tag = L.currentCategory(oldTag, offset);
+    return changed || oldTag !== L.tag;
+  };
+
+  function reportError(e) {
+    PR.toast(e.message === "VERSION_CONFLICT" ? PR.t("分类已变化，正在刷新，请稍后重试") : PR.t("保存失败：{msg}", { msg: PR.esc(e.message) }));
+  }
+  L.saveSide = function () {
+    const library = sidebar(L.side);
+    L.render();
+    pending++;
+    // Serialize rapid edits. A failed save invalidates all snapshots based on it.
+    lastSave = lastSave.then(async () => {
+      try {
+        if (!revision) return false;
+        const saved = await PR.api("/api/prefs", { method: "POST", body: { library, if_library_revision: revision } });
+        revision = saved.library_revision;
+        PR.ls.set("easyread-lib-side", library);
+        return true;
+      } catch (e) {
+        revision = null;
+        reportError(e);
+        return false;
+      } finally {
+        L.sideEpoch++;
+        pending--;
+        if (!pending && !revision) await L.load();
+      }
+    });
+    return lastSave;
+  };
 
   L.cats = function () {
     const out = L.side.cats.slice();
@@ -28,14 +78,39 @@
   L.isPinned = (key) => L.side.pinned.includes(key);
   L.togglePin = (key) => {
     L.side.pinned = L.isPinned(key) ? L.side.pinned.filter((k) => k !== key) : [key].concat(L.side.pinned);
-    L.saveSide(); L.render();
+    return L.saveSide();
   };
 
-  async function patchMany(changes) {
+  async function staleCategory() {
+    reportError(new Error("VERSION_CONFLICT"));
+    await L.load();
+    return false;
+  }
+
+  async function patchMany(changes, saveSide = false, moveSelection) {
+    // Capture every precondition before any optimistic change, poll or network wait.
+    const writes = changes.map(([id, f]) => [id, f.tags ? { ...f, if_tags: L.byId(id)?.tags } : f]);
+    if (saveSide && !await L.saveSide()) return false;
+    const base = revision;
+    if (!base && writes.some(([, f]) => f.tags)) return staleCategory();
+    if (moveSelection && L.tag) L.tag = moveSelection(L.tag);
     changes.forEach(([id, f]) => Object.assign(L.byId(id) || {}, f));
     L.render();
-    for (const [id, f] of changes) await PR.api("/api/p/" + id + "/item", { method: "POST", body: f }).catch((e) => PR.toast(PR.t("保存失败：{msg}", { msg: PR.esc(e.message) })));
-    L.load();
+    for (const [id, f] of writes) {
+      try {
+        const body = f.tags ? { ...f, if_library_revision: base } : f;
+        await PR.api("/api/p/" + id + "/item", { method: "POST", body });
+      } catch (e) {
+        reportError(e);
+        if (f.tags) {
+          revision = null;
+          await L.load();
+          return false;
+        }
+      }
+    }
+    if (writes.length) L.load();
+    return true;
   }
   L.patchMany = patchMany;
 
@@ -49,10 +124,8 @@
       L.side.expanded = L.side.expanded.concat(par);
       L.side.collapsed = L.side.collapsed.filter((x) => x !== par);
     }
-    L.saveSide();
     const add = [].concat(paperId || []).map(L.byId).filter((it) => it && !(it.tags || []).includes(name));
-    if (add.length) return patchMany(add.map((it) => [it.id, { tags: (it.tags || []).concat(name) }]));
-    L.render();
+    return patchMany(add.map((it) => [it.id, { tags: (it.tags || []).concat(name) }]), true);
   };
 
   L.renameCat = async function (from, to) {
@@ -69,7 +142,10 @@
       PR.toast(PR.t("已经有叫“{name}”的分类", { name: PR.esc(T.label(conflict)) }));
       return L.render();
     }
+    const base = revision;
+    if (!cats.includes(from)) return staleCategory();
     if (L.hasFolderUnder?.(from) && !(await L.moveFolderCategories(from, to))) return;
+    if (base !== revision) return staleCategory();
     const mv = (c) => T.move(c, from, to);
     const mvKey = (k) => (k.startsWith("c:") ? "c:" + mv(k.slice(2)) : k);
     L.side.cats = T.ordered(cats.map(mv));
@@ -82,44 +158,49 @@
       L.side.expanded = L.side.expanded.concat(newParent);
       L.side.collapsed = L.side.collapsed.filter((x) => x !== newParent);
     }
-    if (L.tag && T.under(L.tag, from)) L.tag = mv(L.tag);
-    L.saveSide();
-    patchMany(L.items.filter((i) => L.inCat(i, from)).map((i) => [i.id, { tags: Array.from(new Set(i.tags.map(mv))) }]));
+    const changes = L.items.filter((i) => L.inCat(i, from)).map((i) => [i.id, { tags: Array.from(new Set(i.tags.map(mv))) }]);
+    return patchMany(changes, true, mv);
   };
 
   L.deleteCat = async function (name, at) {
     const subCount = T.children(L.cats(), name).length;
-    const n = L.items.filter((i) => L.inCat(i, name)).length;
+    const members = () => L.items.filter((i) => L.inCat(i, name)).map(i => [i.id, i.tags]);
+    const base = revision, original = members(), n = original.length;
+    const stale = () => base !== revision || JSON.stringify(original) !== JSON.stringify(members());
     let body = "";
     if (subCount && n) body = PR.t("里面的 {sub} 个子分类会一起移除；{n} 篇论文不会删，只是不再属于这些分类。", { sub: subCount, n });
     else if (subCount) body = PR.t("里面的 {sub} 个子分类会一起移除，论文不会被删除。", { sub: subCount });
     else if (n) body = PR.t("里面的 {n} 篇论文不会删，只是不再属于这个分类。", { n });
     if (!(await PR.confirm({ title: PR.t("删除分类“{name}”？", { name: T.label(name) }), body, ok: PR.t("删除"), danger: true, at }))) return;
-    if (L.hasFolderUnder?.(name) && !(await L.moveFolderCategories(name, null))) return;
+    if (stale()) return staleCategory();
+    if (L.hasFolderUnder?.(name)) {
+      if (!await L.moveFolderCategories(name, null)) return;
+      if (stale()) return staleCategory();
+    }
     L.side.cats = L.cats().filter((c) => !T.under(c, name));
     L.side.pinned = L.side.pinned.filter((k) => !(k.startsWith("c:") && T.under(k.slice(2), name)));
     L.side.hidden = L.side.hidden.filter((k) => !(k.startsWith("c:") && T.under(k.slice(2), name)));
     L.side.collapsed = L.side.collapsed.filter((c) => !T.under(c, name));
     L.side.expanded = L.side.expanded.filter((c) => !T.under(c, name));
-    if (L.tag && T.under(L.tag, name)) L.tag = null;
-    L.saveSide();
-    patchMany(L.items.filter((i) => L.inCat(i, name)).map((i) => [i.id, { tags: i.tags.filter((t) => !T.under(t, name)) }]));
+    const changes = original.map(([id, tags]) => [id, { tags: tags.filter((t) => !T.under(t, name)) }]);
+    return patchMany(changes, true, tag => T.under(tag, name) ? null : tag);
   };
 
-  L.toggleInCat = function (id, name) {
+  L.toggleInCat = function (id, name, menuTags) {
     const it = L.byId(id);
     if (!it) return;
+    if (menuTags && (JSON.stringify(menuTags) !== JSON.stringify(it.tags) || !L.cats().includes(name))) return staleCategory();
     const has = (it.tags || []).includes(name);
-    patchMany([[id, { tags: has ? it.tags.filter((t) => t !== name) : (it.tags || []).concat(name) }]]);
+    return patchMany([[id, { tags: has ? it.tags.filter((t) => t !== name) : (it.tags || []).concat(name) }]]);
   };
   L.setHidden = function (view, hide) {
     L.side.hidden = hide ? Array.from(new Set(L.side.hidden.concat(view))) : L.side.hidden.filter((v) => v !== view);
     if (hide && L.view === view) L.view = "all";
-    L.saveSide(); L.render();
+    return L.saveSide();
   };
   L.moveCat = function (name, d) {
     L.side.cats = T.shift(L.cats(), name, d);
-    L.saveSide(); L.render();
+    return L.saveSide();
   };
   L.placeCat = async function (c, target, where) {
     if (!c || !target || c === target || !["before", "after", "inside"].includes(where)) return;
@@ -133,17 +214,14 @@
     if (T.parent(c) !== targetParent) {
       const dest = targetParent ? T.make(targetParent, T.leaf(c)) : T.clean(T.leaf(c));
       if (!dest || dest === c) return;
-      await L.renameCat(c, dest);
-      if (L.cats().includes(dest)) {
+      if (await L.renameCat(c, dest)) {
         L.side.cats = T.place(L.cats(), dest, target, where);
-        L.saveSide();
-        L.render();
+        return L.saveSide();
       }
       return;
     }
     L.side.cats = T.place(L.cats(), c, target, where);
-    L.saveSide();
-    L.render();
+    return L.saveSide();
   };
   L.isOpen = (c) => L.side.expanded.includes(c);
   const setOpen = (c, open) => {
@@ -152,6 +230,6 @@
   };
   L.toggleFold = function (c) {
     setOpen(c, !L.isOpen(c));
-    L.saveSide(); L.render();
+    return L.saveSide();
   };
 })(window.PR);

@@ -150,6 +150,7 @@ class Migration:
 
     def _save_cats(self, cats: list[str]):
         """侧栏的分类顺序：原来的在前，新的按来源里的顺序接在后面（空分类也建出来）。"""
-        lib = prefs.load().get("library") or {}
-        old = lib.get("cats") or []
-        prefs.save({"library": {"cats": old + [c for c in cats if c not in old]}})
+        with prefs.lock:
+            lib = prefs.load().get("library") or {}
+            old = lib.get("cats") or []
+            prefs.save({"library": {"cats": old + [c for c in cats if c not in old]}})

@@ -59,18 +59,20 @@
   };
 
   /* ---------- 批量操作 ---------- */
-  function setTags(fn) {
+  async function setTags(fn) {
     const changes = pickedItems().map((i) => [i, fn(i.tags || [])]).filter(([i, tags]) => tags.join("\n") !== (i.tags || []).join("\n"));
-    if (changes.length) L.patchMany(changes.map(([i, tags]) => [i.id, { tags }]));
+    if (changes.length && !await L.patchMany(changes.map(([i, tags]) => [i.id, { tags }]))) return null;
     return changes.length;
   }
-  function addTo(name) {
-    const n = setTags((tags) => (tags.includes(name) ? tags : tags.concat(name)));
+  async function addTo(name) {
+    const n = await setTags((tags) => (tags.includes(name) ? tags : tags.concat(name)));
+    if (n === null) return;
     const label = PR.esc(PR.catTree.label(name));
     PR.toast(n ? PR.t("已把 {n} 篇放进“{name}”", { n, name: label }) : PR.t("都已经在“{name}”里了", { name: label }));
   }
-  function removeFrom(name) {
-    const n = setTags((tags) => tags.filter((t) => !PR.catTree.under(t, name)));  // 连同它的子分类
+  async function removeFrom(name) {
+    const n = await setTags((tags) => tags.filter((t) => !PR.catTree.under(t, name)));  // 连同它的子分类
+    if (n === null) return;
     PR.toast(PR.t("已把 {n} 篇移出“{name}”", { n, name: PR.esc(PR.catTree.label(name)) }));
     if (name === L.tag) L.endPick();  // 勾着的都不在当前列表了，留着勾选只会让人找不着
   }
@@ -78,8 +80,7 @@
     if (L.openFolderDialog) return L.openFolderDialog({ mode: "create", paperId: Array.from(L.picked) });
     const name = ((await PR.promptText({ title: PR.t("新建分类"), placeholder: PR.t("新分类名称"), ok: PR.t("建好放进去"), max: 30 })) || "").trim().slice(0, 30);
     if (!name) return;
-    L.addCat(name);
-    then(name);
+    if (await L.addCat(name)) then(name);
   }
 
   const setFields = (fields, msg) => () => {

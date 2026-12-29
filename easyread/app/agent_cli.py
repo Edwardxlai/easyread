@@ -12,7 +12,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from . import agent_projection as view, cli, config
-from . import agent_batch, agent_discussion, agent_page_map, agent_progress, agent_reads
+from . import agent_batch, agent_categories, agent_discussion, agent_page_map, agent_progress, agent_reads
 from .agent_protocol import ERRORS, SUMMARY, Failure
 from ..library.library import Library
 from ..library.store import DataReadError, read_json
@@ -40,6 +40,25 @@ OPERATIONS = {
                  '--if-revision': '64 lowercase hex, reuse revision across the entire map',
                  'returns': 'page_count, references_page, revision, items (physical page, text_state, char_count, '
                             'head, tail, headings), next_offset; 16000 compact JSON code points; not a write guard'},
+    'categories': {'--private': 'required for every page after authorization, including separate permission for full tree',
+                   '--tree': 'show direct and deduplicated subtree counts, linked, auto_translate and writable',
+                   '--path': 'only with --tree, restrict to this exact path and necessary ancestors',
+                   '--paper': '[0-9a-f]{12}, direct memberships and membership_revision',
+                   '--members': 'exact category path, direct members by default',
+                   '--include-children': 'only with --members', '--uncategorized': 'PDFs with no direct memberships',
+                   '--offset': '>=0, default 0', '--limit': '1..100, default 30',
+                   '--if-revision': '64 lowercase hex selection revision, required with nonzero offset',
+                   'scope': 'choose one of tree, paper, members or uncategorized, requires running same-library server'},
+    'category-batch': {'--private': 'required for both modes after authorization, requires running same-library server',
+                       '--dry-run': 'read-only preview, inspect ready, revision, create and items before confirmation',
+                       '--submit': 'once after explicit confirmation of the exact preview, same stdin, no retry or rollback',
+                       '--if-revision': 'required only for --submit, 64 lowercase hex plan revision from a ready preview',
+                       'stdin': 'one UTF-8 JSON object (<=256 KiB), v=1, create (up to 20 ordered paths), '
+                                'items (up to 50 PDFs) with id, membership_revision, add and/or remove path arrays',
+                       'structure': 'separate v=1 object with action rename, reparent or delete-empty, path and full '
+                                    'target path (omit target for delete-empty)',
+                       'receipts': 'applied, unchanged, rejected, unknown or not_submitted in create, items or structure. '
+                                   'Inspect partial receipts in error and verify unknown results by reading before further action'},
     'translate-batch': {'--dry-run': 'read-only preflight; no queue or network',
                         '--submit': 'instead of --dry-run, once after explicit user confirmation; same stdin; '
                                     'requires compatible running server for the same library; no retries or rollback',
@@ -78,22 +97,32 @@ def parse(argv):
         raise Failure('INVALID_INPUT')
     op = argv[0]
     parser = Parser(add_help=False, allow_abbrev=False)
-    if op not in ('list', 'translate-batch'):
+    if op not in ('list', 'translate-batch', 'categories', 'category-batch'):
         parser.add_argument('source' if op == 'import' else 'id')
-    if op in ('list', 'read', 'page-map'):
+    if op in ('list', 'read', 'page-map', 'categories'):
         parser.add_argument('--offset', type=int, default=0)
-        parser.add_argument('--limit', type=int, default=30 if op == 'list' else 20)
-    if op in ('status', 'read', 'discuss', 'page-map', 'translate-batch'):
+        parser.add_argument('--limit', type=int, default=30 if op in ('list', 'categories') else 20)
+    if op in ('status', 'read', 'discuss', 'page-map', 'translate-batch', 'categories', 'category-batch'):
         options = [arg.partition('=')[0] for arg in argv[1:] if arg.startswith('--')]
         if len(set(options)) != len(options):
             raise Failure('INVALID_INPUT')
-    if op == 'translate-batch':
+    if op in ('translate-batch', 'category-batch'):
         mode = parser.add_mutually_exclusive_group(required=True)
         mode.add_argument('--dry-run', action='store_true')
         mode.add_argument('--submit', action='store_true')
         parser.add_argument('--if-revision')
-    if op == 'page-map':
+    if op in ('page-map', 'categories'):
         parser.add_argument('--if-revision')
+    if op in ('categories', 'category-batch'):
+        parser.add_argument('--private', action='store_true')
+    if op == 'categories':
+        mode = parser.add_mutually_exclusive_group(required=True)
+        mode.add_argument('--tree', action='store_true')
+        mode.add_argument('--paper')
+        mode.add_argument('--members')
+        mode.add_argument('--uncategorized', action='store_true')
+        parser.add_argument('--path')
+        parser.add_argument('--include-children', action='store_true')
     if op == 'status':
         parser.add_argument('--progress', action='store_true')
     if op == 'read':
@@ -113,7 +142,9 @@ def parse(argv):
     args = parser.parse_args(argv[1:])
     if hasattr(args, 'id') and not view.ID.fullmatch(args.id):
         raise Failure('INVALID_INPUT')
-    if op == 'translate-batch':
+    if op in ('categories', 'category-batch'):
+        agent_reads.authorize(True, args.private)
+    if op in ('translate-batch', 'category-batch'):
         agent_batch.require(args.submit == (args.if_revision is not None))
         if args.submit:
             agent_batch.revision(args.if_revision)
@@ -275,9 +306,12 @@ def dispatch(argv, warnings):
         return {'operations': OPERATIONS if len(argv) == 1 else {argv[0]: OPERATIONS[argv[0]]},
                 'capabilities': {'consistent_reads': True, 'scoped_reads': agent_reads.SCOPED,
                                  'guarded_discussions': agent_discussion.ACTIONS,
-                                 'translation_progress': True, 'page_map': True, 'translation_batch': True},
+                                 'translation_progress': True, 'page_map': True, 'translation_batch': True,
+                                 'category_reads': agent_categories.READS, 'category_actions': agent_categories.ACTIONS},
                 'exit_codes': {k: v[0] for k, v in ERRORS.items()}}
     op, args = parse(argv)
+    if op in ('categories', 'category-batch'):
+        return agent_categories.run(op, args)
     if op == 'translate-batch':
         return agent_batch.run(args, verified_server)
     if op == 'import':

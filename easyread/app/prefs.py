@@ -4,8 +4,15 @@
 """
 from __future__ import annotations
 
+import hashlib
+import json
+import threading
+
 from . import config
-from ..library.store import read_json, write_json_atomic
+from ..library.store import VersionConflict, read_json, write_json_atomic
+
+lock = threading.RLock()
+SIDE_FIELDS = ("cats", "hidden", "pinned", "collapsed", "expanded")
 
 ALLOWED = {"reader", "keys", "ui", "library", "import"}  # ui：功能开关 features、快捷键总开关 keys_on
 
@@ -16,13 +23,48 @@ def path():
 
 
 def load() -> dict:
-    return read_json(path(), {}) or {}
-
-
-def save(patch: dict) -> dict:
-    data = load()
-    for k, v in (patch or {}).items():
-        if k in ALLOWED and isinstance(v, dict):
-            data[k] = {**(data.get(k) or {}), **v}
-    write_json_atomic(path(), data)
+    data = read_json(path(), {}, strict=True)
+    if not isinstance(data, dict) or not isinstance(data.get("library", {}), dict):
+        raise ValueError("Invalid preferences")
     return data
+
+
+def save(patch: dict, *, web=False) -> dict:
+    with lock:
+        data = load()
+        if web and "library" in patch:
+            check_library_revision(patch, data)
+            side = patch["library"]
+            if not isinstance(side, dict) or "category_moves" in side:
+                raise ValueError("Invalid sidebar preferences")
+            for key in SIDE_FIELDS:
+                values = side.get(key, [])
+                if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+                    raise ValueError("Invalid sidebar preferences")
+        for k, v in (patch or {}).items():
+            if k in ALLOWED and isinstance(v, dict):
+                data[k] = {**data.get(k, {}), **v}
+        write_json_atomic(path(), data)
+        return data
+
+
+def library_state(data: dict) -> dict:
+    library = data.get("library", {})
+    side = {k: library.get(k, []) for k in (*SIDE_FIELDS, "category_moves")}
+    revision = hashlib.sha256(json.dumps(side, sort_keys=True).encode()).hexdigest()
+    return {"library": side, "library_revision": revision}
+
+
+def web_prefs(data: dict) -> dict:
+    return {**data, "library_revision": library_state(data)["library_revision"]}
+
+
+def check_library_revision(body: dict, data: dict) -> None:
+    if body.get("if_library_revision") != library_state(data)["library_revision"]:
+        raise VersionConflict()
+
+
+def save_web(patch: dict) -> dict:
+    if not isinstance(patch, dict):
+        raise ValueError("Invalid preferences")
+    return web_prefs(save(patch, web=True))

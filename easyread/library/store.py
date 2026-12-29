@@ -11,9 +11,10 @@ from __future__ import annotations
 import json
 import math
 import os
+import threading
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -21,10 +22,17 @@ from .fs_retry import retry_write
 from .glossary import valid_entries
 
 SCHEMA = 2
+# Lock order for category plans: FolderWatch.lock -> prefs.lock -> item_lock -> dir_lock.
+item_lock = threading.RLock()
 
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="milliseconds")
+
+
+class VersionConflict(ValueError):
+    def __init__(self):
+        super().__init__("VERSION_CONFLICT")
 
 
 class DataReadError(ValueError):
@@ -289,13 +297,13 @@ class Workspace:
 
     def update(self, name: str, fn):
         """在锁内读-改-写一个翻译方的文件（paper / discussion / job / item）。"""
-        with dir_lock(self.root):
+        with item_lock if name == "item" else nullcontext(), dir_lock(self.root):
             data = self.load(name)
             result = fn(data)
             write_json_atomic(self.root / f"{name}.json", data)
             return result
 
-    def patch_item(self, fields: dict) -> dict:
+    def patch_item(self, fields: dict, *, added_tags: set[str] | None = None) -> dict:
         allowed = {"tags", "status", "starred", "rating", "last_opened", "meta_override", "archived", "ai_indexed"}
         if "ai_indexed" in fields and type(fields["ai_indexed"]) is not bool:
             raise ValueError("ai_indexed must be boolean")
@@ -305,11 +313,16 @@ class Workspace:
             raise ValueError("Invalid category")
 
         def apply(item):
+            before = item.get("tags", [])
+            if "if_tags" in fields and fields["if_tags"] != before:
+                raise VersionConflict()
             for k, v in fields.items():
                 if k in allowed:
                     item[k] = v
             if category and category not in item.get("tags", []):
                 item["tags"] = [*item.get("tags", []), category]
+            if added_tags is not None and (category or "tags" in fields):
+                added_tags.update(set(item.get("tags", [])) - set(before))
             item["updated"] = now_iso()
             return item
         return self.update("item", apply)
