@@ -111,7 +111,10 @@ def preflight(plan):
             checks.append((ws, before, maps.page_count(paper), item['map_revision']))
             reports.append(report)
             requests.append(request)
-            remaining -= len(request['target_pages'] or [])
+            # Only expanded targets can be counted. An unresolved selector blocks
+            # the whole plan, with unknown total and no revision.
+            if request['target_pages'] is not None:
+                remaining -= len(request['target_pages'])
         if cfg == config.load() and all(versions(ws) == before and maps.map_revision(ws, count) == rev
                                         for ws, before, count, rev in checks):
             break

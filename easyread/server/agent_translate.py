@@ -27,23 +27,16 @@ def _request(handler):
     return body
 
 
-def admit(app, pid, body):
-    ws = maps.workspace(app.lib.root, pid)
-    batch.versions(ws)  # Reject special files before Jobs loads paper and job.
-    target = langs.of_paper(view.paper_for(ws)['meta'], config.load())
+def _verify(ws, job, target, body):
+    # Jobs.lock -> workspace write lock. Do not acquire either lock again.
+    if view.obj(job).get('state') in view.ACTIVE:
+        raise Failure('BUSY')
+    paper = view.paper_for(ws)
     selector = dict(pages=body['target_pages'], map_revision=body['map_revision'])
-
-    def check(job):
-        # Jobs.lock -> workspace write lock. Do not acquire either lock again.
-        if view.obj(job).get('state') in view.ACTIVE:
-            raise Failure('BUSY')
-        paper = view.paper_for(ws)
-        report, current, language = batch.evaluate(ws, paper, job, config.load(), selector,
-                                                   batch.MAX_PAGES, batch.versions(ws))
-        if report['state'] != 'ready' or current != body or target != language:
-            raise Failure('VERSION_CONFLICT')
-
-    app.jobs.enqueue(ws, pages=body['new_pages'], target=target, cap_check=True, agent_check=check)
+    report, current, language = batch.evaluate(ws, paper, job, config.load(), selector,
+                                               batch.MAX_PAGES, batch.versions(ws))
+    if report['state'] != 'ready' or current != body or target != language:
+        raise Failure('VERSION_CONFLICT')
 
 
 def handle(handler, pid):
@@ -51,13 +44,25 @@ def handle(handler, pid):
     app = handler.app
     if handler.headers.get('X-Token') != app.token:
         return handler._json(403, dict(id=pid, state='rejected', code='SERVER_UNAVAILABLE'))
+    entered = validated = False
     try:
         body = _request(handler)
         with app.location.request('POST', handler.path):
-            admit(app, pid, body)
-    except Failure as exc:
-        # Only explicit pre-write failures are safe to describe as rejected.
-        return handler._json(409, dict(id=pid, state='rejected', code=exc.error['code']))
-    except Exception:
-        return handler._json(500, dict(id=pid, state='unknown', code='OUTCOME_UNKNOWN'))
+            entered = True
+            ws = maps.workspace(app.lib.root, pid)
+            batch.versions(ws)  # Reject special files before Jobs loads paper and job.
+            target = langs.of_paper(view.paper_for(ws)['meta'], config.load())
+
+            def check(job):
+                nonlocal validated
+                _verify(ws, job, target, body)
+                validated = True
+
+            app.jobs.enqueue(ws, pages=body['new_pages'], target=target, cap_check=True, agent_check=check)
+    except Exception as exc:
+        # After the callback even a familiar error may follow persistence.
+        if validated or not isinstance(exc, (Failure, ValueError)):
+            return handler._json(500, dict(id=pid, state='unknown', code='OUTCOME_UNKNOWN'))
+        code = exc.error['code'] if isinstance(exc, Failure) else ('UNSUPPORTED_DATA' if entered else 'BUSY')
+        return handler._json(409, dict(id=pid, state='rejected', code=code))
     return handler._json(200, dict(id=pid, state='queued'))

@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from email.message import Message
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tests.test_agent_batch import BatchSandbox, PID, save, snapshot
 
@@ -124,6 +124,18 @@ class Admission(BatchSandbox):
         self.assertNotEqual(self.post(length=262145)[0], 200)
         self.assertEqual(snapshot(self.home), before)
         self.assertTrue(self.jobs.bulk.empty())
+
+    def test_unreadable_job_before_write_is_definite_rejection(self):
+        (self.ws / 'job.json').write_bytes(b'{"state":"done","state":"queued"}')
+        before = snapshot(self.home)
+        self.assertEqual(self.post(), (409, dict(id=PID, state='rejected', code='UNSUPPORTED_DATA')))
+        self.assertEqual(snapshot(self.home), before)
+        self.assertTrue(self.jobs.bulk.empty())
+
+    def test_migration_before_write_is_definite_rejection(self):
+        self.app.location.request = Mock(side_effect=ValueError('moving'))
+        self.assertEqual(self.post(), (409, dict(id=PID, state='rejected', code='BUSY')))
+        self.assertFalse((self.ws / 'job.json').exists())
 
     def test_after_write_error_not_labeled_rejected(self):
         with patch.object(self.jobs.bulk, 'put', side_effect=ValueError('PRIVATE-NOTE-AND-KEY')):
