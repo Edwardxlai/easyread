@@ -245,6 +245,7 @@ class Jobs:
                 tracker.close()
 
     def _run_bulk(self, ws: Workspace, job: dict, cancel: threading.Event):
+        # Preserve the 3-argument _run_bulk signature used by existing tests and callers.
         with self.lock:
             tracker = self._trackers.get(ws.id) if self.cancels.get(ws.id) is cancel else None
         if job.get("type") == "figure-images":
@@ -274,6 +275,8 @@ class Jobs:
             self._finish(ws, tracker, "done", message=tr("已导入（没有可用的模型，先放原页）") if read else tr("已导入（未开启自动翻译）") if job.get("translate") else tr("已导入"))
             return
         paper = ws.load("paper")
+        if tracker is not None:
+            tracker.refresh_pages(paper)
         all_pages = [p["n"] for p in paper["meta"]["pages"]]
         tl = paper.get("translation", {})
         # 只读原文：跳过已经整理过（或已经译过）的页；翻译：跳过已经有译文的页，只有原文的页会补译文

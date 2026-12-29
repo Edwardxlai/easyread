@@ -1,6 +1,7 @@
 """Component tests for translation pipeline progress hooks, model waits, and error isolation."""
 import json
 import re
+import shutil
 import tempfile
 import threading
 import unittest
@@ -12,7 +13,26 @@ from easyread.engines.timing import Timeline
 from easyread.library.store import Workspace, write_json_atomic
 from easyread.translate import consistency, figure_images, page_check, progress, sentence_repair, translate
 from tests.engines.test_image_edit import png
-from tests.server.test_translation_progress import FakeClock
+
+
+class FakeClock:
+    def __init__(self, wall=1_700_000_000.0, mono=100.0):
+        self._lock = threading.Lock()
+        self.wall = wall
+        self.mono = mono
+
+    def advance(self, seconds):
+        with self._lock:
+            self.mono += seconds
+            self.wall += seconds
+
+    def get_wall(self):
+        with self._lock:
+            return self.wall
+
+    def get_mono(self):
+        with self._lock:
+            return self.mono
 
 
 def make_paper_ws(n_pages: int) -> Workspace:
@@ -37,7 +57,7 @@ class TranslationPipelineProgressTest(unittest.TestCase):
     def setUp(self):
         self.clock = FakeClock()
         self.ws = make_paper_ws(4)
-        self.addCleanup(lambda: __import__("shutil").rmtree(self.ws.root, ignore_errors=True))
+        self.addCleanup(shutil.rmtree, self.ws.root, True)
         self.cfg = {"engine": "openai", "batch_pages": 2, "concurrency": 2, "openai": {"vision": False}}
         self.patches = [
             patch("easyread.translate.translate.netcheck.problem", return_value=""),
@@ -74,9 +94,16 @@ class TranslationPipelineProgressTest(unittest.TestCase):
         release_b2 = threading.Event()
         b2_repair_entered = threading.Event()
         release_b2_repair = threading.Event()
+        b2_saved = threading.Event()
         release_b1 = threading.Event()
         observed = {}
         calls = []
+
+        def report(done, total, msg):
+            if done == 2:
+                tracker.flush()
+                observed["after_b2_saved"] = self.current_tp()
+                b2_saved.set()
 
         def fake_run(cfg, prompt, cwd, images, cancel, m):
             if "p3-1" in prompt:
@@ -112,14 +139,7 @@ class TranslationPipelineProgressTest(unittest.TestCase):
             self.assertTrue(b2_repair_entered.wait(5))
             self.clock.advance(10)
             release_b2_repair.set()
-            # Wait until batch [3, 4] has saved and cleared from active_pages while batch [1, 2] still waits.
-            deadline = __import__("time").monotonic() + 5
-            while __import__("time").monotonic() < deadline:
-                tp = self.current_tp()
-                if tp["active_pages"] == [1, 2] and tp["last_progress_at"] is not None:
-                    observed["after_b2_saved"] = tp
-                    break
-                __import__("time").sleep(0.01)
+            self.assertTrue(b2_saved.wait(5))
             self.clock.advance(5)
             release_b1.set()
 
@@ -128,7 +148,7 @@ class TranslationPipelineProgressTest(unittest.TestCase):
         with patch.object(engines, "_run", side_effect=fake_run), \
                 patch("easyread.translate.sentence_repair.settle", return_value={}), \
                 patch("easyread.translate.consistency.check", return_value=0):
-            failed = translate.translate_pages(self.ws, self.cfg, [1, 2, 3, 4], threading.Event(), lambda *a: None, meter)
+            failed = translate.translate_pages(self.ws, self.cfg, [1, 2, 3, 4], threading.Event(), report, meter)
         thread.join(5)
 
         self.assertEqual(failed, {})
@@ -354,6 +374,17 @@ class TranslationPipelineProgressTest(unittest.TestCase):
                 patch.object(engines, "_run", side_effect=engines.Cancelled()):
             with self.assertRaises(engines.Cancelled):
                 translate.translate_pages(self.ws, cfg, [3], threading.Event(), lambda *a: None, meter)
+
+        # Non-Tracker truthy meter.progress must not raise AttributeError or trigger retries in stage(meter, "model").
+        non_tracker_meter = usage.Meter("openai")
+        non_tracker_meter.progress = object()
+        calls.clear()
+        with patch.object(engines, "_run", side_effect=fake_run), \
+                patch("easyread.translate.sentence_repair.settle", return_value={}), \
+                patch("easyread.translate.consistency.check", return_value=0):
+            failed = translate.translate_pages(self.ws, cfg, [4], threading.Event(), lambda *a: None, non_tracker_meter)
+        self.assertEqual(failed, {})
+        self.assertEqual(calls, [4])
 
 
 if __name__ == "__main__":

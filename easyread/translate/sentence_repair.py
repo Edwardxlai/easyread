@@ -220,6 +220,8 @@ def settle(ws, cfg, edges, cancel, meter, quota=""):
     paper = ws.load("paper")
     due = sorted(set(edges).intersection(paper.get("translation", {}).get("boundary_pending", [])))
     tracker = progress.of(meter)
+    if tracker is not None:
+        tracker.refresh_pages(paper)
     failed, settled = {}, {}
     changed = False
     try:

@@ -63,6 +63,8 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
         journal(ws, tr("不支持此译图方式，保留原图和文字译文"))
         return result
     paper = ws.load("paper")
+    if (tracker := run_progress.of(meter)) is not None:
+        tracker.refresh_pages(paper)
     target = langs.of_paper(paper.get("meta"), cfg)
     blocks = [b for b in paper.get("blocks", []) if b.get("type") == "figure" and b.get("page") in pages
               and (block_ids is None or b.get("id") in block_ids)]

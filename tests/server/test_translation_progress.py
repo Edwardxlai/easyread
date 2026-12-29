@@ -1,9 +1,12 @@
 """Lifecycle, clock semantics, and safe write guards for translation progress snapshots."""
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from easyread.app import agent_progress
+from easyread.app.agent_protocol import SUMMARY
 from easyread.engines.engines import Cancelled, EngineError
 from easyread.library.library import Library
 from easyread.library.store import Workspace, write_json_atomic
@@ -14,18 +17,22 @@ from tests.server.test_jobs import StopWorker
 
 class FakeClock:
     def __init__(self, wall=1_700_000_000.0, mono=100.0):
+        self._lock = threading.Lock()
         self.wall = wall
         self.mono = mono
 
     def advance(self, seconds, *, wall_delta=None):
-        self.mono += seconds
-        self.wall += seconds if wall_delta is None else wall_delta
+        with self._lock:
+            self.mono += seconds
+            self.wall += seconds if wall_delta is None else wall_delta
 
     def get_wall(self):
-        return self.wall
+        with self._lock:
+            return self.wall
 
     def get_mono(self):
-        return self.mono
+        with self._lock:
+            return self.mono
 
 
 class TranslationProgressLifecycleTest(unittest.TestCase):
@@ -34,7 +41,7 @@ class TranslationProgressLifecycleTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.lib = Library(Path(self.tmp.name))
         self.clock = FakeClock()
-        self.ws = self.make_paper("a1b2c3d4e5f6", 4)
+        self.ws = self.make_paper("a1b2c3d4e5f6", 10)
         self.patches = [
             patch("easyread.server.jobs.threading.Thread.start"),
             patch("easyread.translate.progress.time.time", side_effect=self.clock.get_wall),
@@ -253,6 +260,24 @@ class TranslationProgressLifecycleTest(unittest.TestCase):
                 self.assertTrue(tp["waiting_for_model"])
             stale_snap = dict(tp)
             tracker.update_batch(b9, pages=[9], phase="repairing")
+
+        # Out-of-range batch or boundary pages are filtered against paper.meta.pages so self-written snapshots stay valid.
+        with tracker.batch([999], phase="translating"):
+            with tracker.model_wait():
+                warnings = []
+                with patch("easyread.app.agent_progress.time.time", side_effect=self.clock.get_wall):
+                    status = agent_progress.status_with_progress(self.ws, SUMMARY, warnings)
+                self.assertEqual(warnings, [])
+                self.assertIsNotNone(status["progress"])
+                self.assertEqual((status["progress"]["active_pages"], status["progress"]["batches"]), ([], []))
+                self.assertTrue(status["progress"]["waiting_for_model"])
+        tracker.set_phase("checking_boundaries", [998, 999])
+        warnings = []
+        with patch("easyread.app.agent_progress.time.time", side_effect=self.clock.get_wall):
+            status = agent_progress.status_with_progress(self.ws, SUMMARY, warnings)
+        self.assertEqual(warnings, [])
+        self.assertEqual(status["progress"]["phase"], "checking_boundaries")
+        self.assertEqual(status["progress"]["active_pages"], [])
 
         # Out-of-order / stale seq snapshot cannot overwrite newer seq without rewriting file.
         after_batches = (job_path.stat().st_mtime_ns, job_path.read_bytes())

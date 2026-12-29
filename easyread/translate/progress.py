@@ -70,6 +70,18 @@ def _clean_pages(pages) -> list[int]:
     return sorted({p for p in (pages or ()) if type(p) is int and p > 0})
 
 
+def _paper_pages(paper: dict | None) -> set[int]:
+    if not isinstance(paper, dict):
+        return set()
+    meta = paper.get("meta")
+    if not isinstance(meta, dict):
+        return set()
+    pages = meta.get("pages")
+    if not isinstance(pages, list):
+        return set()
+    return {p.get("n") for p in pages if isinstance(p, dict) and type(p.get("n")) is int and p.get("n") > 0}
+
+
 def _elapsed_int(start: float | None, now: float) -> int | None:
     if start is None or type(start) is bool or type(now) is bool:
         return None
@@ -238,6 +250,22 @@ class Tracker:
         self._unobserved = 0
         self._last_key: tuple | None = None
         self._last_snapshot: dict | None = None
+        self._valid_pages: set[int] = set()
+        self.refresh_pages()
+
+    def refresh_pages(self, paper: dict | None = None) -> None:
+        if paper is None:
+            try:
+                paper = self.ws.load("paper")
+            except (DataReadError, OSError):
+                paper = None
+        pages = _paper_pages(paper)
+        with self._lock:
+            self._valid_pages = pages
+
+    def _filter_pages_locked(self, pages) -> list[int]:
+        clean = _clean_pages(pages)
+        return [p for p in clean if p in self._valid_pages]
 
     def _now_wall(self) -> float:
         return self._wall() if self._wall is not None else time.time()
@@ -399,12 +427,11 @@ class Tracker:
     def set_phase(self, phase: str, active_pages=(), *, publish: bool = True) -> None:
         if phase not in RUNNING_PHASES:
             return
-        clean = _clean_pages(active_pages)
         with self._lock:
             if self._closed:
                 return
             self._base_phase = phase
-            self._base_pages = clean
+            self._base_pages = self._filter_pages_locked(active_pages)
             snap, changed = self._build_locked()
         if publish and changed:
             self._publish(snap)
@@ -419,19 +446,22 @@ class Tracker:
 
     @contextmanager
     def batch(self, pages, phase: str = "translating", *, publish: bool = True):
-        clean = _clean_pages(pages)
-        if not clean or phase not in BATCH_PHASES:
+        if phase not in BATCH_PHASES:
             yield None
             return
         snap, changed = None, False
         with self._lock:
-            if self._closed:
+            clean = self._filter_pages_locked(pages)
+            if self._closed or not clean:
                 handle = None
             else:
                 handle = self._next_batch_id
                 self._next_batch_id += 1
                 self._batches[handle] = {"pages": clean, "phase": phase, "in_flight": 0}
                 snap, changed = self._build_locked()
+        if handle is None:
+            yield None
+            return
         prev = getattr(self._local, "batch_id", None)
         self._local.batch_id = handle
         if publish and changed:
@@ -446,7 +476,7 @@ class Tracker:
             self._local.batch_id = prev
             exit_snap, exit_changed = None, False
             with self._lock:
-                if handle is not None and handle in self._batches:
+                if handle in self._batches:
                     removed = self._batches.pop(handle)
                     if removed["in_flight"]:
                         self._in_flight = max(0, self._in_flight - removed["in_flight"])
@@ -458,14 +488,19 @@ class Tracker:
     def update_batch(self, handle, *, pages=None, phase: str | None = None, publish: bool = True) -> None:
         if handle is None:
             return
-        clean = _clean_pages(pages) if pages is not None else None
         with self._lock:
             if self._closed or handle not in self._batches:
                 return
             entry = self._batches[handle]
-            if clean:
-                entry["pages"] = clean
-            if phase is not None and phase in BATCH_PHASES:
+            if pages is not None:
+                clean = self._filter_pages_locked(pages)
+                if clean:
+                    entry["pages"] = clean
+                else:
+                    removed = self._batches.pop(handle)
+                    if removed["in_flight"]:
+                        self._in_flight = max(0, self._in_flight - removed["in_flight"])
+            if phase is not None and phase in BATCH_PHASES and handle in self._batches:
                 entry["phase"] = phase
             snap, changed = self._build_locked()
         if publish and changed:

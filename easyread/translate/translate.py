@@ -343,6 +343,8 @@ def translate_pages(ws: Workspace, cfg: dict, pages: list[int], cancel, report, 
         report = lambda done, total, message: original_report(done + len(blank), total + len(blank), message)
     cfg = engines.for_translation(cfg)  # 本机 CLI 不加载用户的 MCP、多余的工具定义（问 AI 不走这里）
     paper = ws.load("paper")
+    if tracker is not None:
+        tracker.refresh_pages(paper)
     total_pages = paper.get("meta", {}).get("page_count") or 0
     en_pages = set() if read else set(paper.get("translation", {}).get("en_pages", []))
     size = max(1, int(cfg.get("batch_pages") or 2))

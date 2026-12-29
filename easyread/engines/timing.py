@@ -35,7 +35,8 @@ class Timeline:
 def stage(meter, name):
     timeline = getattr(meter, "timing", None)
     tracker = getattr(meter, "progress", None) if name == "model" else None
-    with (tracker.model_wait() if tracker is not None else nullcontext()), \
+    wait = getattr(tracker, "model_wait", None)
+    with (wait() if callable(wait) else nullcontext()), \
             (timeline.stage(name) if timeline is not None else nullcontext()):
         yield
 
