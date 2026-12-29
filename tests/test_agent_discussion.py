@@ -243,6 +243,14 @@ class Suggestions(Guarded):
             self.send('suggest', caption, error='VERSION_CONFLICT')
             self.assertEqual(snapshot(self.ws), before)
 
+    def test_new_block_id_cannot_alias_a_list_field_under_an_anchored_guard(self):
+        item = self.suggest('l', 'l#0')
+        self.paper['blocks'].append(dict(id='l#0', type='para', en='collision'))
+        save(self.workspace.paper_path, self.paper)
+        before = snapshot(self.ws)
+        self.send('suggest', item, error='UNSUPPORTED_DATA')
+        self.assertEqual(snapshot(self.ws), before)
+
     def test_concurrent_identical_suggestions_append_once(self):
         item = self.suggest('t', 't#caption')
         before = snapshot(self.ws)

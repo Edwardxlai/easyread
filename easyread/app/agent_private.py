@@ -67,6 +67,8 @@ def edited_blocks(blocks, reader, scope, warnings):
     for bid in ([anchor] if anchor else blocks):
         block = blocks[bid]
         fields = [effective(field, edits, warnings) for field in editable(block)]
+        # A malformed block named e.g. "l#0" would share the same reader.edits slot.
+        view.require(all(f['key'] == bid or f['key'] not in blocks for f in fields))
         keys.update(f['key'] for f in fields)
         if scope['part'] == 'edits':
             rows.extend(dict(key=f['key'], anchor=bid, text=f['text'], stale=f['stale'])

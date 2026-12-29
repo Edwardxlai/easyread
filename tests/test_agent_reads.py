@@ -97,6 +97,18 @@ class ConsistentRead(Sandbox):
         with patch.object(store.Workspace, 'load', changing):
             self.call('read', PID, '--consistent', error='VERSION_CONFLICT')
 
+    def test_target_disappearing_during_first_consistent_read_is_a_conflict(self):
+        original = store.Workspace.load
+
+        def removed(ws, name):
+            if name == 'paper':
+                save(ws.paper_path, dict(self.paper, blocks=[]))
+            return original(ws, name)
+
+        with patch.object(store.Workspace, 'load', removed):
+            self.call('read', PID, '--consistent', '--anchor', 'p', error='VERSION_CONFLICT')
+        self.call('read', PID, '--consistent', '--anchor', 'p', error='NOT_FOUND')
+
     def test_reject_ambiguous_selectors_and_revisions_before_open(self):
         with patch.object(self.agent.config, 'load') as config:
             for invalid in (('--anchor', ''), ('--anchor', 'p', '--part', 'summary'),

@@ -154,15 +154,19 @@ def read(ws, args, warnings):
     scope = args.scope
     if args.consistent:
         before = versions(ws, scope)
-    items = Snapshot(ws).project(scope, warnings, checked=args.if_revision is not None)
-    if args.consistent:
-        rev = revision(ws.id, scope, items)
-        if before != versions(ws, scope) or (args.if_revision and args.if_revision != rev):
-            raise Failure('VERSION_CONFLICT')
     try:
+        items = Snapshot(ws).project(scope, warnings, checked=args.if_revision is not None)
+        if args.consistent:
+            rev = revision(ws.id, scope, items)
+            if args.if_revision and args.if_revision != rev:
+                raise Failure('VERSION_CONFLICT')
         data = view.paginate(items, args)
     except IndexError:
         raise Failure('INVALID_INPUT') from None
+    finally:
+        # Even a missing target may be the result of a concurrent replacement.
+        if args.consistent and before != versions(ws, scope):
+            raise Failure('VERSION_CONFLICT')
     if args.consistent:
         data['guard'] = dict(scope, revision=rev)
     return data
