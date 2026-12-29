@@ -33,7 +33,12 @@ class GuardedDiscussion(Sandbox):
                          {p: v for p, v in before.items() if p != path})
         entries = self.workspace.load('discussion')['entries']
         self.assertEqual(entries[:-1], self.old)
-        self.assertEqual({k: v for k, v in entries[-1].items() if k not in ('at', 'id')}, expected)
+        new = entries[-1]
+        new_id = new.pop('id')
+        self.assertTrue(new_id)
+        self.assertNotIn(new_id, {entry['id'] for entry in self.old})
+        self.assertTrue(new.pop('at'))
+        self.assertEqual(new, expected)
 
     def test_reply_requires_private_scope_and_both_sources(self):
         item = self.answer()
