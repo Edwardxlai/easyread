@@ -124,7 +124,7 @@ def scan(ws, count, offset=0, limit=0):
         state, text = _text(ws, n)
         if not ref:
             reliable &= state == 'ok'
-            if n >= 2 and any(REFERENCE_HEADING.fullmatch(line.strip()) for line in text.split('\n')):
+            if n >= 2 and any(REFERENCE_HEADING.fullmatch(line.strip()) for line in text.splitlines()):
                 ref = n
         if wanted:
             item = _item(n, state, text)
@@ -138,7 +138,12 @@ def scan(ws, count, offset=0, limit=0):
 
 def read(root, args):
     for _ in range(2):
-        ws = workspace(root, args.id)
+        try:
+            ws = workspace(root, args.id)
+        except Failure as exc:
+            if args.if_revision and exc.error['code'] == 'NOT_FOUND':
+                raise Failure('VERSION_CONFLICT') from None
+            raise
         before = stamp(ws.paper_path)
         count = page_count(view.paper_for(ws))
         version = map_revision(ws, count)

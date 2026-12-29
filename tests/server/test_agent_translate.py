@@ -101,6 +101,17 @@ class Admission(BatchSandbox):
                     json.dumps({**self.req,'new_pages':[4]}).encode(), b'{}']:
             self.assertEqual(self.post(raw)[1]['state'], 'rejected')
         self.assertNotEqual(self.post(token='bad')[0], 200)
+        req = self.handler.__new__(self.handler)
+        req.app, req.path = self.app, f'/api/p/{PID}/agent-translate'
+        req.headers = Message()
+        req.headers['Content-Length'] = str(len(valid))
+        req.headers['X-Token'] = 'test'
+        req.headers['X-Token'] = 'test'
+        req.rfile = io.BytesIO(valid)
+        replies = []
+        req._json = lambda code, obj: replies.append((code, obj))
+        req.do_POST()
+        self.assertEqual(replies[0][0], 403)
         self.assertNotEqual(self.post(length=262145)[0], 200)
         self.assertEqual(snapshot(self.home), before)
         self.assertTrue(self.jobs.bulk.empty())

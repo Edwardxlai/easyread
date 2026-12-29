@@ -232,13 +232,15 @@ def check_translation(ws, paper):
 def verified_server(root, *, for_batch=False):
     # Only a missing record permits offline writes. A stale record is ambiguous.
     absent = object()
+    fail = 'SERVER_UNAVAILABLE' if for_batch else 'OUTCOME_UNKNOWN'
     try:
-        info = read_json(config.SERVER_INFO, absent)
+        info = read_json(config.SERVER_INFO, absent, strict=for_batch)
         if info is absent:
             return None
         url = info['url']
-        if not re.fullmatch(r'http://127\.0\.0\.1:[0-9]{1,5}', url):
-            raise Failure('OUTCOME_UNKNOWN')
+        port = re.fullmatch(r'http://127\.0\.0\.1:([0-9]{1,5})', url)
+        if not port or not 0 < int(port[1]) <= 65535:
+            raise Failure(fail)
         if for_batch:
             location = agent_batch.get(url, '/api/library/location')
         else:
@@ -252,9 +254,13 @@ def verified_server(root, *, for_batch=False):
                 if type(capability) is not int or capability != 1:
                     raise Failure('SERVER_UNAVAILABLE')
             return url
+    except Failure:
+        if for_batch:
+            raise Failure('SERVER_UNAVAILABLE') from None
+        raise
     except (OSError, ValueError, KeyError, TypeError, RuntimeError):
-        raise Failure('OUTCOME_UNKNOWN') from None
-    raise Failure('OUTCOME_UNKNOWN')
+        raise Failure(fail) from None
+    raise Failure(fail)
 
 
 def submit(url, ws):

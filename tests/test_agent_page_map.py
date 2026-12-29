@@ -32,6 +32,8 @@ class PageMap(Sandbox):
         self.http.assert_not_called()
         (self.folder / 'page-007.txt').write_bytes(b'more')
         self.call('page-map', PID, '--limit', '1', '--if-revision', one['revision'], error='VERSION_CONFLICT')
+        (self.ws / 'paper.json').unlink()
+        self.call('page-map', PID, '--limit', '1', '--if-revision', one['revision'], error='VERSION_CONFLICT')
 
     def test_symlinks_and_invalid_page_numbers_are_rejected(self):
         (self.folder / 'page-007.txt').symlink_to(self.ws / 'reader.json')

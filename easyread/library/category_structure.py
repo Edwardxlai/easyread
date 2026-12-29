@@ -51,7 +51,7 @@ def _side_version(side):
 def _rules_ok(rules, names):
     for name in names:
         flags = rules.flags(name)
-        if not flags['writable'] or flags['auto_translate']:
+        if not flags['writable'] or flags['auto_translate'] or any(p in rules.projects for p in ancestors(name)):
             return False
     return True
 

@@ -70,9 +70,10 @@ class Rules:
                 # Plain watched folders also import into a category derived from their basename.
                 if folder and 'project' not in entry:
                     from ..bulk.runner import cat_path
-                    self.links.add(cat_path(Path(folder).name))
+                    root = Path(folder)
+                    self.links.add(cat_path(root.name or str(root.anchor).rstrip('/\\:')))
                 continue
-            view.require(view.string(name).strip() and 'project' in entry)
+            view.require(view.string(name).strip() and 'project' in entry and name not in self.rules)
             children = paths(entry.get('subcategories', []))
             self.projects.update([name, *children])
             if folder:
@@ -81,7 +82,7 @@ class Rules:
 
     def flags(self, path):
         linked = any(p in self.links for p in ancestors(path))
-        auto = self.watch.should_auto_translate([path])
+        auto = any(self.rules.get(p, (None, None, False))[2] for p in ancestors(path))
         return dict(linked=linked, auto_translate=auto, writable=valid_path(path) and not linked)
 
     def signature(self, names):

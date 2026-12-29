@@ -22,6 +22,11 @@ def _reject_number(_):
     raise ValueError
 
 
+def read_stdin(*, max_bytes=MAX_BYTES):
+    require(sys.stdin is not None and not sys.stdin.isatty())
+    return sys.stdin.buffer.read(max_bytes + 1)
+
+
 def decode(raw, *, max_bytes=MAX_BYTES):
     require(0 < len(raw) <= max_bytes)
     try:
@@ -173,7 +178,7 @@ def _post(url, pid, request, token):
 
 
 def run(args, verified_server):
-    plan = plan_input(sys.stdin.buffer.read(MAX_BYTES + 1))
+    plan = plan_input(read_stdin())
     try:
         report, requests, root = preflight(plan)
     except Failure as exc:
@@ -191,9 +196,12 @@ def run(args, verified_server):
         url = verified_server(root, for_batch=True)
         if not url:
             raise Failure('SERVER_UNAVAILABLE')
-        token = get(url, '/api/library?agent_translation_plan=1').get('token')
+        try:
+            token = get(url, '/api/library?agent_translation_plan=1').get('token')
+        except Failure:
+            raise Failure('SERVER_UNAVAILABLE') from None
         if not isinstance(token, str) or not token or not token.isascii() or not token.isprintable():
-            raise Failure('OUTCOME_UNKNOWN')
+            raise Failure('SERVER_UNAVAILABLE')
 
     queued = 0
     for receipt, request in zip(receipts, requests):

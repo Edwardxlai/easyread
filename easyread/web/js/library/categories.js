@@ -86,6 +86,7 @@
     await L.load();
     return false;
   }
+  L.staleCategory = staleCategory;
 
   async function patchMany(changes, saveSide = false, moveSelection) {
     // Capture every precondition before any optimistic change, poll or network wait.

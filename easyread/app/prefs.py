@@ -35,7 +35,7 @@ def save(patch: dict, *, web=False) -> dict:
         if web and "library" in patch:
             check_library_revision(patch, data)
             side = patch["library"]
-            if not isinstance(side, dict) or "category_moves" in side:
+            if not isinstance(side, dict) or not (side.keys() <= set(SIDE_FIELDS)):
                 raise ValueError("Invalid sidebar preferences")
             for key in SIDE_FIELDS:
                 values = side.get(key, [])
@@ -43,7 +43,7 @@ def save(patch: dict, *, web=False) -> dict:
                     raise ValueError("Invalid sidebar preferences")
         for k, v in (patch or {}).items():
             if k in ALLOWED and isinstance(v, dict):
-                data[k] = {**data.get(k, {}), **v}
+                data[k] = {**(data.get(k) or {}), **v}
         write_json_atomic(path(), data)
         return data
 

@@ -112,6 +112,12 @@ class Submit(BatchSandbox):
         old = dict(path=str(self.lib), library_status='idle', moving=False)
         with patch('easyread.app.agent_batch.exchange', return_value=(200, old)):
             self.submit(revision, error='SERVER_UNAVAILABLE')
+        for bad_url in ('http://127.0.0.1:0', 'http://127.0.0.1:99999'):
+            save(self.info, dict(url=bad_url))
+            self.submit(revision, error='SERVER_UNAVAILABLE')
+        save(self.info, dict(url=URL))
+        with patch('easyread.app.agent_batch.exchange', side_effect=OSError('refused')):
+            self.submit(revision, error='SERVER_UNAVAILABLE')
         self.translate.assert_not_called()
 
     def test_changed_order_budget_or_settings_invalidates_approval(self):

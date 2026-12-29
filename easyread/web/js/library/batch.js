@@ -65,6 +65,7 @@
     return changes.length;
   }
   async function addTo(name) {
+    if (!L.cats().includes(name)) return L.staleCategory?.();
     const n = await setTags((tags) => (tags.includes(name) ? tags : tags.concat(name)));
     if (n === null) return;
     const label = PR.esc(PR.catTree.label(name));

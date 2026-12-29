@@ -42,7 +42,7 @@ def _verify(ws, job, target, body):
 def handle(handler, pid):
     handler.close_connection = True
     app = handler.app
-    if handler.headers.get('X-Token') != app.token:
+    if not app.token or handler.headers.get_all('X-Token') != [app.token]:
         return handler._json(403, dict(id=pid, state='rejected', code='SERVER_UNAVAILABLE'))
     entered = validated = False
     try:

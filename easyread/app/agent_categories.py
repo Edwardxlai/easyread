@@ -1,7 +1,6 @@
 """Private category requests to the running server for this library only."""
 import json
 import re
-import sys
 from pathlib import Path
 
 from . import agent_batch as batch, agent_page_map as maps, agent_projection as view, config
@@ -201,7 +200,7 @@ def run(op, args):
     if op == 'categories':
         request = _query(args)
     else:
-        plan = batch.decode(sys.stdin.buffer.read(batch.MAX_BYTES + 1))
+        plan = batch.decode(batch.read_stdin())
         request = dict(mode='submit' if args.submit else 'dry-run', if_revision=args.if_revision, plan=plan)
     categories.validate(request)
     url, library, token = _admission()

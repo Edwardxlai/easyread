@@ -95,10 +95,12 @@ def _normalize(data: dict, pages: list[int], taken: set[str]) -> dict:
         blocks.append(b)
     data["blocks"] = blocks
     # 标题、作者和参考文献条目不按 Markdown 显示：模型照抄过去的内部链接、脚注标记去掉
-    if data.get("meta"):
+    if isinstance(data.get("meta"), dict):
         # 只收提示词约定的书目信息，不能重定向下一批或续跑时的源类型和目标语言。
         fields = {"title_en", "title_zh", "short_zh", "authors", "affiliation", "date", "venue"}
         data["meta"] = {k: xrefs.plain(v) for k, v in data["meta"].items() if k in fields}
+    elif "meta" in data:
+        data.pop("meta", None)
     for r in data.get("references") or []:
         if isinstance(r, dict):
             r["text"] = xrefs.plain(r.get("text"))

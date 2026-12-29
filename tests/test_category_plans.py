@@ -219,3 +219,17 @@ class CategoryPlans(Sandbox):
         self.assertTrue(self.run_plan(plan)['ready'])
         self.put(C, [None])
         self.assertFalse(self.run_plan(plan)['ready'])
+
+    def test_managed_project_rule_blocks_structure_and_deep_auto_translate_inherits(self):
+        self.app.folder_watch._save({
+            'project:category:Empty': {'project': 'p1', 'path': '', 'category': 'Empty', 'auto_translate': False},
+            'project:category:A/d': {'project': 'p2', 'path': '', 'category': 'A/d', 'auto_translate': True},
+        })
+        self.put('e' * 12, ['A/d/sub'], 'web')
+        for plan in [dict(action='delete-empty', path='Empty'), dict(action='rename', path='Empty', target='Renamed')]:
+            report = self.run_plan(plan)
+            self.assertFalse(report['ready'])
+            self.assertEqual(report['structure']['reason'], 'MANAGED_CATEGORY')
+        tree = self.query('tree', path='A/d/sub')['items']
+        self.assertTrue(tree[-1]['auto_translate'])
+        self.assertFalse(tree[-1]['writable'])

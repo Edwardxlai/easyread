@@ -60,7 +60,8 @@ class WebCategoriesTest(unittest.TestCase):
             self.assertEqual(self.request('/api/prefs', dict(condition, library={'cats': ['A']})),
                              (409, {'error': 'VERSION_CONFLICT'}))
         rev = current['library_revision']
-        self.assertEqual(self.request('/api/prefs', {'if_library_revision': rev, 'library': {'category_moves': []}})[0], 400)
+        for bad in ({'category_moves': []}, {'unknown_key': []}):
+            self.assertEqual(self.request('/api/prefs', {'if_library_revision': rev, 'library': bad})[0], 400)
         code, saved = self.request('/api/prefs', {'if_library_revision': rev, 'library': {'pinned': ['c:Empty']}})
         self.assertEqual(code, 200)
         self.assertEqual(saved['library_revision'], self.revision())
