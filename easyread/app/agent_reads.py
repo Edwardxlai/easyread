@@ -115,6 +115,10 @@ class Snapshot:
             return private.edited_blocks(self.blocks, self.reader, scope, warnings)
         if part == 'summary':
             rows = [e for e in self.entries if all(e.get(k) == v for k, v in SUMMARY.items())]
+            items = [view.project(row, part) for row in rows]
+            for item in items:
+                item['body'] = private.clean(item['body'], warnings)
+            return items
         elif part == 'blocks':
             rows = [self.blocks[anchor]] if anchor else self.blocks.values()
         else:

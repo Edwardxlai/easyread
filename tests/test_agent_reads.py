@@ -244,6 +244,23 @@ class SavedRecords(Sandbox):
         save(self.ws / 'discussion.json', {'entries': [dict(self.entries[1], title='blob:' + SECRET)]})
         self.assertEqual(self.read('discussions')['items'][0]['title'], '[媒体已省略]')
 
+    def test_local_links_and_embedded_media_are_removed_from_discussion_projections(self):
+        for text in ['[notes](../private/' + SECRET + '.pdf)', '[file](C:\\docs\\' + SECRET + ')',
+                     '[figure](https://host/' + SECRET + '.png)', '<a href="/files/' + SECRET + '">file</a>',
+                     '![broken](data:image/png;base64,' + SECRET + '\n' + SECRET,
+                     '[[attachment|' + SECRET + ']]', '![alt](<image)' + SECRET + '>)']:
+            save(self.ws / 'discussion.json', {'entries': [dict(id='d', kind='insight', title=TITLE, body=text)]})
+            before = snapshot(self.ws)
+            for part, opts in [('discussions', ['--private']), ('summary', [])]:
+                result = self.call('read', PID, '--part', part, *opts)
+                self.assertEqual(result['items'][0]['body'], '[媒体已省略]')
+                self.assertEqual(self.warnings, [{'code': 'MEDIA_OMITTED'}])
+            self.assertEqual(snapshot(self.ws), before)
+        body = 'metadata: [引用](#b-p) and [paper](https://example.org/paper)'
+        save(self.ws / 'reader.json', {'paper_note': {'body': body}})
+        self.assertEqual(self.read('paper-note')['items'], [{'body': body}])
+        self.assertFalse(self.warnings)
+
     def test_duplicate_stored_keys_or_ids_cannot_select_an_arbitrary_record(self):
         (self.ws / 'reader.json').write_bytes(
             b'{"notes":{"n":{"id":"n","kind":"question","body":"first"},"n":{"id":"n","kind":"question","body":"second"}}}')

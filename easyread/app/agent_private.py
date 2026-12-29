@@ -9,12 +9,13 @@ from ..library.store import text_hash
 OMITTED = '[媒体已省略]'
 # Only strip complete, unambiguous inline images. For other media syntax
 # with uncertain boundaries withhold the whole field, including any payload.
-IMAGE = re.compile(r'!\[[^\[\]\\\n]*\]\([^()\\\n]*\)')
+IMAGE = re.compile(r'!\[[^\[\]\\\n]*\]\([^()<>"\'\\\n]*\)')
 MEDIA = re.compile(
-    r'!\[|<\s*(?:img|picture|audio|video|source|object|embed|iframe|svg)\b|'
-    r'(?:data|file|blob|attachment|media|easyread-media)\s*:|'
+    r'!\[|<\s*(?:img|picture|audio|video|source|object|embed|iframe|svg|a\s+[^>]*href)\b|'
+    r'(?<![a-z0-9_])(?:data|file|blob|attachment|media|easyread-media)\s*:|'
     r'(?:chat-media|note-media|attachments?|figures|pages)[/\\]|/p/[0-9a-f]{12}/|'
-    r'#(?:media|attachment)\b|(?:pr|easyread)-media\b', re.I)
+    r'#(?:media|attachment)\b|(?:pr|easyread)-media\b|\[\[(?:attachment|media)\b|'
+    r'\]\((?!#|https?://)|https?://[^\s)]*\.(?:png|jpe?g|webp|gif|svg|pdf|zip)\b', re.I)
 
 
 def clean(text, warnings):
