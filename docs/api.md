@@ -53,9 +53,23 @@ EasyRead 运行时把地址写在数据目录的 `.server.json`（默认 `~/Easy
 
 单篇核对原文的内部接口 `POST /api/p/{id}/match-category` 接受 `rule`。返回状态为 `match` 时附可核对的 `quote`、`page` 和可用的 `anchor`，其余状态为 `no_match`、`no_source` 或 `excluded`。
 
-## Agent 分类协议（命令行 v1）
+## Agent 协议（命令行 v1）
 
-`easyread agent --help` 的 `capabilities.category_reads` 列出 tree、paper、members、uncategorized，`category_actions` 列出 create、add、remove、rename、reparent、delete-empty。外部 Agent 逐项核实授权和能力，每次调用带 `--private`。仅使用运行中的同库后台，不能回退到文件写入。
+外部 Agent 通过 `easyread agent --help` 发现支持的操作、能力和退出码，不直接读写库文件、配置文件或调用内部 HTTP 接口。每条命令向 stdout 输出单个 UTF-8 JSON 对象：成功读取 `data` 和 `warnings`，失败读取 `error.code` 与 `error.retryable`，不解析文案。
+
+- 基础读写与进度：`list`（分页列出 PDF）、`import SOURCE`（本地 `.pdf`、裸 DOI 或 arXiv 编号，仅准备原页）、`status ID [--progress]`（元数据、覆盖页、任务状态及可选的后台翻译阶段快照）、`read ID --part ...`（按范围分页/分片只读，支持 `--consistent --if-revision` 与 `--private`）、`translate ID`（单篇整篇翻译）和 `discuss ID [--action summary|reply|suggest] [--private]`（在论文写锁内基于已读版本追加讨论）。
+
+### 选页与批量翻译
+
+- `page_map=true`：`easyread agent page-map ID [--offset N] [--limit K] [--if-revision REV]` 只读已准备 PDF。返回 `id,page_count,references_page,revision,items,next_offset`。每项含从 1 开始的物理页 `page`、`text_state`（ok/empty/missing/unreadable/oversize）、`char_count`（未知为 null）、`head,tail,headings`。抽取文本限 1 MiB，首尾各至多 160 字，最多 4 条 80 字的标题线索。偏移从 0 起，默认 20 项，最多 50 项且紧凑 JSON 限 16000 码点。按返回的游标和整篇页图版本继续，直到 null。版本用于检测变化，不能用作讨论写入依据。
+- `translation_batch=true`：先 `easyread agent translate-batch --dry-run`。stdin 是单个不超过 256 KiB 的 UTF-8 JSON 对象，例：`{"v":1,"max_new_pages":4,"items":[{"id":"0123456789ab","map_revision":"<页图返回的64位小写十六进制版本>","pages":[1,2,5,6]}]}`。1–50 个不同 ID，累计目标页和整批新增上限均为 1–5000。必须用严格递增的实际页码数组，或用 `"scope":"all"` / `"scope":"body"` 替换 `pages`。`body` 包含从第 2 页开始找到的首个独立参考文献标题所在页，找不到或前缀抽取不可靠则阻断。按内容筛选应显式列页。
+- 预检不联网、不写入。检查 `ready,revision,max_new_pages,new_pages_total,reason,items`；统计未知为 null。逐项含 `id,state,reason,figure_failure` 和闭区间数组 `target_pages,already_translated_pages,new_pages,excluded_pages,pending_boundaries,other_pending_boundaries`（例如 `[[1,2],[5,5]]`）。状态为 `ready`、`already_covered` 或 `blocked`。单项原因可为 `BUSY`、`PREVIOUS_FAILURE`、`UNMARKED_BLOCKS`、`ENGINE_UNAVAILABLE`、`BODY_UNRESOLVED`、`PENDING_BOUNDARIES` 或 `PAGE_CAP`；批级 `BUDGET_EXCEEDED` 表示总新增页超限。任何阻断均无计划版本，整批不提交。
+- 用户确认后，以相同 stdin 执行一次 `easyread agent translate-batch --submit --if-revision PLAN_REV`。版本绑定有序选择器、预算、页图、覆盖、任务及相关设置，变化后须重新预检确认；版本不是授权或幂等键。按序提交且不等待翻译完成，全覆盖项不发请求。正常返回 `items,queued_new_pages`，每项含 `id,target_pages,new_pages,state`（`queued` 或 `already_covered`）。首个拒绝或结果不明即停，`error.items` 标出 `rejected` / `unknown` 及余下的 `not_submitted`；`error.queued_new_pages` 只计明确入队，`error.reserved_new_pages` 还包括未知项。无完整回执时可能已发项均按未知处理。不自动重发、补交或回滚；用 `agent status ID [--progress]` 分篇核实目标覆盖与整篇覆盖。
+- 内部提交约定：CLI 核实回环服务 `GET /api/library/location` 的路径、迁移状态和整数 `agent_translation_plan: 1`。无可用同库服务返回 `SERVER_UNAVAILABLE`，不转为前台执行或单篇 `/api/p/<id>/translate`。通过 `GET /api/library?agent_translation_plan=1` 只取 token，带 `X-Token` 逐篇 `POST /api/p/<id>/agent-translate`，仅接受 `v:1,map_revision,item_revision,target_pages,new_pages`（两个页集合均为非空有序整数数组）。服务端在入队写锁内校验单篇版本、目标语言、覆盖差集、未标记块、活动任务、已有失败、相关页界及单篇阈值；回执仅有 `id`、`state` 和失败时的 `code`。
+
+### 分类查询与整理
+
+`easyread agent --help` 的 `capabilities.category_reads` 列出 `tree`、`paper`、`members`、`uncategorized`，`category_actions` 列出 `create`、`add`、`remove`、`rename`、`reparent`、`delete-empty`。外部 Agent 逐项核实授权和能力，每次调用带 `--private`，仅使用运行中的同库后台，不直接写文件。
 
 ```text
 easyread agent categories --private --tree --path '对齐/DPO'
@@ -64,36 +78,25 @@ easyread agent categories --private --members '对齐' --include-children
 easyread agent categories --private --uncategorized
 ```
 
-四选一。结果读 `items` 和按原因计数的 `skipped`。首请求可用 `--limit 30`（1–100），续页带 `--offset NEXT --if-revision REV`，取上一页的 `next_offset` 和整份选择的 `revision`，直到游标为 null。版本变化时丢弃旧分页。
+四选一。结果读 `items` 和按原因计数的 `skipped`。首请求可用 `--limit 30`（1–100），续页带 `--offset NEXT --if-revision REV`，取上一页的 `next_offset` 和整份选择的 `revision`，直到游标为 null；版本变化时丢弃分页。
 
-- tree 省略 path 时读取全树，需另行授权。指定路径只返回它和必要祖先。每行含 path、exists、registered、direct_count、subtree_count（去重）、pdf_count 和 other_count（子树口径）、linked、auto_translate、writable。后两种规则都检查父类，自动翻译单独限制实际新增。历史深路径和超长名称原样只读。
-- paper 返回直接路径字符串数组和 `membership_revision`。members 默认只查直属，加 include-children 才含后代。uncategorized 只选无任何直接归属的可识别 PDF。后二者每行含 id、title、命中的 paths 及 membership_revision。跳过记录意味着结果可能不完整。
-- `easyread agent category-batch --private --dry-run` 的 stdin 是一个 UTF-8 JSON 对象，至多 256 KiB。用查询返回的真实单篇版本替换下例占位符。按序先登记最多 20 个分类，再修改最多 50 个不同 ID。可以只建空类。禁止重复键、未知字段、重复或抵消的动作及通配符。名称一至两段，每段至多 30 个 UTF-16 单元，父类不存在时先显式创建。
+- `tree` 省略 `path` 时读取全树，需另行授权；指定路径只返回它和必要祖先。每行含 `path`、`exists`、`registered`、`direct_count`、`subtree_count`（去重）、`pdf_count` 和 `other_count`（子树口径）、`linked`、`auto_translate`、`writable`。后两种规则都检查父类，自动翻译单独限制实际新增。超过两级的路径和超长名称仅支持只读。
+- `paper` 返回直接路径字符串数组和 `membership_revision`。`members` 默认只查直属，加 `--include-children` 才含后代。`uncategorized` 只选无任何直接归属的可识别 PDF。后二者每行含 `id`、`title`、命中的 `paths` 及 `membership_revision`。存在跳过记录时结果可能不完整。
+- `easyread agent category-batch --private --dry-run` 的 stdin 是不超过 256 KiB 的单个 UTF-8 JSON 对象（将下例占位符替换为真实单篇版本）。按序先登记最多 20 个分类，再修改最多 50 个不同 ID，可只建空类。禁止重复键、未知字段、重复或抵消动作及通配符。名称一至两段，每段至多 30 个 UTF-16 单元，父类不存在时须显式列在前面。
 
 ```json
 {"v":1,"create":["对齐","对齐/DPO"],"items":[{"id":"0123456789ab","membership_revision":"MEMBERSHIP_REV","add":["对齐/DPO"],"remove":["待整理"]}]}
 ```
 
-预检返回 `ready,revision,create,items,disappearing,skipped`。create 中 register 表示登记已有隐含分类，避免最后一篇移出后消失。items 标明实际 add/remove、保留数 retained_count、uncategorized、各祖先及目标的 views（修改前后直属与可见性）。移动时精确源关系必须存在。任一 blocked 使整批 ready=false，查看 reason 和相关 path。全部 unchanged 或有阻断时 revision=null，免提交。
+预检返回 `ready,revision,create,items,disappearing,skipped`。`create` 中 `register` 表示登记已存在的隐含分类，避免最后一篇移出后消失。`items` 标明实际 `add`/`remove`、保留数 `retained_count`、`uncategorized` 及各祖先与目标的 `views`（修改前后直属与可见性）。移动时精确源关系必须存在。任一 `blocked` 使整批 `ready=false`，查看 `reason` 和相关 `path`；全部 `unchanged` 或有阻断时 `revision=null`，免提交。
 
-独立的结构计划使用相同命令，stdin 换成 `{"v":1,"action":"rename","path":"对齐","target":"模型对齐"}`。rename 保持父类，reparent 保持末段并传完整新路径，delete-empty 省略 target。检查 `structure.mapping` 和涉及的 items。拒绝循环、同名、过深路径、规则冲突、不完整盘点和不可写成员。仅可删除无任何成员、子类和规则的空分类。
+独立结构计划使用相同命令，stdin 换成 `{"v":1,"action":"rename","path":"对齐","target":"模型对齐"}`。`rename` 保持父类，`reparent` 保持末段并传完整新路径，`delete-empty` 省略 `target`。检查 `structure.mapping` 和涉及的 `items`。拒绝循环、同名、过深路径、规则冲突、不完整盘点和不可写成员；仅可删除无任何成员、子类和规则的空分类。
 
-用户确认后，以相同 stdin 执行一次 `easyread agent category-batch --private --submit --if-revision PLAN_REV`。计划版本绑定同库、有序动作、相关归属、树和规则。查询、单篇和计划版本不可互换。首写前冲突返回 VERSION_CONFLICT，零写入。逐项检查成功的 data 或失败的 error 中的 create、items、structure。applied 是确认落盘的变化，unchanged 无变化，首个 rejected 或 unknown 后均为 not_submitted。响应丢失时所有可能写入项均为未知。只读核实，不重发或回滚。仅对 applied 回执的实际 add/remove 做反向预检，重新确认。
+用户确认后，以相同 stdin 执行一次 `easyread agent category-batch --private --submit --if-revision PLAN_REV`。计划版本绑定同库、有序动作、相关归属、树和规则；查询、单篇和计划版本不可互换。首写前冲突返回 `VERSION_CONFLICT` 且零写入。逐项检查成功 `data` 或失败 `error` 中的 `create`、`items`、`structure`：`applied` 为确认落盘的变化，`unchanged` 无变化，首个 `rejected` 或 `unknown` 后均为 `not_submitted`。响应丢失时所有可能写入项均为未知，须只读核实，不重发或回滚。撤回时仅对 `applied` 回执的实际 `add`/`remove` 做反向预检并重新确认。
 
-内部 `GET /api/agent/categories` 仅返回能力标记、库标识摘要、迁移状态及 token。对应 POST 要求 X-Token、同库摘要、v=1、private=true 并受迁移闸门保护。普通归类逐篇落盘。独立结构操作会在偏好文件旁暂存该库的变更记录，重启后仅在原计划前后版本吻合时补完，逐项核实后清除。冲突时保留记录，查询仍可用，进一步的 Agent 分类写入返回 BUSY。
+内部 `GET /api/agent/categories` 仅返回能力标记、库标识摘要、迁移状态及 token；对应 POST 要求 `X-Token`、同库摘要、`v=1`、`private=true` 并受迁移闸门保护。普通归类逐篇落盘；独立结构操作在偏好文件旁暂存该库的变更记录，重启后仅在原计划前后版本吻合时补完并核实清除，冲突时保留记录、保持查询可用，并将后续 Agent 分类写入拦为 `BUSY`。
 
-文献库窗口通过 `GET /api/library` 轮询 library 和 library_revision。向 `/api/prefs` 保存 library 或向 `/api/p/{id}/item` 替换 tags 时须携带 if_library_revision，后者还须传当前的 if_tags 数组。遇 HTTP 409 VERSION_CONFLICT 刷新后重新操作。结构变更同步 cats、pinned/hidden 的 c: 键、collapsed/expanded，窗口按只读的 category_moves 顺序跟随改名、换父类和删除。
-
-## Agent 选页协议（命令行 v1）
-
-外部 Agent 使用 `easyread agent --help` 发现能力，不直接调用下述内部 HTTP 动作。命令输出一个 JSON 对象：成功读 `data`，失败读 `error.code`；不要解析文案。需要新版 CLI、同库后台和配套的 `paper-research`，升级后完全退出旧进程再启动。原 `agent translate ID` 和手工重译的语义不变。
-
-- `page_map=true`：`easyread agent page-map ID [--offset N] [--limit K] [--if-revision REV]` 只读已准备 PDF。返回 `id,page_count,references_page,revision,items,next_offset`。每项含从 1 开始的物理页 `page`、`text_state`（ok/empty/missing/unreadable/oversize）、`char_count`（未知为 null）、`head,tail,headings`。抽取文本限 1 MiB，首尾各至多 160 字，最多 4 条 80 字的标题线索。偏移从 0 起，默认 20 项，最多 50 项且紧凑 JSON 限 16000 码点。按返回的游标和整篇页图版本继续，直到 null。版本用于检测变化，不是防篡改证明，也不能用作讨论写入依据。
-- `translation_batch=true`：先 `easyread agent translate-batch --dry-run`。stdin 是单个不超过 256 KiB 的 UTF-8 JSON 对象，例：`{"v":1,"max_new_pages":4,"items":[{"id":"0123456789ab","map_revision":"<页图返回的64位小写十六进制版本>","pages":[1,2,5,6]}]}`。1–50 个不同 ID，累计目标页和整批新增上限均为 1–5000。必须用严格递增的实际页码数组，或用 `"scope":"all"` / `"scope":"body"` 替换 pages。body 包含从第 2 页开始找到的首个独立参考文献标题所在页，找不到或前缀抽取不可靠则阻断。按内容筛选应显式列页。
-- 预检不联网、不写入。检查 `ready,revision,max_new_pages,new_pages_total,reason,items`；统计未知为 null。逐项 `id,state,reason,figure_failure` 和闭区间数组 `target_pages,already_translated_pages,new_pages,excluded_pages,pending_boundaries,other_pending_boundaries`，例如 `[[1,2],[5,5]]`。状态为 ready、already_covered 或 blocked。单项原因可为 BUSY、PREVIOUS_FAILURE、UNMARKED_BLOCKS、ENGINE_UNAVAILABLE、BODY_UNRESOLVED、PENDING_BOUNDARIES 或 PAGE_CAP。批级 BUDGET_EXCEEDED 表示总新增页超限。任何阻断均无计划版本、整批不提交。
-- 展示范围、排除理由、风险与上限，用户确认后才以相同 stdin 执行一次 `easyread agent translate-batch --submit --if-revision PLAN_REV`。版本绑定有序选择器、预算、页图、覆盖、任务及相关设置，变化后重新预检确认。版本不是授权或幂等键。按序提交，不等待翻译完成；全覆盖项不发请求。正常返回 `items,queued_new_pages`，每项含 `id,target_pages,new_pages,state`（queued 或 already_covered）。首个拒绝或结果不明即停，`error.items` 标出 rejected / unknown 及余下的 not_submitted；`error.queued_new_pages` 只计明确入队，`error.reserved_new_pages` 还包括未知项。无完整回执时可能已发项均按未知处理。不自动重发、补交或回滚；用 `agent status ID [--progress]` 分篇核实目标覆盖与整篇覆盖。
-
-**内部提交约定**：CLI 核实回环服务 `GET /api/library/location` 的路径、迁移状态和整数 `agent_translation_plan: 1`。无服务或能力不足返回 SERVER_UNAVAILABLE，不退回前台或旧翻译接口。通过 `GET /api/library?agent_translation_plan=1` 只取 token，带 `X-Token` 逐篇 `POST /api/p/<id>/agent-translate`。只接受 `v:1,map_revision,item_revision,target_pages,new_pages`，两个页集合均为非空有序整数数组。服务器在入队写锁内校验单篇版本、目标语言、覆盖差集、手工块、活动任务、已有失败、相关页界及单篇阈值。回执仅有 id、state 和失败时的 code。整批预算及人类授权由 CLI 与 Skill 负责，服务端没有批次事务，不约束其他客户端。
+文献库窗口通过 `GET /api/library` 轮询 `library` 和 `library_revision`。向 `/api/prefs` 保存 `library` 或向 `/api/p/{id}/item` 替换 `tags` 时须携带 `if_library_revision`，后者还须传当前的 `if_tags` 数组；遇 HTTP 409 `VERSION_CONFLICT` 刷新后重试。结构变更同步 `cats`、`pinned`/`hidden` 的 `c:` 键、`collapsed`/`expanded`，窗口按只读的 `category_moves` 顺序跟随改名、换父类和删除。
 
 ## 桌面版打开链接
 

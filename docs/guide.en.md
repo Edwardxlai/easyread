@@ -157,7 +157,7 @@ EasyRead ships with a CLI, so agents like Claude Code or Codex can read your not
 
 To have an agent explain a paper in depth rather than only translate it — reconstruct where the authors actually started, make the key formulas concrete enough to work through by hand, then check where the conclusions stop holding — use [`skill/paper-xray/SKILL.md`](../skill/paper-xray/SKILL.md). It reads the same `library/<ID>/` and writes its findings as discussion entries anchored to the paragraphs they belong to.
 
-For external agents that use the structured JSON CLI to import, inspect translation progress, read, and append guarded discussions, use [`skill/paper-research/SKILL.md`](../skill/paper-research/SKILL.md) with `easyread agent`; `easyread agent status ID --progress` reports the current phase, active pages, model-wait state, and elapsed seconds for background PDF translation jobs in read-only mode (see `easyread agent status --help`).
+For external agents that use the structured JSON CLI to import papers, preview and queue selected pages, inspect translation progress, read scoped text or notes, append guarded discussions, and organize categories, use [`skill/paper-research/SKILL.md`](../skill/paper-research/SKILL.md) with `easyread agent`; `easyread agent status ID --progress` reports the current phase, active pages, model-wait state, and elapsed seconds for background PDF translation jobs in read-only mode (see `easyread agent --help`).
 
 ```bash
 easyread list                          # list the library
@@ -171,7 +171,7 @@ See `easyread --help` for all commands and [docs/data-format.md](data-format.md)
 
 ### Organize categories in a conversation
 
-Update EasyRead and [paper-research](../skill/paper-research/SKILL.md), then open the same library in EasyRead. Try asking:
+With EasyRead open on the target library and [`paper-research`](../skill/paper-research/SKILL.md) enabled, try asking:
 
 > Only look at uncategorized PDFs and Alignment/DPO. Add papers that study preference optimization directly. Leave evaluation-only papers alone. Show me the list first.
 
@@ -196,9 +196,9 @@ With `paper-research`, try: “Translate the main text and proofs in these two p
 
 **Page selection is not a privacy boundary.** The host model may see snippets from every page. The translation model may see text or images from adjacent pages, and sentence repairs can change saved sentences on those pages. Don’t use this feature if any page must stay out of the model or other pages must remain unchanged. Untranslated reference pages may leave gaps in citation links. The limit counts newly translated text pages, not model calls, tokens or cost. Term checks, reference merging, figure translation and classification may still run or incur charges.
 
-**Confirm before submission.** Update the EasyRead backend and installed Skill together, fully quit old processes, then reopen the same library. The `page_map` and `translation_batch` capabilities in `easyread agent --help` describe only the CLI. Submission also requires a compatible running server for that library. If the server is absent or outdated (`SERVER_UNAVAILABLE`), start or update it. The agent won’t fall back to foreground or whole-paper translation. Once you confirm, it runs `easyread agent translate-batch --submit --if-revision PLAN_REV` once with the same plan and its preview revision. Changes to papers, order, scope, budget or revision require a fresh check and confirmation.
+**Confirm before submission.** Submission requires a running EasyRead server for the same library (otherwise it returns `SERVER_UNAVAILABLE` instead of falling back to foreground or whole-paper translation). Once you confirm, the agent runs `easyread agent translate-batch --submit --if-revision PLAN_REV` once with the same plan and preview revision. Any change to papers, order, scope, budget, or revision requires a fresh preview and confirmation.
 
-**Queued doesn’t mean translated.** The agent submits papers in list order without waiting for each translation to finish. EasyRead can work on 1–4 papers concurrently, with no guarantee of start or finish order. Queued jobs may keep using quota after the conversation ends. One translation failing doesn’t stop the others. An ordinary “translate these papers” request still runs serially by default. If you say “don’t start the second if the first fails,” the agent submits one at a time and verifies completion before continuing.
+**Queued doesn’t mean translated.** The agent submits papers in list order without waiting for each translation to finish. EasyRead can work on 1–4 papers concurrently, with no guarantee of start or finish order. Queued jobs may keep using quota after the conversation ends. One translation failing doesn’t stop the others. An ordinary “translate these papers” request runs serially by default. If you say “don’t start the second if the first fails,” the agent submits one at a time and verifies completion before continuing.
 
 A rejected or uncertain submission stops further requests without rolling back earlier jobs. If A was queued, B timed out and C wasn’t submitted, the agent reserves B’s budget, doesn’t resend B and doesn’t automatically submit C. To continue, review committed pages and the remaining list, then check and confirm a new plan only for papers known not to have been submitted. A server restart recovers only saved individual jobs. Handle any pending confirmation in EasyRead. Once A’s selected pages and the relevant page boundaries are verified, the report reads “selected 12/12, whole paper 12/17.” The agent won’t claim the entire paper is translated or automatically fill in skipped pages.
 
