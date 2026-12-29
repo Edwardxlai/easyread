@@ -21,7 +21,7 @@ description: "用 EasyRead 导入、翻译、阅读和总结 PDF，按授权保�
 
 首先运行 `easyread agent --help`。每次传独立 argv，禁用 shell 插值，只有 discuss 从 stdin 接收一个 UTF-8 JSON 对象。示例中的 ID、SOURCE、N 和 K 都是占位参数。解析整个 stdout，必须恰好一个 JSON 对象。帮助需退出 0、`v=1`、`ok=true`，且 `data.operations` 包含下面六个操作，否则报告入口不兼容并停止。成功读 `data` 和 `warnings`，留意缺库、跳过网页、旧 ID 和损坏项。同版本未知字段可忽略。失败读 `error.code`、`retryable`，不解析提示文案。
 
-再逐项核对 `data.capabilities`。一致读取须有 `consistent_reads=true`。每次私人读取还须在 `scoped_reads` 数组找到对应 part 或 `effective`。写回另须在 `guarded_discussions` 数组中找到对应 action，并支持全部所需读取。能力缺失时只停受影响的操作，仍可读取可用的公共材料。禁止改用旧 `easyread status`、文件、UI API、其他 Skill 或无条件 discuss 绕过。所有 ID 取真实返回值并精确匹配，BLOCK、NOTE、KEY、REV 也都是占位参数。
+再逐项核对 `data.capabilities`。一致读取须有 `consistent_reads=true`。公共 blocks、references、summary 不查 `scoped_reads`。私人读取须在该数组中逐项找到所需名称。生效正文只检查 `effective`，另读校订列表才检查 `edits`。写回另须在 `guarded_discussions` 数组中找到对应 action，并支持全部所需读取。能力缺失时只停受影响的操作，仍可读取可用的公共材料。禁止改用旧 `easyread status`、文件、UI API、其他 Skill 或无条件 discuss 绕过。所有 ID 取真实返回值并精确匹配，BLOCK、NOTE、KEY、REV 也都是占位参数。
 
 | 退出 | 处理 |
 | --- | --- |
@@ -65,7 +65,7 @@ easyread agent read ID --part summary --offset 0 --limit 20
 
 ## 按授权读取已保存的个人材料
 
-每次从 `easyread agent read ID --consistent --private` 加下表的一种选择。公共正文可直接用 `easyread agent read ID --part blocks --anchor BLOCK --consistent`，默认 source，公共请求不带 `--private`。通过已核实的正文确定实际块和页码，不能把页码猜成块 ID。
+每次从 `easyread agent read ID --consistent --private` 加下表的一种选择。已知问题 ID 时仅取该问题，例如 `easyread agent read ID --consistent --private --part questions --note-id NOTE`。公共正文可直接用 `easyread agent read ID --part blocks --anchor BLOCK --consistent`，默认 source，公共请求不带 `--private`。通过已核实的正文确定实际块和页码，不能把页码猜成块 ID。
 
 | 选择 | 最小范围和用途 |
 | --- | --- |
@@ -92,10 +92,10 @@ easyread agent read ID --part summary --offset 0 --limit 20
 
 - `summary` 先查 agent status 的 `summary_present`，已有则新版只给在对话里。整篇用无锚点 blocks guard，明确要求段落总结才加 `anchor` 并带覆盖该段的 blocks guard。每篇只追加一条固定标题的 `AI 论文总结`。保存时提醒用户总结可通过公共 summary 读取，不把仅获准私读的内容写入公共总结。
 - `reply` 加 `note_id`，必须有该问题的 `questions --note-id NOTE` guard 及覆盖主锚点的 blocks guard，整篇问题需整篇 blocks。核对必要原文后回答，附出处，不拼入问题正文。重读时已删除或已答则跳过，已有回答不证明它对应当前问题版本。
-- `suggest` 加 `anchor` 和 `key`，从覆盖目标的 effective blocks 的 fields 选择真实字段，带上该 guard。列表从 #0 开始，图表题注用 #caption，图内文字用 #image。正文说明改法、证据和不确定性，由用户决定是否采纳。
+- `suggest` 加 `anchor` 和 `key`，从覆盖目标的 effective blocks 的 fields 选择真实字段，带上该 guard。已知段落只取该段，生效正文足够时不再另读 edits。列表从 #0 开始，图表题注用 #caption，图内文字用 #image。正文说明改法、证据和不确定性，由用户决定是否采纳。
 
-批量回答先在授权范围内用同一版本完整枚举未答列表，去重并固定目标 ID 后再逐个单独重读问题和相关正文，分析并按授权写回。枚举中遇冲突最多从头重盘一次。开始写回后不得沿用原列表偏移和版本翻页，也不自动纳入新增问题。每次只依赖本条问题与实际证据，不带未答列表 guard。遇到冲突重新分析后仍须检查目标有效、未答及授权，不原样重发。
+批量回答先在授权范围内用同一版本完整枚举未答列表，区分列表分页和论文页码，不因翻页扩大范围。去重并固定目标 ID 后再逐个单独重读问题和相关正文，分析并按授权写回。枚举中遇冲突最多从头重盘一次。开始写回后不得沿用原列表偏移和版本翻页，也不自动纳入新增问题。每次只依赖本条问题与实际证据，不带未答列表 guard。遇到冲突重新分析后仍须检查目标有效、未答及授权，不原样重发。
 
-`added=true` 表示已追加，`added=false` 且 `reason=already_present` 表示已有结果，不能声称本次正文已保存或与旧文相同。写后或结果不明时仅在已有授权内核对。可用 agent status 的 summary_present 或单条问题的 answered 核实存在性，不能声称比对过正文。核对建议或回复正文须已获对应讨论读取许可，无法核实就报告未知。写入失败不自动重试。同库并发去重不能保证其他设备或前台任务不会再追加。可见阅读器通常约 2.5 秒轮询，编辑中可能延后，离线版不自动同步。成功不代表用户已看到或接受。
+`added=true` 表示已追加，`added=false` 且 `reason=already_present` 表示已有结果，不能声称本次正文已保存或与旧文相同。写后或结果不明时仅在已有授权内核对。可用 agent status 的 summary_present 核实总结存在性。原问题的读取授权仍有效时，重读同一条 questions 查看 answered，无需读取讨论。两者都不能证明已比对正文。核对建议或回复正文须已获对应讨论读取许可，无法核实就报告未知。写入失败不自动重试。同库并发去重不能保证其他设备或前台任务不会再追加。可见阅读器通常约 2.5 秒轮询，编辑中可能延后，离线版不自动同步。成功不代表用户已看到或接受。
 
 最后逐篇报告来源、入选理由、入库状态、实际译页、阅读范围、保存结果、失败或待核对原因。再给有证据的跨篇异同和推荐阅读顺序，失败不计成果。不要创建项目文件。宿主退出后不承诺继续编排，跨会话重新盘点库和已存总结，无法恢复未保存的候选和预算。
