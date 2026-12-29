@@ -85,7 +85,7 @@ description: "用 EasyRead 导入、翻译、阅读和总结 PDF，按目标选�
 
 只传示例字段，最多 256 KiB；`items` 按拟提交顺序列 1–50 个不同 ID，展开后合计最多 5000 个目标页。`max_new_pages` 必填 1–5000 的整数。每篇 `pages` 是非空、严格递增、不重复的实际物理页整数数组；不裁剪、不传区间、空集不改全文。也可用 `"scope":"all"`（全文）或 `"scope":"body"` **替代** `pages`。`body` 从第 1 页到最早命中参考文献标题的页（含）；无命中或此前抽取不可靠时改明确页码重做预检，不回退全文。自动选页必须用显式数组。不得加提示词、确认、模型、凭据或其他选项，不重复键或混用模式。
 
-1. 核对 `data.max_new_pages`、`data.new_pages_total`，按 `data.items` 顺序逐篇比对 ID、`target_pages`、`already_translated_pages`、`new_pages`、`excluded_pages` 、`pending_boundaries` 和 `other_pending_boundaries`，单列 `figure_failure`。计划返回的页集合为有序闭区间，如 `[[1,2],[5,5]]` 表示 1、2、5；统计为 null 是未知，不算 0。逐项区分 `state` 为 `ready`、`already_covered`（只报告当前覆盖，不发入队请求）或 `blocked`，核对逐篇及批级 `reason`。
+1. 核对 `data.max_new_pages`、`data.new_pages_total`，按 `data.items` 顺序逐篇比对 ID、`target_pages`、`already_translated_pages`、`new_pages`、`excluded_pages`、`pending_boundaries` 和 `other_pending_boundaries`，单列 `figure_failure`。计划返回的页集合为有序闭区间，如 `[[1,2],[5,5]]` 表示 1、2、5；统计为 null 是未知，不算 0。逐项区分 `state` 为 `ready`、`already_covered`（只报告当前覆盖，不发入队请求）或 `blocked`，核对逐篇及批级 `reason`。
 2. `ok=true` 不等于 `data.ready=true`。`ready=false`、`revision=null`、统计不可信、整批超预算或单篇新增页超过 `page_cap`（0 不限，非法值回退 60）均整批零提交。活动或待确认、上次正文 `partial` / `error` / `cancelled`、未处理失败、结果不明、未标记手工块或设置异常都不能绕过。独立译图失败另报。请用户调整实际目标或在 EasyRead 处理，不静默删页、拆单避限或借新计划重试。
 3. 在会话中保存目标、顺序、完整计划、逐篇 T/W、排除理由、预算和预检 `data.revision`（PLAN_REV）。逐篇展示所选、已有、新增和每段跳过的页码及理由，点明混排页、疑点和整批合计与上限。确认前说明：选页只限正文翻译目标，引擎可能看到邻页文字或图片，跨页修复可能修改邻页已保存句子；术语、引文合并、译图、分类等仍可能运行或计费。页数上限不限制模型调用次数、token 或金额。已入队项即使会话离线仍可能继续耗费额度，一篇执行失败不会自动停掉其他篇。展示后等待用户明确确认。
 

@@ -47,6 +47,12 @@ class PageMap(Sandbox):
         save(self.ws / 'paper.json', self.paper)
         self.call('page-map', PID, error='UNSUPPORTED_DATA')
 
+    def test_controls_only_are_not_reliable_extraction(self):
+        (self.folder / 'page-001.txt').write_bytes(b'\x00\x01\t')
+        item = self.call('page-map', PID, '--limit', '1')['items'][0]
+        self.assertEqual(item['text_state'], 'empty')
+        self.assertEqual(item['head'], '')
+
     def test_budget_and_unstable_manifest(self):
         self.paper['meta'] = dict(page_count=50, pages=[dict(n=n) for n in range(1, 51)])
         save(self.ws / 'paper.json', self.paper)

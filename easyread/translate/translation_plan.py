@@ -40,8 +40,8 @@ def assess(pid, paper, job, cfg, targets):
     reason = None
     if state in view.ACTIVE:
         reason = 'BUSY'
-    elif not images and (state in ('error', 'partial', 'cancelled') or job.get('error')
-                         or status['failed_pages'] or status['boundary_failed']):
+    elif (status['failed_pages'] or status['boundary_failed']
+          or not images and (state in ('error', 'partial', 'cancelled') or job.get('error'))):
         reason = 'PREVIOUS_FAILURE'
     elif manual:
         reason = 'UNMARKED_BLOCKS'

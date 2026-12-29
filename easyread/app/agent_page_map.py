@@ -1,6 +1,7 @@
 """Bounded, read-only PDF evidence. No source PDF, reader state or service access."""
 import hashlib
 import json
+import os
 import re
 import stat
 import unicodedata
@@ -63,17 +64,29 @@ def map_revision(ws, count):
     return digest(['page-map-v1', ws.id, files])
 
 
+def _open_text(path, flags):
+    return os.open(path, flags | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
+
+
 def _text(ws, n):
     try:
         stamp(ws.root / 'extract', directory=True)
         path = _path(ws, n)
-        stamp(path)
-        with path.open('rb', buffering=0) as f:
+        version = stamp(path)
+        if version is None:
+            return 'missing', ''
+        with open(path, 'rb', buffering=0, opener=_open_text) as f:
+            opened = os.fstat(f.fileno())
+            view.require(stat.S_ISREG(opened.st_mode))
+            # Some Windows filesystems don't expose an inode for an open handle.
+            if opened.st_ino and version[0] and opened.st_ino != version[0]:
+                return 'unreadable', ''
             raw = f.read(MAX_TEXT + 1)
         if len(raw) > MAX_TEXT:
             return 'oversize', ''
         text = raw.decode('utf-8')
-        return ('ok' if text.strip() else 'empty'), text
+        visible = any(not c.isspace() and unicodedata.category(c) not in ('Cc', 'Cf') for c in text)
+        return ('ok' if visible else 'empty'), text
     except FileNotFoundError:
         return 'missing', ''
     except (OSError, UnicodeError):
@@ -89,7 +102,7 @@ def _item(n, state, text):
         if not line or len(line) > 160:
             continue
         if REFERENCE_HEADING.fullmatch(line) and line[:80] not in headings:
-            headings[:4] = [line[:80], *headings[:3]]
+            headings = [line[:80], *headings[:3]]
         elif len(headings) < 4 and SECTION.match(line):
             headings.append(line[:80])
         elif len(other) < 4 and HEADING.match(line):

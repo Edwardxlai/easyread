@@ -79,6 +79,41 @@ class Admission(BatchSandbox):
             if change != 'extract':
                 self.req = preflight(self.plan)[1][0]
 
+    def test_token_only_and_sequential_admission_from_cli(self):
+        from tests.test_agent_cli import URL
+        from easyread.server.library_api import LibraryLocation
+        save(self.info, dict(url=URL))
+        location = LibraryLocation.__new__(LibraryLocation)
+        location.app, location.status = self.app, 'idle'
+        self.app.location = location
+        location.active, location.lock = 0, threading.RLock()
+
+        def fake(url, path, *, body=None, token=None):
+            req = self.handler.__new__(self.handler)
+            req.app, req.path = self.app, path
+            results = []
+            req._json = lambda code, data: results.append((code, data))
+            if body is None:
+                req._get()
+            else:
+                raw = json.dumps(body).encode()
+                req.rfile = io.BytesIO(raw)
+                req.headers = Message()
+                req.headers['Content-Length'] = str(len(raw))
+                req.headers['X-Token'] = token
+                req.do_POST()
+            return results[0]
+
+        with patch('easyread.server.library_api.cloudlib.inspect', return_value={}), \
+                patch('easyread.server.library_api.cloudlib.detect', return_value=[]), \
+                patch.object(self.app.lib, 'list', side_effect=AssertionError('must not repair coverage')), \
+                patch('easyread.app.agent_batch.exchange', fake):
+            result = self.call('translate-batch', '--submit', '--if-revision', self.dry()['revision'],
+                               stdin=json.dumps(self.plan).encode())
+        self.assertEqual(result['queued_new_pages'], 15)
+        self.assertEqual([self.jobs.bulk.get_nowait() for _ in range(2)], [r['id'] for r in self.plan['items']])
+        self.assertEqual(location.active, 0)
+
     def test_strict_body_and_no_fallback(self):
         before = snapshot(self.home)
         valid = json.dumps(self.req).encode()

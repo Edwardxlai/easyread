@@ -77,6 +77,16 @@ class Preflight(BatchSandbox):
         save(self.settings, dict(page_cap=8))
         self.assertFalse(self.dry()['ready'])
 
+    def test_unknown_job_and_inconsistent_coverage_fail_closed(self):
+        save(self.ws / 'job.json', dict(state='done', type='figure-images', failed={'4': SECRET}))
+        self.assertFalse(self.dry()['ready'])
+        save(self.ws / 'job.json', {})
+        for pages in [[True], [2,2], [19]]:
+            save(self.ws / 'paper.json',
+                 dict(meta=dict(page_count=17, pages=[dict(n=n) for n in range(1,18)]),
+                      translation=dict(done_pages=pages)))
+            self.dry(error='UNSUPPORTED_DATA')
+
     def test_strict_input(self):
         valid = compact(self.plan)
         for raw in [valid + '{}', valid.replace('"v":1', '"v":1,"v":1'),
