@@ -169,6 +169,27 @@ easyread export ID                     # export single-file offline HTML
 
 See `easyread --help` for all commands and [docs/data-format.md](data-format.md) for the data format.
 
+### Let an agent select pages and queue them after your review
+
+With `paper-research`, try: “Translate the main text and proofs in these two papers. Skip references-only pages and submission checklists. Add at most 15 new pages. Show me the plan first.” You can also specify nonconsecutive pages. Count from the first page of the PDF, not the printed page numbers. Even a single paper gets a preview. Asking for a plan or a progress update alone never submits work.
+
+**Review the selection.** For prepared PDFs, the agent uses the read-only `easyread agent page-map ID` to inspect headings and snippets from the start and end of each page. It considers neighboring pages and your goal without making a separate translation-model call to classify pages. For each paper, it lists selected, already translated and new pages, explains each skipped range and flags uncertainties. Scans, equations and missing text extraction do not imply a blank page. For example:
+
+| Paper | Selected pages | Skipped | New pages |
+| --- | --- | --- | --- |
+| A (17 pages) | 1–9 (page 9 has both conclusions and references), 14–16 (proof appendix) | 10–13 references only, 17 submission checklist | 1–3 already translated, so 9 new pages |
+| B (8 pages) | 1–6 | 7–8 references only | Page 2 has only the original laid out, so all 6 count |
+
+**Check the limit.** `easyread agent translate-batch --dry-run` checks the plan locally without writing anything or requiring a running server. Of 18 selected pages, 3 won’t be retranslated, leaving at most 15 new pages. A limit of 14 queues neither paper. If you don’t specify a limit, the agent proposes the number of selected pages still missing translations. If all are covered, it just reports coverage. The per-paper limit in Settings also applies to new pages. If a job is queued, running or awaiting confirmation, a previous text translation failed, or a sentence crossing the edge of a selected page still needs checking, resolve that in EasyRead first. A failed check doesn’t submit a subset or split the plan to bypass limits.
+
+**Page selection is not a privacy boundary.** The host model may see snippets from every page. The translation model may see text or images from adjacent pages, and sentence repairs can change saved sentences on those pages. Don’t use this feature if any page must stay out of the model or other pages must remain unchanged. Untranslated reference pages may leave gaps in citation links. The limit counts newly translated text pages, not model calls, tokens or cost. Term checks, reference merging, figure translation and classification may still run or incur charges.
+
+**Confirm before submission.** Update the EasyRead backend and installed Skill together, fully quit old processes, then reopen the same library. The `page_map` and `translation_batch` capabilities in `easyread agent --help` describe only the CLI. Submission also requires a compatible running server for that library. If the server is absent or outdated (`SERVER_UNAVAILABLE`), start or update it. The agent won’t fall back to foreground or whole-paper translation. Once you confirm, it runs `easyread agent translate-batch --submit --if-revision PLAN_REV` once with the same plan and its preview revision. Changes to papers, order, scope, budget or revision require a fresh check and confirmation.
+
+**Queued doesn’t mean translated.** The agent submits papers in list order without waiting for each translation to finish. EasyRead can work on 1–4 papers concurrently, with no guarantee of start or finish order. Queued jobs may keep using quota after the conversation ends. One translation failing doesn’t stop the others. An ordinary “translate these papers” request still runs serially by default. If you say “don’t start the second if the first fails,” the agent submits one at a time and verifies completion before continuing.
+
+A rejected or uncertain submission stops further requests without rolling back earlier jobs. If A was queued, B timed out and C wasn’t submitted, the agent reserves B’s budget, doesn’t resend B and doesn’t automatically submit C. To continue, review committed pages and the remaining list, then check and confirm a new plan only for papers known not to have been submitted. A server restart recovers only saved individual jobs. Handle any pending confirmation in EasyRead. Once A’s selected pages and the relevant page boundaries are verified, the report reads “selected 12/12, whole paper 12/17.” The agent won’t claim the entire paper is translated or automatically fill in skipped pages.
+
 ## FAQ
 
 **Does it cost anything?** EasyRead is free and open source. Translation uses your own model: Claude Code / Codex use your existing subscription, local and free-tier models cost nothing, paid APIs bill per use.

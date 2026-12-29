@@ -53,6 +53,17 @@ EasyRead 运行时把地址写在数据目录的 `.server.json`（默认 `~/Easy
 
 单篇核对原文的内部接口 `POST /api/p/{id}/match-category` 接受 `rule`。返回状态为 `match` 时附可核对的 `quote`、`page` 和可用的 `anchor`，其余状态为 `no_match`、`no_source` 或 `excluded`。
 
+## Agent 选页协议（命令行 v1）
+
+外部 Agent 使用 `easyread agent --help` 发现能力，不直接调用下述内部 HTTP 动作。命令输出一个 JSON 对象：成功读 `data`，失败读 `error.code`；不要解析文案。需要新版 CLI、同库后台和配套的 `paper-research`，升级后完全退出旧进程再启动。原 `agent translate ID` 和手工重译的语义不变。
+
+- `page_map=true`：`easyread agent page-map ID [--offset N] [--limit K] [--if-revision REV]` 只读已准备 PDF。返回 `id,page_count,references_page,revision,items,next_offset`。每项含从 1 开始的物理页 `page`、`text_state`（ok/empty/missing/unreadable/oversize）、`char_count`（未知为 null）、`head,tail,headings`。抽取文本限 1 MiB，首尾各至多 160 字，最多 4 条 80 字的标题线索。偏移从 0 起，默认 20 项，最多 50 项且紧凑 JSON 限 16000 码点。按返回的游标和整篇页图版本继续，直到 null。版本用于检测变化，不是防篡改证明，也不能用作讨论写入依据。
+- `translation_batch=true`：先 `easyread agent translate-batch --dry-run`。stdin 是单个不超过 256 KiB 的 UTF-8 JSON 对象，例：`{"v":1,"max_new_pages":4,"items":[{"id":"0123456789ab","map_revision":"<页图返回的64位小写十六进制版本>","pages":[1,2,5,6]}]}`。1–50 个不同 ID，累计目标页和整批新增上限均为 1–5000。必须用严格递增的实际页码数组，或用 `"scope":"all"` / `"scope":"body"` 替换 pages。body 包含从第 2 页开始找到的首个独立参考文献标题所在页，找不到或前缀抽取不可靠则阻断。按内容筛选应显式列页。
+- 预检不联网、不写入。检查 `ready,revision,max_new_pages,new_pages_total,reason,items`；统计未知为 null。逐项 `id,state,reason,figure_failure` 和闭区间数组 `target_pages,already_translated_pages,new_pages,excluded_pages,pending_boundaries,other_pending_boundaries`，例如 `[[1,2],[5,5]]`。状态为 ready、already_covered 或 blocked。单项原因可为 BUSY、PREVIOUS_FAILURE、UNMARKED_BLOCKS、ENGINE_UNAVAILABLE、BODY_UNRESOLVED、PENDING_BOUNDARIES 或 PAGE_CAP。批级 BUDGET_EXCEEDED 表示总新增页超限。任何阻断均无计划版本、整批不提交。
+- 展示范围、排除理由、风险与上限，用户确认后才以相同 stdin 执行一次 `easyread agent translate-batch --submit --if-revision PLAN_REV`。版本绑定有序选择器、预算、页图、覆盖、任务及相关设置，变化后重新预检确认。版本不是授权或幂等键。按序提交，不等待翻译完成；全覆盖项不发请求。正常返回 `items,queued_new_pages`，每项含 `id,target_pages,new_pages,state`（queued 或 already_covered）。首个拒绝或结果不明即停，`error.items` 标出 rejected / unknown 及余下的 not_submitted；`error.queued_new_pages` 只计明确入队，`error.reserved_new_pages` 还包括未知项。无完整回执时可能已发项均按未知处理。不自动重发、补交或回滚；用 `agent status ID [--progress]` 分篇核实目标覆盖与整篇覆盖。
+
+**内部提交约定**：CLI 核实回环服务 `GET /api/library/location` 的路径、迁移状态和整数 `agent_translation_plan: 1`。无服务或能力不足返回 SERVER_UNAVAILABLE，不退回前台或旧翻译接口。通过 `GET /api/library?agent_translation_plan=1` 只取 token，带 `X-Token` 逐篇 `POST /api/p/<id>/agent-translate`。只接受 `v:1,map_revision,item_revision,target_pages,new_pages`，两个页集合均为非空有序整数数组。服务器在入队写锁内校验单篇版本、目标语言、覆盖差集、手工块、活动任务、已有失败、相关页界及单篇阈值。回执仅有 id、state 和失败时的 code。整批预算及人类授权由 CLI 与 Skill 负责，服务端没有批次事务，不约束其他客户端。
+
 ## 桌面版打开链接
 
 桌面版（1.3.1 起）注册了 `easyread://` 协议：
