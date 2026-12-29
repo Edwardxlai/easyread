@@ -12,9 +12,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from . import agent_projection as view, cli, config
-from . import agent_reads
+from . import agent_discussion, agent_reads
 from .agent_protocol import ERRORS, SUMMARY, Failure
-from ..library import paperdata
 from ..library.library import Library
 from ..library.store import DataReadError, read_json
 from ..pdf import sources
@@ -33,7 +32,13 @@ OPERATIONS = {
              '--if-revision': '64 lowercase hex, requires --consistent, reuse on every page and fragment',
              'budget': '16000 compact JSON code points, continue at next_offset or next_char_offset'},
     'translate': {'ID': '[0-9a-f]{12}'},
-    'discuss': {'ID': '[0-9a-f]{12}', 'stdin': {'body': '1..6000 characters', 'anchor': 'optional block ID'}},
+    'discuss': {'ID': '[0-9a-f]{12}', '--action': agent_discussion.ACTIONS,
+                '--private': 'required for reply or any private guard',
+                'stdin': {'body': '1..6000 nonblank characters', 'anchor': 'optional for summary',
+                          'guards': 'with --action only: 1..8 distinct scopes copied from consistent reads',
+                          'summary': 'blocks guard for whole paper or covering anchor',
+                          'reply': 'note_id, exact questions --note-id guard and blocks covering primary anchor'},
+                'preconditions': 'guarded writes require idle task and unchanged evidence, no automatic retries'},
 }
 
 
@@ -67,6 +72,9 @@ def parse(argv):
         parser.add_argument('--consistent', action='store_true')
         parser.add_argument('--if-revision')
         parser.add_argument('--char-offset', type=int)
+    if op == 'discuss':
+        parser.add_argument('--action', choices=agent_discussion.ACTIONS)
+        parser.add_argument('--private', action='store_true')
     args = parser.parse_args(argv[1:])
     if hasattr(args, 'id') and not view.ID.fullmatch(args.id):
         raise Failure('INVALID_INPUT')
@@ -209,73 +217,22 @@ def translate(library, ws, paper, cfg):
         raise Failure('OUTCOME_UNKNOWN') from None
 
 
-def discussion_input():
-    def unique_fields(pairs):
-        fields = dict(pairs)
-        if len(fields) != len(pairs):
-            raise ValueError()
-        return fields
-
-    try:
-        if sys.stdin is None or sys.stdin.isatty():
-            raise ValueError()
-        raw = sys.stdin.buffer.read().decode('utf-8')
-        item = json.loads(raw, object_pairs_hook=unique_fields)
-        if not isinstance(item, dict) or item.keys() - {'body', 'anchor'}:
-            raise ValueError()
-        body = view.string(item.get('body'))
-        if not body.strip() or len(body) > 6000 or ('anchor' in item and not view.string(item['anchor']).strip()):
-            raise ValueError()
-    except (ValueError, RecursionError):
-        raise Failure('INVALID_INPUT') from None
-    return item
-
-
-class AlreadyPresent(Exception):
-    """Abort Workspace.update without replacing the discussion file."""
-
-
-def discuss(ws, item):
+def discuss(ws, item, action=None):
     verified_server(ws.root.parent)
-    validated = False
-
-    def preflight(disc):
-        nonlocal validated
-        paper = view.paper_for(ws)
-        entries = view.records(view.obj(disc), 'entries')
-        view.unique_ids(entries)
-        if 'anchor' in item:
-            matches = sum(b.get('id') == item['anchor'] for b in view.records(paper, 'blocks'))
-            if matches != 1:
-                raise Failure('INVALID_INPUT')
-        if any(all(e.get(k) == v for k, v in SUMMARY.items()) for e in entries):
-            raise AlreadyPresent()
-        validated = True
-
-    try:
-        if paperdata.add_discussion(ws, {**SUMMARY, **item}, preflight=preflight) != (1, 0):
-            raise Failure('OUTCOME_UNKNOWN')
-    except AlreadyPresent:
-        return dict(id=ws.id, added=False)
-    except (Failure, view.Unsupported, DataReadError):
-        raise
-    except TimeoutError:
-        raise Failure('OUTCOME_UNKNOWN' if validated else 'BUSY') from None
-    except Exception:
-        raise Failure('OUTCOME_UNKNOWN') from None
-    return dict(id=ws.id, added=True)
+    return agent_discussion.append(ws, item, action)
 
 
 def dispatch(argv, warnings):
     if argv in (['--help'], ['-h']) or (len(argv) == 2 and argv[0] in OPERATIONS and argv[1] in ('--help', '-h')):
         return {'operations': OPERATIONS if len(argv) == 1 else {argv[0]: OPERATIONS[argv[0]]},
-                'capabilities': {'consistent_reads': True, 'scoped_reads': agent_reads.SCOPED},
+                'capabilities': {'consistent_reads': True, 'scoped_reads': agent_reads.SCOPED,
+                                 'guarded_discussions': agent_discussion.ACTIONS},
                 'exit_codes': {k: v[0] for k, v in ERRORS.items()}}
     op, args = parse(argv)
     if op == 'import':
         return import_pdf(args.source)
     if op == 'discuss':
-        item = discussion_input()
+        item = agent_discussion.discussion_input(args.action, args.private)
     cfg = config.load()
     root = Path(cfg['library_dir'])
     if not root.exists():
@@ -289,10 +246,14 @@ def dispatch(argv, warnings):
         return view.listing(lib, args.offset, args.limit, warnings)
     ws = lib.ws(args.id)
     if not ws:
+        if (op == 'read' and args.if_revision) or (op == 'discuss' and args.action):
+            raise Failure('VERSION_CONFLICT')
         raise Failure('NOT_FOUND')
     view.require(ws.root == lib.root / args.id)
     if op == 'read':
         return agent_reads.read(ws, args, warnings)
+    if op == 'discuss' and args.action:
+        return discuss(ws, item, args.action)
     paper = view.paper_for(ws)
     if op == 'translate':
         return translate(lib, ws, paper, cfg)
