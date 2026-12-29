@@ -12,7 +12,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from . import agent_projection as view, cli, config
-from . import agent_discussion, agent_page_map, agent_progress, agent_reads
+from . import agent_batch, agent_discussion, agent_page_map, agent_progress, agent_reads
 from .agent_protocol import ERRORS, SUMMARY, Failure
 from ..library.library import Library
 from ..library.store import DataReadError, read_json
@@ -40,6 +40,14 @@ OPERATIONS = {
                  '--if-revision': '64 lowercase hex, reuse revision across the entire map',
                  'returns': 'page_count, references_page, revision, items (physical page, text_state, char_count, '
                             'head, tail, headings), next_offset; 16000 compact JSON code points; not a write guard'},
+    'translate-batch': {'--dry-run': 'read-only preflight; no queue or network',
+                        'stdin': 'one UTF-8 JSON object (<=256 KiB): v=1, max_new_pages=1..5000, '
+                                 'items (1..50): id, map_revision and either strictly increasing physical '
+                                 'pages (integer array) or scope all|body (through References inclusive); '
+                                 '5000 target pages total',
+                        'returns': 'ready, revision, max_new_pages, new_pages_total, items with state, reason, '
+                                   'target_pages, already_translated_pages, new_pages, excluded_pages and '
+                                   'pending_boundaries as inclusive [[start,end],...]'},
     'translate': {'ID': '[0-9a-f]{12}'},
     'discuss': {'ID': '[0-9a-f]{12}', '--action': agent_discussion.ACTIONS,
                 '--private': 'required for reply, suggest or any private guard',
@@ -62,15 +70,17 @@ def parse(argv):
         raise Failure('INVALID_INPUT')
     op = argv[0]
     parser = Parser(add_help=False, allow_abbrev=False)
-    if op != 'list':
+    if op not in ('list', 'translate-batch'):
         parser.add_argument('source' if op == 'import' else 'id')
     if op in ('list', 'read', 'page-map'):
         parser.add_argument('--offset', type=int, default=0)
         parser.add_argument('--limit', type=int, default=30 if op == 'list' else 20)
-    if op in ('status', 'read', 'discuss', 'page-map'):
+    if op in ('status', 'read', 'discuss', 'page-map', 'translate-batch'):
         options = [arg.partition('=')[0] for arg in argv[1:] if arg.startswith('--')]
         if len(set(options)) != len(options):
             raise Failure('INVALID_INPUT')
+    if op == 'translate-batch':
+        parser.add_argument('--dry-run', action='store_true', required=True)
     if op == 'page-map':
         parser.add_argument('--if-revision')
     if op == 'status':
@@ -246,6 +256,8 @@ def dispatch(argv, warnings):
                                  'translation_progress': True, 'page_map': True},
                 'exit_codes': {k: v[0] for k, v in ERRORS.items()}}
     op, args = parse(argv)
+    if op == 'translate-batch':
+        return agent_batch.dry_run()
     if op == 'import':
         return import_pdf(args.source)
     if op == 'discuss':
