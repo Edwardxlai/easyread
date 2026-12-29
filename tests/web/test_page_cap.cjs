@@ -61,3 +61,11 @@ test("shared confirmation hides first-pages when the frozen plan has no pages be
   await PR.handlePageCap(button("first"), "paper1", job, async () => {});
   assert.equal(calls.length, 0);
 });
+
+test("sparse page confirmation sends the displayed job version and never a manual page list", async () => {
+  const { PR, job, button, calls } = setup();
+  Object.assign(job, { read: false, scope: "all", updated: "shown", pages: [2, 3, 7, 9], total: 4, page_cap: 3 });
+  for (const action of ["first", "all"]) await PR.handlePageCap(button(action), "paper1", job, async () => {});
+  assert.deepEqual(calls.map(({ body }) => [body.confirm_updated, body.scope, body.pages, body.confirmed]),
+    [["shown", "range:1-3", undefined, undefined], ["shown", "all", undefined, true]]);
+});

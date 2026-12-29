@@ -19,7 +19,7 @@ from ..app import cli_models, config, i18n, open_link, prefs, updates
 from ..engines import detect, engines, usage
 from ..translate import langs
 from ..library import citations, trash
-from . import citation_import, figure_api, settings_api, library_api, jobs_api, paper_api, wsock
+from . import agent_translate, citation_import, figure_api, settings_api, library_api, jobs_api, paper_api, wsock
 from .babeldoc_api import BabelDocJobs
 from ..app.log import log, tail
 from ..bulk import api as bulk_api
@@ -190,6 +190,9 @@ class Handler(BaseHTTPRequestHandler):
         if path in bulk_api.GET:
             return self._json(200, bulk_api.get(app, path))
         if path == "/api/library":
+            # Token-only admission avoids listing private data and lazy coverage repairs.
+            if url.query == "agent_translation_plan=1":
+                return self._json(200, {"token": app.token})
             cfg = config.load()
             return self._json(200, {"items": lib.list(), "projects": app.folder_watch.projects(), "token": app.token, "jobs": app.jobs.small_status(),
                                     "library_status": app.location.status, "other_device": app.location.marker.other_device(),
@@ -309,6 +312,9 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- POST ----------
     def do_POST(self):
+        plan = agent_translate.ROUTE.fullmatch(self.path)
+        if plan:
+            return agent_translate.handle(self, plan[1])
         if self.headers.get("X-Token") != self.app.token:  # 挡住别的网页跨站写
             return self._json(403, {"error": "bad token"})
         try:
