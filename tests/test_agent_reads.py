@@ -244,6 +244,15 @@ class SavedRecords(Sandbox):
         save(self.ws / 'discussion.json', {'entries': [dict(self.entries[1], title='blob:' + SECRET)]})
         self.assertEqual(self.read('discussions')['items'][0]['title'], '[媒体已省略]')
 
+    def test_duplicate_stored_keys_or_ids_cannot_select_an_arbitrary_record(self):
+        (self.ws / 'reader.json').write_bytes(
+            b'{"notes":{"n":{"id":"n","kind":"question","body":"first"},"n":{"id":"n","kind":"question","body":"second"}}}')
+        self.read('questions', '--note-id', 'n', error='UNSUPPORTED_DATA')
+        save(self.ws / 'reader.json', {'notes': {'n': self.notes['n'], 'alias': self.notes['n']}})
+        self.read('annotations', '--note-id', 'n', error='UNSUPPORTED_DATA')
+        save(self.ws / 'paper.json', dict(self.paper, references=[dict(id='r', text='one'), dict(id='r', text='two')]))
+        self.call('read', PID, '--part', 'references', '--consistent', error='UNSUPPORTED_DATA')
+
     def test_selector_matrix_and_corrupt_records(self):
         with patch.object(self.agent.config, 'load') as config:
             for part in ['questions', 'annotations', 'highlights', 'discussions', 'paper-note']:

@@ -251,6 +251,9 @@ def dispatch(argv, warnings):
             raise Failure('VERSION_CONFLICT')
         raise Failure('NOT_FOUND')
     view.require(ws.root == lib.root / args.id)
+    if op in ('read', 'discuss'):
+        # Never collapse duplicate stored keys into a guard or an atomic replacement.
+        ws.strict_json = True
     if op == 'read':
         return agent_reads.read(ws, args, warnings)
     if op == 'discuss' and args.action:

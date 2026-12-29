@@ -147,6 +147,18 @@ class Answers(Guarded):
             save_once.assert_called_once()
         self.assert_only_append(before, dict(kind='reply', reply_to='n', body='evidence'))
 
+    def test_corrupt_discussion_is_not_normalized_by_an_append(self):
+        item = dict(body='public', guards=[self.guard()])
+        for raw in [b'{"entries":[{"id":"d","body":"lost"}],"entries":[]}',
+                    b'{"entries":[{"id":"d","body":"first","body":"last"}]}',
+                    b'{"entries":[{"id":"d","body":"valid","internal":NaN}]}',
+                    b'{"entries":[{"id":"d","body":[] }]}',
+                    b'{"entries":[{"id":"d","body":"x","reply_to":{}}]}']:
+            self.path.write_bytes(raw)
+            before = snapshot(self.ws)
+            self.send('summary', item, private=False, error='UNSUPPORTED_DATA')
+            self.assertEqual(snapshot(self.ws), before)
+
     def test_summary_requires_all_supplied_evidence_and_correct_coverage(self):
         block = self.guard('--anchor', 'p')
         item = dict(body='summary', guards=[block])

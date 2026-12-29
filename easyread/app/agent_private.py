@@ -111,10 +111,11 @@ def notes(reader, entries, scope, warnings):
     anchor = scope.get('anchor')
     result = []
     for nid in sorted(saved):
+        row = view.obj(saved[nid])
+        view.require(nid.strip() and row.get('id') == nid)
         if 'note_id' in scope and nid != scope['note_id']:
             continue
-        row = view.obj(saved[nid])
-        view.require(nid.strip() and row.get('id') == nid and type(row.get('deleted', False)) is bool)
+        view.require(type(row.get('deleted', False)) is bool)
         if row.get('deleted'):
             continue
         view.require(row.get('kind') in KINDS.values())

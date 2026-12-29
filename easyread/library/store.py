@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import time
 import uuid
@@ -34,10 +35,27 @@ class DataReadError(ValueError):
         super().__init__(f"Cannot read data file: {self.path}; the original file has been preserved")
 
 
-def read_json(path: Path, default=None):
+def unique_json_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate JSON key")
+    return fields
+
+
+def _finite_number(token):
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError("non-finite JSON number")
+    return value
+
+
+def read_json(path: Path, default=None, *, strict=False):
     for attempt in range(10):
         try:
             with open(path, "r", encoding="utf-8") as f:
+                if strict:
+                    return json.load(f, object_pairs_hook=unique_json_fields, parse_constant=_finite_number,
+                                     parse_float=_finite_number)
                 return json.load(f)
         except FileNotFoundError:
             return default
@@ -189,6 +207,7 @@ class Workspace:
     """一篇论文的目录。"""
 
     PARTS = ("paper", "discussion", "reader", "layout")
+    strict_json = False
 
     def __init__(self, root: Path):
         self.root = Path(root).resolve()
@@ -226,9 +245,11 @@ class Workspace:
     def load(self, name: str):
         defaults = {"reader": empty_reader(), "discussion": empty_discussion(), "layout": {}, "item": {}, "job": {}, "chat": {"messages": []}}
         path = self.root / f"{name}.json"
+        if self.strict_json and path.is_symlink():
+            raise DataReadError(path)
         try:
-            data = read_json(path, defaults.get(name))
-        except (UnicodeError, json.JSONDecodeError) as e:
+            data = read_json(path, defaults.get(name), strict=self.strict_json)
+        except ValueError as e:
             raise DataReadError(path) from e
         if name == "paper" and isinstance(data, dict) and "glossary" in data:
             data["glossary"] = valid_entries(data["glossary"])

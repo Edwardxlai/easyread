@@ -119,6 +119,8 @@ class Snapshot:
             rows = [self.blocks[anchor]] if anchor else self.blocks.values()
         else:
             rows = view.records(self.paper, part)
+            ids = [row['id'] for row in rows if 'id' in row]
+            view.require(all(type(i) in (int, str) for i in ids) and len(ids) == len(set(ids)))
         return [view.project(row, part) for row in rows]
 
 

@@ -7,7 +7,7 @@ import sys
 from . import agent_projection as view, agent_reads as reads
 from .agent_protocol import SUMMARY, Failure
 from ..library import paperdata
-from ..library.store import DataReadError
+from ..library.store import DataReadError, unique_json_fields
 
 REQUIRED = {'summary': set(), 'reply': {'note_id'}, 'suggest': {'anchor', 'key'}}
 ACTIONS = tuple(REQUIRED)
@@ -15,13 +15,6 @@ ACTIONS = tuple(REQUIRED)
 
 class AlreadyPresent(Exception):
     """Abort Workspace.update without replacing the discussion file."""
-
-
-def unique_fields(pairs):
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise ValueError()
-    return fields
 
 
 def covers(guards, anchor):
@@ -59,7 +52,7 @@ def discussion_input(action, private):
         if sys.stdin is None or sys.stdin.isatty():
             raise ValueError()
         raw = sys.stdin.buffer.read().decode('utf-8')
-        item = view.obj(json.loads(raw, object_pairs_hook=unique_fields))
+        item = view.obj(json.loads(raw, object_pairs_hook=unique_json_fields))
         required = {'body'}
         if action:
             required.update(REQUIRED[action], {'guards'})
@@ -83,6 +76,11 @@ def discussion_input(action, private):
 def check_target(snapshot, item, action, entry):
     entries = snapshot.entries
     view.unique_ids(entries)
+    for existing in entries:
+        view.require(view.string(existing.get('body')).strip())
+        for key in ('kind', 'title', 'q', 'anchor', 'reply_to'):
+            if key in existing:
+                view.string(existing[key])
     anchor = item.get('anchor')
     if action == 'reply':
         target = {'part': 'questions', 'note_id': item['note_id']}
@@ -159,7 +157,7 @@ def append(ws, item, action):
         result['added'] = False
         if action:
             result['reason'] = 'already_present'
-    except (Failure, view.Unsupported, DataReadError):
+    except (Failure, view.Unsupported, DataReadError, UnicodeError, RecursionError):
         raise
     except TimeoutError:
         raise Failure('OUTCOME_UNKNOWN' if validated else 'BUSY') from None
