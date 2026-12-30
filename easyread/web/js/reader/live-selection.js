@@ -42,7 +42,9 @@
   PR.displayLiveSelection = (bar, current) => {
     const r = bar.getBoundingClientRect(), frame = window.frameElement.getBoundingClientRect();
     const rect = {x:frame.x+r.x,y:frame.y+r.y,width:r.width,height:r.height};
-    void send("toolbar",{token:current, rect, html:bar.innerHTML,shortcuts:!!PR.keysOn,theme:document.documentElement.dataset.theme || "light"});
+    const root = document.documentElement;
+    void send("toolbar",{token:current, rect, html:bar.innerHTML, shortcuts:!!PR.keysOn,
+      theme:root.dataset.theme || "light", lang:root.lang, dir:root.dir});
   };
   async function keepPageBehindPopover() {
     const bounds = PR.inlineWebBounds();

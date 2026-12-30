@@ -6,10 +6,12 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from .codeblocks import CODE, has_fence
 
 MARK = "‖"
+STOPS = tuple(".?!。？！؟۔।॥።։။")
 # Match the same four delimiters as web/js/common/markup.js, display first.
 MATH_SPANS = re.compile(
     r"(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$"
@@ -30,11 +32,12 @@ def u16(s: str) -> int:
 def _wide(c: str) -> bool:
     """中日文字和全角标点：两句之间不加空格。韩文句间要空格，不算。"""
     o = ord(c)
-    return o >= 0x2E80 and not (0xAC00 <= o <= 0xD7AF or 0x1100 <= o <= 0x11FF or 0x3130 <= o <= 0x318F)
+    return (0x2E80 <= o <= 0x30FF or 0x31F0 <= o <= 0x31FF or 0x3400 <= o <= 0x9FFF or
+            0xF900 <= o <= 0xFAFF or 0xFF01 <= o <= 0xFF60 or 0x20000 <= o <= 0x323AF)
 
 
 # 句界 ‖ 前面通常是句末或分句标点；原文本来就有的 ‖（范数 ‖w‖ 写在公式外）前后贴着字母，不当句界
-_BEFORE = set("‖.?!:;,)]\"'”’。？！：；，、）】」』")  # i18n-ok 标点表
+_BEFORE = set(STOPS) | set("،؛»‖.?!:;,)]\"'”’。？！：；，、）】」』")  # i18n-ok 标点表
 
 
 def _pieces(text: str) -> list[str]:
@@ -129,32 +132,49 @@ def valid(obj: dict) -> bool:
     return all(s[i][0] < s[i + 1][0] and s[i][1] < s[i + 1][1] for i in range(len(s) - 1)) and s[0][0] > 0 and s[0][1] > 0
 
 
-# ---------- 英文已经定了：程序切句（补译、重译一段时用） ----------
-_END = re.compile(r"[.?!][\"'”’)\]]*(?=\s+[\"'“(\[$A-Z0-9])")
+# Stored source text can be in any script. Keep the legacy public function name.
+_END = re.compile(r"[" + re.escape("".join(STOPS)) + r"]+[\"'”’»)\]）】」』]*")
+
+
+def sentence_start(char: str) -> bool:
+    # Scripts without case (including Arabic and Hebrew) need no uppercase test.
+    return bool(char) and (char.isupper() or unicodedata.category(char) in ("Lo", "Lt"))
+
+
+def _following(text: str, end: int, stop: str) -> bool:
+    if end >= len(text):
+        return False
+    if stop in "。？！؟۔।॥።։။":
+        return True
+    if not text[end].isspace():
+        return False
+    while end < len(text) and text[end].isspace():
+        end += 1
+    return end < len(text) and (text[end] in "\"'“‘«([¿¡$" or text[end].isdigit() or sentence_start(text[end]))
 
 
 def split_en(text: str) -> list[int]:
-    """英文按句切，返回除最后一句外每句的句尾（Python 下标，不含后面的空格）。公式里、缩写和人名首字母后不切。"""
+    """原文按句切，返回除最后一句外每句的句尾（Python 下标，不含后面的空格）。公式里、缩写和人名首字母后不切。"""
     if not text:
         return []
     math = [m.span() for pattern in (CODE, MATH_SPANS) for m in pattern.finditer(text)]
     ends = []
     for m in _END.finditer(text):
         i = m.start()
-        if any(a <= i < b for a, b in math):
+        if not _following(text, m.end(), text[i]) or any(a <= i < b for a, b in math):
             continue
         word = re.search(r"([A-Za-z.]+)$", text[:i])
         w = (word.group(1) if word else "").lower().strip(".")
-        if w in _ABBR or (word and len(word.group(1)) == 1 and word.group(1).isupper()):
+        if text[i] == "." and (w in _ABBR or (word and len(word.group(1)) == 1 and word.group(1).isupper())):
             continue  # Fig. 3 / et al. / J. Smith
-        if re.search(r"\d$", text[:i]) and re.match(r"\s*\d", text[m.end():]):
+        if text[i] == "." and re.search(r"\d$", text[:i]) and re.match(r"\s*\d", text[m.end():]):
             continue  # 3. 5 这种小数被断行拆开
         ends.append(m.end())
     return [e for e in ends if text[e:].strip()]
 
 
 def mark_en(text: str, sents=None) -> tuple[str, list[int]]:
-    """给英文插上 ‖ 发给模型，返回（带 ‖ 的英文，除最后一句外每句的 UTF-16 句尾）。有 sents 就照它切，没有就程序切。"""
+    """给原文插上 ‖ 发给模型，返回（带 ‖ 的英文，除最后一句外每句的 UTF-16 句尾）。有 sents 就照它切，没有就程序切。"""
     if sents:
         cuts, pos16, i = [], {}, 0
         for k in range(len(text) + 1):  # UTF-16 位置 → Python 下标

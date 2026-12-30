@@ -9,8 +9,9 @@ import json
 import threading
 
 from ..translate import langs
-from . import chat, chat_models
+from . import answer_styles, chat, chat_models, prompt_text
 from ..app import config
+from ..app import languages
 from ..engines import engines
 from ..app.i18n import tr
 from ..app.log import log
@@ -29,16 +30,41 @@ ASK = {
 }
 
 
-def _paper_text(ws: Workspace) -> str:
+_EN = {
+    "review": "Review the reader's note. List accurate interpretations, errors with section references, important omissions "
+              "and open questions. Be specific. Do not rewrite the whole note.",
+    "revise": "Check every factual statement and number in the note against the reference. Replace conflicting "
+              "claims in place with the reported facts. Preserve the reader's opinions, tone, structure and Markdown. "
+              "Use $TeX$ for math. Keep roughly the same length. Return only the corrected note. "
+              "Omit calculations, surrounding paragraphs, explanations and outer code fences.",
+    "draft": "Draft a brief reading note covering the central question, method, findings and limitations. Present "
+             "limitations as questions for the reader to consider. Return only Markdown with $TeX$ math.",
+}
+_AR = {
+    "review": "راجع ملاحظة القارئ. اذكر في نقاط ما فهمه بدقة وما يحتاج إلى تصحيح مع ذكر القسم المعني، "
+              "وما أغفله من مسائل مهمة وما يمكن بحثه لاحقًا. لا تعِد كتابة الملاحظة كلها.",
+    "revise": "أنت مدقّق للملاحظات. صحّح أخطاء الملاحظة بمقارنتها بالنص المرجعي. عند التعارض اعتمد على المصدر، حتى في الأرقام. "
+              "حافظ على أفكار القارئ والأسلوب والطول وتنسيق Markdown والمعادلات بصيغة $TeX$. "
+              "أعد الملاحظة المصححة فقط بالعربية دون مقدمة أو شرح.",
+    "draft": "اكتب مسودة موجزة لملاحظة قراءة تتناول السؤال الأساسي والمنهج والنتائج. اعرض القيود في صورة أسئلة ليفكر فيها القارئ. "
+             "أخرج الملاحظة وحدها بصيغة Markdown والمعادلات بصيغة $TeX$.",
+}
+
+
+def _paper_text(ws: Workspace, omitted="……（后面的内容略）", *, original=False) -> str:  # i18n-ok
     out, used = [], 0
     for b in ws.load("paper").get("blocks", []):
         if b.get("type") == "references":
             break
-        t = _block_text(b) if b.get("type") != "heading" else "\n## " + (b.get("zh") or b.get("en") or "")
+        t = chat._source_text(b) if original else _block_text(b)
+        if b.get("type") == "heading" and t:
+            t = "\n## " + t
         if not t:
             continue
         if used + len(t) > PAPER_BUDGET:
-            out.append("……（后面的内容略）")  # i18n-ok 提示词
+            # A local model may have returned an entire page as one block.
+            out.append(t[:max(0, PAPER_BUDGET - used)])
+            out.append(omitted)
             break
         out.append(t)
         used += len(t)
@@ -48,6 +74,37 @@ def _paper_text(ws: Workspace) -> str:
 def prompt(ws: Workspace, mode: str, note: str, engine: str) -> str:
     meta = ws.load("paper").get("meta", {})
     title = meta.get("title_zh") or meta.get("title_en") or ""
+    code = langs.reply_code(meta)
+    if code != "zh":
+        ar = code == "ar"
+        task = (_AR if ar else _EN)[mode]
+        if mode == "revise":
+            title = meta.get("title_en") or title
+        if engine == "claude":
+            source = ("للتأكد من النص، اقرأ blocks في ملف paper.json الحالي باستخدام Read."
+                      if ar else "To verify a passage, use Read on the blocks in the current paper.json.")
+        else:
+            source = ("مقتطفات من البحث:\n" if ar else "Research paper excerpts:\n") + _paper_text(
+                ws, "… [حُذف الباقي]" if ar else "… [remainder omitted]", original=mode == "revise")
+        book = "البحث" if ar else "Paper"
+        sections = [f"{book}: {title}\n{source}"]
+        # Give small local models a distinct reference and a final editable
+        # span. The output cue keeps the source out of the replacement note.
+        if mode == "revise":
+            native, english, _ = languages.LANGUAGES[code]
+            language = native if native == english else f"{native} ({english})"
+            label = "الملاحظة المطلوب تصحيحها:" if ar else "Note to revise:"
+            cue = "الملاحظة بعد التصحيح:" if ar else f"Revised note in {language}:"
+            if equivalents := prompt_text.number_hint(source, code):
+                sections.append(equivalents)
+            sections.extend([task, label + "\n" + note, cue])
+            return "\n\n".join(sections)
+        label = "ملاحظة القارئ" if ar else "Reader's note"
+        if note.strip():
+            sections.append(f"{label}:\n<<<\n{note}\n>>>")
+        sections.append(task)
+        sections.append(answer_styles.reply_instruction(code))
+        return "\n\n".join(sections)
     paper = ("论文全文在当前目录的 paper.json 里（blocks 里是译文和原文），需要核对时用 Read 工具去读。"  # i18n-ok 提示词
              if engine == "claude" else "论文译文（节选）：\n" + _paper_text(ws))  # i18n-ok
     return (f"你在帮读者整理读论文《{title}》的笔记。用{langs.reply_lang(meta)}。{ASK[mode]}\n\n{paper}\n\n"  # i18n-ok

@@ -8,13 +8,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ..app.i18n import tr
+
 
 def python_path() -> str:
     override = os.environ.get("EASYREAD_BABELDOC_PYTHON")
     if override:
         if Path(override).is_file():
             return override
-        raise ValueError("EASYREAD_BABELDOC_PYTHON 指向的 Python 不存在")
+        raise ValueError(tr("EASYREAD_BABELDOC_PYTHON 指向的 Python 不存在"))
     if importlib.util.find_spec("babeldoc"):
         return sys.executable
     command = shutil.which("babeldoc")
@@ -39,4 +41,4 @@ def python_path() -> str:
         for candidate in (root / "Scripts" / "python.exe", root / "bin" / "python"):
             if candidate.is_file():
                 return str(candidate)
-    raise ValueError("未找到 PDF 生成组件。请按 README 的中文 PDF 说明安装 BabelDOC。")
+    raise ValueError(tr("未找到 PDF 生成组件。请按 README 说明安装 BabelDOC。"))

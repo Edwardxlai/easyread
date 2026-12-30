@@ -80,11 +80,11 @@
   // 段落和列表项有句子对齐时一句一个 span（sentences.js），没有就整段
   const sentMd = (key, side, text) => (PR.sentMd ? PR.sentMd(key, side, text) : PR.md(text, PR.footnoteOptions(key)));
   function zhDiv(key) {
-    const en = PR.isEnKey(key) ? ' lang="en"' : "";
+    const en = PR.isEnKey(key) ? ' dir="auto"' : "";
     return '<div class="zh' + (en ? " en-main" : "") + '"' + en + ' data-key="' + PR.esc(key) + '">' + sentMd(key, "zh", PR.textFor(key)) + staleTag(key) + "</div>";
   }
   const enIfZh = (key, text) => (PR.isEnKey(key) ? "" : enDiv(text, key));  // 正文已经是英文了，就不再附一份原文
-  function enDiv(text, key) { return text ? '<div class="en" lang="en">' + (key ? sentMd(key, "en", text) : PR.md(text)) + "</div>" : ""; }
+  function enDiv(text, key) { return text ? '<div class="en" dir="auto">' + (key ? sentMd(key, "en", text) : PR.md(text)) + "</div>" : ""; }
 
   function captionHtml(b) {
     const key = b.id + "#caption";
@@ -92,7 +92,7 @@
     const m = text.match(/^([^：:]{1,12})[：:]/);
     const opts = PR.footnoteOptions(b.id);
     const body = m ? '<span class="label">' + PR.esc(m[1]) + "</span>" + PR.md(text.slice(m[1].length), opts) : PR.md(text, opts);
-    const en = PR.isEnKey(key) ? ' lang="en"' : "";
+    const en = PR.isEnKey(key) ? ' dir="auto"' : "";
     return '<div class="caption"><div class="zh' + (en ? " en-main" : "") + '"' + en + ' data-key="' + key + '">' + body + staleTag(key) + "</div>" + enIfZh(key, b.caption_en) + "</div>";
   }
   function tableRows(value) {
@@ -140,9 +140,9 @@
     heading(b) {
       const tag = (b.level || 1) === 1 ? "h2" : "h3";
       const en = PR.isEnKey(b.id);
-      return "<" + tag + ' class="zh' + (en ? ' en-main" lang="en"' : '"') + ' data-key="' + b.id + '">' + (b.num ? '<span class="num">' + PR.esc(b.num) + "</span>" : "") +
+      return "<" + tag + ' class="zh' + (en ? ' en-main" dir="auto"' : '"') + ' data-key="' + b.id + '">' + (b.num ? '<span class="num">' + PR.esc(b.num) + "</span>" : "") +
         "<span>" + PR.md(PR.textFor(b.id), PR.footnoteOptions(b.id)) + "</span>" + staleTag(b.id) +
-        (b.en && !en ? '<span class="en-title" lang="en">' + PR.md(b.en, { ...PR.footnoteOptions(b.id), cite: false, xref: false }) + "</span>" : "") + "</" + tag + ">";
+        (b.en && !en ? '<span class="en-title" dir="auto">' + PR.md(b.en, { ...PR.footnoteOptions(b.id), cite: false, xref: false }) + "</span>" : "") + "</" + tag + ">";
     },
     para: (b) => (b.role === "footnote" ? '<span class="footnote-label"><sup>' + PR.esc(b.num || "") + "</sup></span>" : "") + zhDiv(b.id) + enIfZh(b.id, b.en),
     list(b) {
@@ -190,8 +190,8 @@
         const label = PR.refLabel(String(r.cite_key || r.id || ""));  // 作者-年份式的表不印编号，按悬挂缩进排
         return '<li id="ref-' + PR.esc(r.id) + '"' + (label ? "" : ' class="plain"') + ">" + (label ? '<span class="n">' + PR.esc(label) + "</span>" : "") + "<span>" + linkify(r.text) + "</span></li>";
       }).join("");
-      if (!b.zh && b.en) return '<h2 class="zh en-main" lang="en" data-key="' + b.id + '"><span>' + PR.esc(b.en) + '</span></h2><div class="refs"><ol>' + refs + "</ol></div>";
-      return '<h2 class="zh" data-key="' + b.id + '"><span>' + PR.esc(b.zh || PR.t("参考文献")) + '</span><span class="en-title" lang="en">' + PR.esc(b.en || "References") + "</span></h2>" +
+      if (!b.zh && b.en) return '<h2 class="zh en-main" dir="auto" data-key="' + b.id + '"><span>' + PR.esc(b.en) + '</span></h2><div class="refs"><ol>' + refs + "</ol></div>";
+      return '<h2 class="zh" data-key="' + b.id + '"><span>' + PR.esc(b.zh || PR.t("参考文献")) + '</span><span class="en-title" dir="auto">' + PR.esc(b.en || "References") + "</span></h2>" +
         '<div class="refs"><p class="note">' + PR.t("条目保留原文，便于检索。") + "</p><ol>" + refs + "</ol></div>";
     },
   };
@@ -208,8 +208,9 @@
   const edited = (b) => PR.blockKeys(b).some((k) => PR.editOf(k));
 
   function sectionHtml(b, extraClass, pageMark) {
-    return '<section class="' + blockClass(b) + (extraClass || "") + '" id="b-' + PR.esc(b.id) + '" data-id="' + PR.esc(b.id) + '">' +
-      (pageMark ? '<button class="pgmark" data-t="page" title="' + PR.t("看原文第 {n} 页", { n: b.page }) + '">p.' + b.page + "</button>" : "") +
+    const appendix = extraClass ? ' data-appendix="' + PR.esc(PR.t("附录")) + '"' : "";
+    return '<section' + appendix + ' class="' + blockClass(b) + (extraClass || "") + '" id="b-' + PR.esc(b.id) + '" data-id="' + PR.esc(b.id) + '">' +
+      (pageMark ? '<button class="pgmark" data-t="page" title="' + PR.t("看原文第 {n} 页", { n: b.page }) + '">' + (PR.lang === "en" ? "p." : "") + Number(b.page).toLocaleString(PR.locale) + "</button>" : "") +
       R[b.type](b) + (edited(b) ? '<span class="edited-dot" title="' + PR.t("这里有你改过的译文") + '"></span>' : "") + "</section>";
   }
 
@@ -235,13 +236,16 @@
     const by = [m.authors, m.affiliation].filter(Boolean).map(PR.esc).join("　·　");
     const pages = (m.pages || []).length, done = (tr.done_pages || []).length, en = (tr.en_pages || []).length;
     const toZh = en && PR.canAsk() && !jobRunning() && (S.job || {}).state !== "confirm" ? '<button class="btn sm line" data-t="translate-en">' + PR.t("翻译成{lang}", { lang: PR.targetName((S.paper.meta || {}).target || PR.target) }) + "</button>" : "";
-    const scope = (en ? "<b>" + PR.t("英文原文") + "</b>　" + (done - en ? PR.t("其中 {n} 页已译，", { n: done - en }) : "") + PR.t("{n} 页没有翻译", { n: en }) + toZh
+    const rawPdf = m.source_type !== "web" && !S.paper.blocks?.length && !done;
+    const scope = rawPdf ? "<b>" + PR.t("原文") + "</b>　" +
+      (pages ? PR.t("全文 {n} 页", { n: pages }) + "<br>" + PR.t("有文字层的 PDF 可以直接搜索、选择和复制文字。") : PR.t("尚未处理"))
+      : (en ? "<b>" + PR.t("原文") + "</b>　" + (done - en ? PR.t("其中 {n} 页已译，", { n: done - en }) : "") + PR.t("{n} 页没有翻译", { n: en }) + toZh
       : "<b>" + PR.t("译文") + "</b>　" + (pages ? (done >= pages ? PR.t("全文 {n} 页", { n: pages }) : PR.t("已译 {done} / {n} 页", { done, n: pages })) : PR.t("尚未处理"))) +
       (tr.note ? "　" + PR.esc(tr.note) : "") +
-      '<br><span class="reading-language-description">' + (en ? PR.t("没译的地方正文是英文原文") : PR.t("正文是译文")) + '</span>' + PR.t('；<span class="legend-agent"></span>青色细线是 AI 的解释和回答，<span class="legend-mine"></span>赭色细线是我的笔记，都不属于原文。');
+      '<br><span class="reading-language-description">' + (en ? PR.t("未翻译的部分显示原文") : PR.t("正文是译文")) + '</span>' + PR.t('；<span class="legend-agent"></span>青色细线是 AI 的解释和回答，<span class="legend-mine"></span>赭色细线是我的笔记，都不属于原文。');
     return '<header class="paper-head" id="b-head" data-id="head">' + (kicker ? '<div class="kicker">' + kicker + "</div>" : "") +
       "<h1>" + PR.titleHtml(m.title_zh || m.title_en || PR.t("（正在识别标题）")) + "</h1>" +
-      (m.title_zh && m.title_en && m.title_zh !== m.title_en ? '<p class="title-en" lang="' + (m.target === "en" ? "" : "en") + '">' + PR.titleHtml(m.title_en) + "</p>" : "") +
+      (m.title_zh && m.title_en && m.title_zh !== m.title_en ? '<p class="title-en" dir="auto">' + PR.titleHtml(m.title_en) + "</p>" : "") +
       (by ? '<p class="byline">' + by + "</p>" : "") + '<p class="scope">' + scope + "</p>" + figureJobsHtml() + creditHtml() + "</header>";
   }
 
@@ -345,12 +349,17 @@
     if (missingReferences) html += sectionHtml(missingReferences, "", false);
     PR.updatePaperHtml(PR.$("#paper"), html + pendingHtml(lastPage));
     // 一段译文都没有（只读原文）：顶栏的“译文 / 对照”没意义，藏起来
-    document.body.classList.toggle("en-only", (S.paper.blocks || []).length > 0 && !(S.paper.blocks || []).some((b) => b && PR.hasZh(b)));
+    document.body.classList.toggle("en-only", (blocks.length > 0 || S.paper.meta?.source_type !== "web") &&
+      !blocks.some((b) => b && PR.hasZh(b)));
     // 译文语言决定正文字体（base.css 按 data-target 换字体）；1.3 以前译的论文没记语言，都是中文
-    const target = (S.paper.meta || {}).target || ((S.paper.blocks || []).some((b) => b && PR.hasZh(b)) ? "zh" : PR.target);
+    const target = PR.languageId?.(S.paper.meta?.target) || ((S.paper.blocks || []).some((b) => b && PR.hasZh(b)) ? "zh" : PR.target);
     document.documentElement.dataset.target = target;
     const paperEl = document.getElementById("paper");
-    if (paperEl) paperEl.lang = target === "zh" ? "zh-CN" : target;  // 让浏览器选对简繁、日文、韩文字形，西文能断词
+    if (paperEl) {
+      const original = document.body.classList.contains("en-only");
+      const source = PR.sourceLanguage?.(S.paper.meta, S.paper.meta?.title_en);
+      PR.setTextLanguage?.(paperEl, original ? source : target, original);
+    }
     if (chunks) chunks.start();
     PR.emit("rendered");
   };

@@ -6,6 +6,7 @@ import json
 
 from ..translate import codeblocks, sentences
 from ..app.i18n import tr
+from ..app.languages import resolve
 from .glossary import merge_glossary
 from .reference_entries import merge_references
 from .store import Workspace, now_iso
@@ -96,7 +97,10 @@ def merge_blocks(ws: Workspace, data: dict, done=None, replace_pages=None, en_on
         if data.get("meta"):
             meta = paper.setdefault("meta", {})
             for k, v in data["meta"].items():
-                if v and k not in ("pages", "source_sha256", "pdf", "page_count", "source_pdf_path"):
+                if k == "source_lang":
+                    if not resolve(meta.get(k)) and (code := resolve(v)):
+                        meta[k] = code
+                elif v and k not in ("pages", "source_sha256", "pdf", "page_count", "source_pdf_path", "target"):
                     meta[k] = v
         tr = paper.setdefault("translation", {})
         if data.get("translation"):

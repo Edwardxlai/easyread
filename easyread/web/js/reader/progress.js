@@ -73,7 +73,8 @@
     for (const x of S.paper.blocks || []) { if (x.type === "heading") h = x; if (x.id === p.block) break; }
     const b = PR.blockById[p.block];
     if (h) {
-      const sec = (h.num ? h.num + " " : "") + PR.plain(PR.textFor(h.id));
+      const title = PR.plain(PR.textFor(h.id));
+      const sec = "<bdi>" + (h.num ? '<bdi dir="ltr">' + PR.esc(h.num) + "</bdi> " : "") + PR.esc(title) + "</bdi>";
       return back ? PR.t("已回到上次读到「{sec}」", { sec }) : PR.t("上次读到「{sec}」", { sec });
     }
     if (b) return back ? PR.t("已回到上次读到第 {page} 页", { page: b.page }) : PR.t("上次读到第 {page} 页", { page: b.page });

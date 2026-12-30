@@ -2,22 +2,46 @@
 import math
 import re
 import threading
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 
 from ..translate.prompts import _block_text
 from .store import DataReadError, file_version
 
-_WORDS = re.compile(r"[\u3400-\u9fff]+|[^\W_]+", re.UNICODE)
+# Unicode 17.0, table 12-42. Match the reader without removing unrelated joiners.
+_CHILLU = dict(zip("ണനരലള", "ൺൻർൽൾ"))
+
+_SKIP = re.compile(r"[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u0640\u064b-\u0652\u0670\u06d6-\u06dc\u06df-\u06e4\u06e7\u06e8\u06ea-\u06ed\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+_CONTINUOUS = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\U00020000-\U000323af]")
 _STOP = set("a an and are as at be by do for from how in is it of on or that the this to what which with".split())
 
 
 def terms(text):
-    for word in _WORDS.findall(text.casefold()):
-        if "\u3400" <= word[0] <= "\u9fff":
-            yield from (word[i:i + 2] for i in range(max(1, len(word) - 1)))
-        elif word not in _STOP:
-            yield word
+    # Grapheme bases and their combining marks stay together, including
+    # Indic vowel signs. Tokenization never changes returned passages.
+    raw = unicodedata.normalize("NFKC", text).casefold().replace("i\u0307", "i")
+    word, continuous = [], False
+    normalized = _SKIP.sub("", raw).replace("ه\u0654", "ه").replace("ۀ", "ه")
+    normalized = re.sub(r"[ണനരലള]\u0d4d\u200d", lambda m: _CHILLU[m[0][0]], normalized)
+    normalized = normalized.replace("ന\u0d4dറ", "ൻ\u0d4dറ")
+    normalized = re.sub("[‘’ʻʼ]", "'", normalized)
+    for c in normalized + " ":
+        if c.isdecimal():
+            c = str(unicodedata.decimal(c))
+        if word and unicodedata.category(c).startswith("M"):
+            word[-1] += c
+            continue
+        adjacent = bool(_CONTINUOUS.fullmatch(c))
+        if word and (not c.isalnum() or continuous != adjacent):
+            if continuous:
+                yield from ("".join(word[i:i + 2]) for i in range(max(1, len(word) - 1)))
+            elif (token := "".join(word)) not in _STOP:
+                yield token
+            word = []
+        if c.isalnum():
+            word.append(c)
+            continuous = adjacent
 
 
 @dataclass

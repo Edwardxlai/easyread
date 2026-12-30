@@ -1,7 +1,10 @@
 """“问 AI”的回答方式；和使用哪个模型分开选择。"""
 
+import json
 import re
+from pathlib import Path
 
+from ..app import i18n, languages
 from ..app.i18n import tr
 from ..translate import langs
 
@@ -13,12 +16,43 @@ VALUES = (DEFAULT, STE100, XRAY)
 # 回答方式只控制表达风格，不改变论文上下文的范围。
 WHOLE_PAPER = VALUES
 
+_TEMPLATES = json.loads(
+    (Path(__file__).resolve().parents[1] / "web" / "answer-templates.json").read_text(encoding="utf-8")
+)
+
+
+def reply_instruction(code: str) -> str:
+    """Repeat the paper's language at the end of a long, often multilingual context."""
+    native, english, _ = languages.LANGUAGES[code]
+    if code == "ar":
+        return ("Answer the question in Arabic. Your entire reply must be in Arabic, "
+                "even when the question uses another language.\n\nالإجابة بالعربية:")
+    template = _TEMPLATES.get(code)
+    if template:
+        return template["language"].replace("{language}", native)
+    if code == "zh":
+        return "请只用简体中文回答。"  # i18n-ok
+    return f"Reply only in {english} ({native}). Keep technical notation unchanged."
+
 
 def builtin_prompt(style: str, meta: dict | None) -> str:
+    # The reader needs to understand and copy the template in the interface
+    # language. Its output language is a separate, per-paper setting.
+    ui = i18n.lang()
+    code = langs.reply_code(meta)
+    if ui != "zh":
+        template = _TEMPLATES.get(ui, _TEMPLATES["en"])
+        native, english, _ = languages.LANGUAGES[code]
+        name = native if code == ui or native == english else f"{native} ({english})"
+        task = template["language"].replace("{language}", name)
+        return task + "\n\n" + template[style] + "\n"
     if style == STE100:
-        return STE100_INSTRUCTIONS
+        if code == "zh":
+            return STE100_INSTRUCTIONS
+        return (STE100_INSTRUCTIONS.replace("不附英文答案、英文草稿或双语对照", "不附草稿或双语对照")
+                .replace("中文", langs.reply_lang(meta)))
     if style == XRAY:
-        return XRAY_INSTRUCTIONS
+        return XRAY_INSTRUCTIONS + "\nAnswer in " + langs.reply_lang(meta) + "."
     return STANDARD_INSTRUCTIONS.format(language=langs.reply_lang(meta))
 
 

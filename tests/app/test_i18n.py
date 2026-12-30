@@ -22,7 +22,7 @@ class I18nTest(unittest.TestCase):
         i18n.system_lang.cache_clear()
 
     def test_system_lang_from_electron(self):
-        for tag, want in (("zh-CN", "zh"), ("zh-TW", "zh-Hant"), ("zh-HK", "zh-Hant"), ("zh-Hant", "zh-Hant"), ("zh-Hans-HK", "zh"), ("en-US", "en"), ("de", "en"), ("ja", "en"),
+        for tag, want in (("zh-CN", "zh"), ("zh-TW", "zh-Hant"), ("zh-HK", "zh-Hant"), ("zh-Hant", "zh-Hant"), ("zh-Hans-HK", "zh"), ("en-US", "en"), ("de", "de"), ("ja", "ja"),
                           ("ko", "ko"), ("ko-KR", "ko"), ("ko_KR.UTF-8", "ko"), ("Korean_Korea.949", "ko"), ("kok-IN", "en")):
             i18n.system_lang.cache_clear()
             with mock.patch.dict(os.environ, {"EASYREAD_SYSTEM_LANG": tag}):
@@ -32,7 +32,7 @@ class I18nTest(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k not in ("EASYREAD_SYSTEM_LANG", "LC_ALL", "LC_MESSAGES", "LANGUAGE")}
         env["LANG"] = "de_DE.UTF-8"
         with mock.patch.dict(os.environ, env, clear=True):
-            self.assertEqual(i18n.system_lang(), "en")
+            self.assertEqual(i18n.system_lang(), "de")
         i18n.system_lang.cache_clear()
         env["LANG"] = "ko_KR.UTF-8"
         with mock.patch.dict(os.environ, env, clear=True):

@@ -210,6 +210,33 @@ class EpubExportTest(unittest.TestCase):
                         self.fail(f"Invalid XML in {name}: {exc}\n{data.decode('utf-8', errors='replace')}")
         return files
 
+    def test_arabic_book_has_rtl_navigation_and_independent_original_languages(self):
+        write_json_atomic(self.ws.paper_path, {
+            "meta":{"title_zh":"القراءة", "title_en":"Reading", "source_lang":"fr","target":"ar"},
+            "blocks":[{"id":"en","type":"para","page":1,"en":"Paper 24.","zh":"بحث 24."},
+                      {"id":"he","type":"para","page":1,"en":"שלום","zh":"مرحبًا","source_lang":"he-IL"}],
+        })
+        self.ws.patch_item({"source_lang":"en-GB"})
+        files = self._assert_valid_epub_archive(build_epub(self.ws).read_bytes())
+        package = files["OEBPS/content.opf"].decode()
+        self.assertIn('<dc:language>ar</dc:language>', package)
+        self.assertIn('page-progression-direction="rtl"',package)
+        chapter = next(body for name,body in files.items() if name.startswith("OEBPS/ch-") and b"Paper 24." in body)
+        node = ET.fromstring(chapter)
+        self.assertEqual((node.get("lang"),node.get("dir")),("ar","rtl"))
+        originals = {"".join(p.itertext()):(p.get("lang"),p.get("dir")) for p in node.iter() if p.get("class")=="en"}
+        self.assertEqual(originals["Paper 24."],("en","ltr"))
+        self.assertEqual(originals["שלום"],("he","rtl"))
+
+    def test_untranslated_arabic_epub_does_not_use_a_future_target_for_direction(self):
+        write_json_atomic(self.ws.paper_path, {
+            "meta":{"title_en":"كتاب", "target":"en"},
+            "blocks":[{"id":"p","type":"para","page":1,"en":"أين يبدأ النص؟"}],
+        })
+        files = self._assert_valid_epub_archive(build_epub(self.ws).read_bytes())
+        self.assertIn(b'<dc:language>ar</dc:language>', files["OEBPS/content.opf"])
+        self.assertIn(b'page-progression-direction="rtl"', files["OEBPS/content.opf"])
+
     def test_build_epub_full_content_and_strict_xml(self):
         out = build_epub(self.ws)
         self.assertTrue(out.is_file())

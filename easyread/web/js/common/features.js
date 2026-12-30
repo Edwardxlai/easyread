@@ -9,7 +9,7 @@
     ["category_suggestions", PR.t("翻译后建议分类"), false, PR.t("每篇额外调用一次模型，确认建议后才加入分类")],
     ["chat", PR.t("问 AI"), true, PR.t("在阅读页点「侧栏」→「+」→「问 AI」。也可以从段落、选中文字或笔记卡片提问。")],
     ["edit", PR.t("改译文"), true, PR.t("段落操作条里的“改译文”（也可以双击段落）")],
-    ["en", PR.t("展开英文原文"), true, PR.t("段落操作条里的“原文”")],
+    ["en", PR.t("展开原文"), true, PR.t("段落操作条里的“原文”")],
     ["pages", PR.t("原页面板"), true, PR.t("右上角“原页”，对照 PDF 原页")],
     ["interactiveWeb", PR.t("交互阅读"), true, PR.t("在桌面阅读器打开在线网页并显示译文")],
     ["retranslate", PR.t("让模型重译一段"), false, PR.t("会花 token，容易误点，默认关；开了之后在段落的“⋯”菜单里")],
@@ -22,7 +22,7 @@
     ["notes", PR.t("笔记面板"), "m", PR.t("面板")], ["chat", PR.t("问 AI（带当前段）"), "a", PR.t("面板"), "chat"],
     ["pages", PR.t("原页面板"), "o", PR.t("面板"), "pages"], ["pagePrev", PR.t("原页上一页"), "[", PR.t("面板"), "pages"], ["pageNext", PR.t("原页下一页"), "]", PR.t("面板"), "pages"],
     ["note", PR.t("给当前段写笔记"), "n", PR.t("当前段")], ["question", PR.t("给当前段提问"), "q", PR.t("当前段")],
-    ["en", PR.t("展开这段英文"), "y", PR.t("当前段"), "en"], ["edit", PR.t("改译文"), "e", PR.t("当前段"), "edit"],
+    ["en", PR.t("展开这段原文"), "y", PR.t("当前段"), "en"], ["edit", PR.t("改译文"), "e", PR.t("当前段"), "edit"],
     ["redo", PR.t("让模型重译这段"), "", PR.t("当前段"), "retranslate"],
     ["page", PR.t("看这段的原页"), "p", PR.t("当前段"), "pages"], ["copy", PR.t("复制这段译文"), "c", PR.t("当前段")],
   ];

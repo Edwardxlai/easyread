@@ -70,7 +70,7 @@
       node.className = "pv-page";
       node.dataset.n = String(i + 1);
       node.style.aspectRatio = (p.w || 612) + " / " + (p.h || 792);
-      img.alt = "Page " + (i + 1); img.decoding = "async";
+      img.alt = PR.t("第 {n} 页", {n: i + 1}); img.decoding = "async";
       hl.className = "pv-hl";
       node.replaceChildren(img, hl);
       PR.attachPdfText?.(node, img, i + 1);
@@ -85,7 +85,8 @@
   }
   PR.preloadPage = () => {}; // Images are loaded near the panel viewport.
   function updatePageLabel() {
-    PR.$(".pv-label").textContent = PR.t("第 {p} / {n} 页", { p: pvPage, n: pages().length });
+    PR.$(".pv-label").textContent = PR.t("第 {p} / {n} 页", { p: pvPage, n: pages().length })
+      .replace(/(\d+\s*\/\s*\d+)/, PR.rtl?.(PR.lang) ? "\u2066$1\u2069" : "$1");
     const pdf = PR.$('[data-pv="pdf"]'), url = PR.pdfUrl(pvPage);
     pdf.style.display = url ? "" : "none";
     if (url) pdf.href = url;

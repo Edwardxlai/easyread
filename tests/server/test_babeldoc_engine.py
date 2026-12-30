@@ -9,6 +9,50 @@ from easyread.server import babeldoc_api, pdf_export_files
 
 
 class BabelDocEngineTest(unittest.TestCase):
+    def test_export_cache_and_running_job_are_scoped_to_both_languages(self):
+        from easyread.library.store import Workspace, write_json_atomic
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "source.pdf").write_bytes(b"%PDF-1.7")
+            ws = Workspace(root)
+            write_json_atomic(ws.paper_path, {"meta":{"source":"sample.pdf", "source_lang":"en"}})
+            ws.patch_item({"source_lang":"he"})
+            jobs = babeldoc_api.BabelDocJobs()
+            cached = root / "babeldoc" / "previous" / "sample-zh.pdf"
+            cached.parent.mkdir(parents=True)
+            cached.write_bytes(b"%PDF-zh")
+            write_json_atomic(jobs._record(ws), {"state":"done", "job_id":"previous", "target":"zh",
+                                                  "source_lang":"he", "files":[cached.name]})
+            cfg = {"engine":"codex", "codex":{"model":"test"}}
+            with patch.object(babeldoc_api.config, "load", return_value=cfg), \
+                    patch.object(babeldoc_api.engines, "cli_path", return_value="codex"), \
+                    patch.object(babeldoc_api.babeldoc_runtime, "python_path", return_value="babel-python"), \
+                    patch.object(babeldoc_api.threading, "Thread") as thread:
+                self.assertEqual(jobs.start(ws, target="zh")["job_id"], "previous")
+                thread.assert_not_called()
+                running = jobs.start(ws, target="ar-EG")
+                self.assertEqual((running["target"], running["source_lang"]), ("ar", "he"))
+                self.assertEqual(jobs.start(ws, target="ar")["job_id"],running["job_id"])
+                with self.assertRaises(ValueError):
+                    jobs.start(ws, target="zh")
+                ws.patch_item({"source_lang":"de"})
+                with self.assertRaises(ValueError):
+                    jobs.start(ws, target="ar")
+                thread.return_value.start.assert_called_once()
+                args = thread.call_args.kwargs["args"]
+                self.assertEqual(args[2]["source_lang"], "he")
+            def generate(command, **kwargs):
+                self.assertEqual(command[command.index("--target")+1],"ar")
+                output = Path(command[command.index("--output")+1])
+                (output/"source.ar.mono.pdf").write_bytes(b"%PDF-ar")
+                return subprocess.CompletedProcess(command,0,"","")
+            with patch.object(babeldoc_api.subprocess,"run",side_effect=generate):
+                jobs._run(*args)
+            status = jobs.status(ws)
+            self.assertEqual(status["files"],["sample-ar.pdf"])
+            self.assertEqual((status["source_lang"],status["target"]),("he","ar"))
+            self.assertEqual(cached.read_bytes(), b"%PDF-zh")
+
     def test_export_uses_original_filename_and_only_produces_chinese_pdf(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -88,6 +132,6 @@ class BabelDocEngineTest(unittest.TestCase):
             self.assertEqual(result["state"], "running")
             args = thread.call_args.kwargs["args"]
             self.assertEqual(args[1], "babel-python")
-            self.assertEqual(args[2], {"engine": "codex", "codex": {"model": "selected-model"}})
+            self.assertEqual(args[2], {"engine": "codex", "codex": {"model": "selected-model"}, "target": "zh", "source_lang": ""})
             self.assertNotIn("unused-secret", str(args))
             thread.return_value.start.assert_called_once()

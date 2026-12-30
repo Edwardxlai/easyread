@@ -27,7 +27,7 @@
   const norm = value => value.replace(/[\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g, ' ').trim();
   const changed = new Map();
   const dirty = new Set();
-  let translations = new Map(), show = true, visible = false, pending = false;
+  let translations = new Map(), show = true, visible = false, pending = false, language;
   let observer, known = new Set();
   let scanAll = false, prune = false;
   let draggingText = false, paintAfterSelection = false;
@@ -42,7 +42,7 @@
   function translateNode(node) {
     const item = changed.get(node);
     if (item?.value === node.data) return;
-    if (item) changed.delete(node);
+    if (item) { item.restore?.(); changed.delete(node); }
     const source = node.data;
     const translation = translations.get(norm(source));
     if (translation === undefined) return;
@@ -55,7 +55,8 @@
       : show === 'translation-first' ? translation + ' / ' + source.trim() : translation;
     const value = source.match(/^\s*/)[0] + content + source.match(/\s*$/)[0];
     if (source === value) return;
-    changed.set(node, { source, translation, value, mode: show });
+    const restore = show === 'original-first' ? null : globalThis.easyreadTextLanguage?.(node, language);
+    changed.set(node, { source, translation, value, mode: show, lang:language?.lang, restore });
     node.data = value;
   }
 
@@ -160,8 +161,9 @@
         }
       }
       for (const [node, item] of changed) {
-        if (!node.isConnected || node.data !== item.value) { changed.delete(node); continue; }
-        if (!scanAll || (show && item.mode === show && translations.get(norm(item.source)) === item.translation)) continue;
+        if (!node.isConnected || node.data !== item.value) { item.restore?.(); changed.delete(node); continue; }
+        if (!scanAll || (show && item.mode === show && language?.lang === item.lang && translations.get(norm(item.source)) === item.translation)) continue;
+        item.restore?.();
         changed.delete(node);
         node.data = item.source;
       }
@@ -374,7 +376,8 @@
       dirty.clear();
     }
   }
-  ipcRenderer.on('easyread:interactive-text', (_event, pairs, extra, runs) => {
+  ipcRenderer.on('easyread:interactive-text', (_event, pairs, extra, runs, target) => {
+    language = target;
     runIndex.clear();
     for (const row of runs || []) {
       const key = norm(row[1]);

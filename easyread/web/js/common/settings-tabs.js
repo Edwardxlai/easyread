@@ -16,9 +16,12 @@
     }
     const t = Object.assign({ view: s.type.mode === "bi" ? "both" : s.type.lead === "original" ? "original" : "translation" }, s.type);
     const sel = (key, label, list) => '<label class="field"><span>' + label + '</span><select class="input" data-type="' + key + '">' + PR.opt(list, t[key]) + "</select></label>";
+    // Option labels may be localized. The numeric values saved in prefs stay unchanged.
+    const number = n => n.toLocaleString(PR.locale, { maximumFractionDigits: 2 });
+    const px = v => PR.rtl?.(PR.lang) ? "\u2066" + number(v) + " px\u2069" : number(v) + " px";
     return '<h4 class="set-h">' + PR.t("排版") + '</h4><div class="settings-sec grid3">' +
-      sel("fs", PR.t("字号"), PR.typeValues("fs").map(v => [v, PR.t("{n} px", { n: v })])) + sel("measure", PR.t("版心（每行字数）"), PR.typeValues("measure").map(v => [v, PR.t("{n} 字", { n: v })])) +
-      sel("lh", PR.t("行距"), PR.typeValues("lh").map(v => [v, v])) + '<label class="field"><span>' + PR.t("字体") + "</span>" + PR.readingFontField(t) + "</label>" +
+      sel("fs", PR.t("字号"), PR.typeValues("fs").map(v => [v, px(v)])) + sel("measure", PR.t("版心（每行字数）"), PR.typeValues("measure").map(v => [v, PR.t("{n} 字", { n: number(v) })])) +
+      sel("lh", PR.t("行距"), PR.typeValues("lh").map(v => [v, number(v)])) + '<label class="field"><span>' + PR.t("字体") + "</span>" + PR.readingFontField(t) + "</label>" +
       sel("view", PR.t("默认阅读模式"), [["translation", PR.t("译文")], ["original", PR.t("原文")], ["both", PR.t("双语")]]) + sel("margin", PR.t("边注"), [["true", PR.t("显示")], ["false", PR.t("收起")]]) +
       sel("dockSide", PR.t("侧栏位置"), [["left", PR.t("左侧")], ["right", PR.t("右侧")]]) +
       '</div><div class="keys-foot" style="margin-top:4px"><button class="btn sm" data-type-reset>' + PR.t("恢复默认排版") + "</button></div>";
@@ -30,9 +33,9 @@
         "</div>" + '<div class="settings-sec grid2"><label class="field"><span>' + PR.t("界面主题") + '</span><select class="input" id="themeSel">' +
         PR.opt([["auto", PR.t("跟随系统")], ["light", PR.t("浅色")], ["dark", PR.t("深色")]], s.theme) + "</select></label>" +
         (location.protocol === "file:" ? "" : '<label class="field"><span>' + PR.t("界面语言") + '</span><select class="input" id="langSel">' +
-          PR.opt([["auto", PR.t("跟随系统")], ["zh", PR.t("简体中文")], ["zh-Hant", PR.t("繁体中文")], ["en", PR.t("英文")], ["ko", PR.t("韩文")]], s.lang || PR.langChoice) + "</select></label>") +
-        (location.protocol === "file:" ? "" : '<label class="field"><span>' + PR.t("默认译文语言") + '</span><select class="input" id="targetSel">' +
-          PR.opt(PR.TARGETS, s.target || PR.target) + "</select></label>") + "</div>";
+          PR.opt([["auto", PR.t("跟随系统")], ...(PR.uiLanguages || [])], s.lang || PR.langChoice) + "</select></label>") +
+        (location.protocol === "file:" ? "" : '<div class="field"><label for="targetSel">' + PR.t("默认译文语言") + '</label><div class="language-field"><select class="input" id="targetSel">' +
+          PR.opt(PR.TARGETS, s.target || PR.target) + "</select>" + (PR.languageSearchButton?.("targetSel") || "") + "</div></div>") + "</div>";
     },
     click(e, s) {
       if (!e.target.closest("[data-type-reset]")) return false;

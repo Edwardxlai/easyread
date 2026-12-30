@@ -4,15 +4,16 @@
 (function (PR) {
   "use strict";
   const S = PR.state;
-  const targetCode = () => (S.paper && S.paper.meta && S.paper.meta.target) || (S.item || {}).target || "zh";
+  const targetCode = () => PR.languageId(S.paper?.meta?.target || S.item?.target) || "zh";
   PR.readingView = () => (PR.prefs.mode === "bi" ? "both" : PR.prefs.lead === "original" ? "original" : "translation");
   PR.originalFirst = () => (PR.prefs.mode === "bi" ? PR.prefs.biOrder : PR.prefs.lead) === "original";
   PR.viewLabels = function () {
     const lang = PR.targetName(targetCode());
+    const source = PR.sourceLanguage?.(S.paper?.meta, S.paper?.meta?.title_en);
     return {
       original: PR.t("原文"), translation: PR.t("译文"), both: PR.t("双语"),
-      // 译成英文时原文多半不是英文（#48），只叫“原文”
-      originalFull: targetCode() === "en" ? PR.t("原文") : PR.t("{lang}原文", { lang: PR.t("英文") }), translationFull: PR.t("{lang}译文", { lang }),
+      originalFull: source ? PR.t("{lang}原文", {lang:PR.targetName(source)}) : PR.t("原文"),
+      translationFull: PR.t("{lang}译文", { lang }),
     };
   };
   /* 切换显示方式：mode 和 lead / biOrder 一起改，再走 setPref 保住阅读位置 */
@@ -128,12 +129,18 @@
       const zh = en.parentElement;
       const original = document.createElement(zh.tagName);
       original.className = "en heading-original";
-      original.lang = "en";
       const num = zh.querySelector(".num");
       if (num) original.append(num.cloneNode(true));
       original.append(...en.childNodes);
       en.remove();
       zh.after(original);
+    });
+    const meta = S.paper?.meta || {}, target = targetCode();
+    root.querySelectorAll(".zh:not(.en-main)").forEach(el => PR.setTextLanguage(el, target));
+    root.querySelectorAll(".en, .zh.en-main").forEach(el => {
+      const block = PR.blockById?.[el.closest?.("[data-id]")?.dataset.id];
+      const source = PR.sourceLanguage(meta, el.textContent, block);
+      PR.setTextLanguage(el, source, true);
     });
     root.querySelectorAll(".en").forEach((en) => {
       const zh = Array.from(en.parentElement.children).find((n) => n.classList.contains("zh"));
@@ -142,6 +149,12 @@
       if (first) { if (en.nextElementSibling !== zh) zh.before(en); }
       else if (zh.nextElementSibling !== en) zh.after(en);
     });
+    root.querySelectorAll(".blk-list > :is(ul,ol), .blk.abstract").forEach(el => {
+      const primary = el.querySelector(".en, .zh");
+      if (primary) el.dir = primary.dir;
+    });
+    root.querySelectorAll(".tbl :is(td,th), .refs li, .table-note, .kicker, .byline").forEach(el => { el.dir = "auto"; });
+    root.querySelectorAll(".scope, .pending, .figure-job, .figure-image-actions, .figure-translation-label, .stale-tag").forEach(el => PR.setTextLanguage(el, PR.lang));
   };
 
   PR.applyReadingLanguage = function () {
@@ -158,14 +171,18 @@
     if (title && secondary && meta && meta.title_zh && meta.title_en) {
       title.innerHTML = PR.titleHtml(first ? meta.title_en : meta.title_zh);
       secondary.innerHTML = PR.titleHtml(first ? meta.title_zh : meta.title_en);
-      const orig = meta.target === "en" ? "" : "en";  // 译成英文时原标题不一定是英文
-      title.lang = first ? orig : "";
-      secondary.lang = first ? "" : orig;
+    }
+    if (title && meta) {
+      const source = PR.sourceLanguage(meta, meta.title_en);
+      const showOriginal = !meta.title_zh || (first && !!secondary);
+      PR.setTextLanguage(PR.$("#paper"), showOriginal ? source : targetCode(), showOriginal);
+      PR.setTextLanguage(title, showOriginal ? source : targetCode(), showOriginal);
+      PR.setTextLanguage(secondary, first ? targetCode() : source, !first);
     }
     const description = PR.$(".reading-language-description");
     if (description && !document.body.classList.contains("en-only") && !((S.paper.translation || {}).en_pages || []).length) {
       const v = PR.readingView();
-      description.textContent = v === "both" ? PR.t("正文是原文和译文") : v === "original" ? (targetCode() === "en" ? PR.t("正文是原文") : PR.t("正文是英文原文")) : PR.t("正文是译文");
+      description.textContent = v === "both" ? PR.t("正文是原文和译文") : v === "original" ? PR.t("正文是原文") : PR.t("正文是译文");
     }
     PR.hideBlockbar && PR.hideBlockbar();
   };

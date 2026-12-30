@@ -66,7 +66,9 @@ body.font-sans #paper { font-family: var(--reader-zh); letter-spacing: .01em; }
 /* 长论文切换原文 / 译文 / 双语时整篇重排很慢（上千段要几百毫秒）：屏幕外的段落先不排版，滚到附近再排。
    页边色条、页码、笔记角标画在段落框外，clip-margin 留出位置免得被裁掉 */
 html:not(.stable-text-layout) #paper .blk { content-visibility: auto; contain-intrinsic-size: auto 120px; overflow-clip-margin: 80px; }
-.blk::before { content: ""; position: absolute; left: -16px; top: .3em; bottom: .3em; width: 3px; border-radius: 2px; background: transparent; transition: background .15s; }
+.blk::before { content: ""; position: absolute; inset-inline-start: -16px; top: .3em; bottom: .3em; width: 3px; border-radius: 2px; background: transparent; transition: background .15s; }
+/* Leave the outer right margin free for page numbers and note pins. */
+.blk:dir(rtl)::before { inset-inline-start: -8px; }
 .blk.current::before { background: var(--accent); opacity: .55; }
 .blk.flash { animation: flash 1.6s ease; }
 @keyframes flash { 0%, 30% { background: var(--hl); box-shadow: 0 0 0 8px var(--hl); } 100% { background: transparent; box-shadow: 0 0 0 8px transparent; } }
@@ -106,7 +108,7 @@ body.en-only #paper { font-family: var(--reader-en); }  /* 只读英文原文：
 .blk-heading .num { color: var(--ink-3); font-weight: 500; margin-right: .7em; }
 .blk-heading .en-title { display: block; font: italic .74em/1.4 var(--reader-en); color: var(--ink-3); margin-top: .25em; letter-spacing: 0; font-weight: 400; }
 .blk-heading.appendix-start { margin-top: 4.5em; padding-top: 2.2em; border-top: 1px solid var(--rule); }
-.blk-heading.appendix-start::after { content: "附录"; position: absolute; top: .6em; left: 0; font: 12px/1 var(--ui); letter-spacing: .3em; color: var(--ink-3); }
+.blk-heading.appendix-start::after { content: attr(data-appendix); position: absolute; top: .6em; left: 0; font: 12px/1 var(--ui); letter-spacing: .3em; color: var(--ink-3); }
 
 .blk-list ol, .blk-list ul { margin: 0; padding-left: 1.6em; }
 .blk-list li { margin: .25em 0; padding-left: .2em; }
@@ -214,7 +216,7 @@ textarea.editor { display: block; width: 100%; resize: none; overflow: hidden; b
 .card:hover .lbl .meta { opacity: 1; }
 .card .ttl { font-weight: 600; color: var(--ink); font-size: 13.5px; margin: 0 0 2px; }
 .card .q { color: var(--ink); margin: 0 0 4px; }
-.card .q::before { content: "问　"; color: var(--ink-3); }
+.card .q::before { content: attr(data-label) " "; color: var(--ink-3); }
 .card .quote { font: 12.5px/1.6 var(--reader-zh); color: var(--ink-3); margin: 0 0 3px; }
 .card .quote[lang="en"] { font-family: var(--reader-en); }
 .card.mine.c-green .quote { box-shadow: inset 3px 0 0 var(--hl-green); padding-left: 6px; }
@@ -286,7 +288,7 @@ textarea.editor { display: block; width: 100%; resize: none; overflow: hidden; b
   #bar .bar-titles { min-width: 0; flex: 1; overflow: hidden; }
   #bar > .seg { display: none; }  /* 译文/对照 移到 Aa 里 */
   .pgmark { left: auto; right: 0; top: -1.2em; }
-  .blk::before { left: -10px; }
+  .blk::before { inset-inline-start: -10px; }
   .edited-dot { left: -12px; }
   .paper-head h1 { font-size: 1.5em; }
 }
@@ -306,6 +308,9 @@ textarea.editor { display: block; width: 100%; resize: none; overflow: hidden; b
 .pdf-text-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
 .pdf-text-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; color: transparent; font-family: sans-serif; }
 .pdf-text-content span { position: absolute; white-space: pre; transform-origin: 0 0; cursor: text; user-select: text; }
+/* Keep neutral punctuation inside its cell. An overhanging guillemet can
+   intercept a drag on the next letter. Joined letters need their full ink. */
+.pdf-text-content span:not([dir]) { clip-path: inset(0); }
 .pdf-text-content span::selection { color: transparent; background: rgba(70, 130, 220, .35); }
 .blk.footnote { font-size: .88em; color: var(--ink-2); padding-left: 1.6em; border-left: 2px solid var(--ink-3); }
 .footnote-label { position: absolute; left: .3em; }

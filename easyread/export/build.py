@@ -11,7 +11,7 @@ import mimetypes
 import re
 from pathlib import Path
 
-from ..app import i18n
+from ..app import i18n, prefs
 from ..app.config import WEB
 from ..library.store import Workspace
 
@@ -37,10 +37,24 @@ def _script(rel: str) -> str:
     return f"<script>{js}</script>"
 
 
+def _reading_view() -> str:
+    # Only the original/translation display choice travels with the file.
+    # Never serialize the whole preferences object into a shareable export.
+    settings = prefs.load()
+    reader = settings.get("reader") if isinstance(settings, dict) else None
+    if not isinstance(reader, dict) or reader.get("mode") not in ("bi", "zh"):
+        return ""
+    both = reader["mode"] == "bi"
+    first = "original" if reader.get("biOrder" if both else "lead") == "original" else "translation"
+    value = ("both-" if both else "") + first
+    return f'<meta name="easyread-reading-view" content="{value}">'
+
+
 def build(ws: Workspace, out: Path | None = None, assets: Path | None = None, extra: dict | None = None, lang: str | None = None, mobile: bool = False) -> Path:
     """assets：图片不内嵌、另存到这个目录（放到网站上时页面小很多，图按需加载）；extra：额外写进页面数据的内容；lang：界面语言，默认跟当前设置。
     mobile：手机版，只读；不带 PDF 原页图（没译的页除外，正文里要用它），体积小很多。"""
     page = i18n.inject((WEB / "reader.html").read_text(encoding="utf-8"), lang)
+    page = page.replace("</head>", _reading_view() + "\n</head>", 1)
     if mobile:
         page = page.replace("</head>", '<link rel="stylesheet" href="/web/css/reader-mobile.css">\n</head>', 1)
         page = page.replace('<script src="/web/js/reader/main.js">', '<script src="/web/js/reader/mobile.js"></script>\n<script src="/web/js/reader/main.js">', 1)
@@ -68,6 +82,16 @@ def build(ws: Workspace, out: Path | None = None, assets: Path | None = None, ex
         data["layout"] = {}
     if paper.get("meta", {}).get("source_type") == "web":
         data["web_snapshot"] = (ws.root / "source.html").read_text(encoding="utf-8")
+    else:
+        from ..pdf.selectable_text import offline_pages
+        meta = paper.get("meta") or {}
+        prepared = set((paper.get("translation") or {}).get("done_pages") or [])
+        pending = [p["n"] for p in meta.get("pages", []) if p.get("img") in images
+                   and isinstance(p.get("n"), int) and p["n"] not in prepared]
+        if raw := offline_pages(ws, pending, meta.get("source_sha256")):
+            data["pdf_chars"] = raw
+        if "source_pdf_path" in meta:
+            paper = {**paper, "meta": {k: v for k, v in meta.items() if k != "source_pdf_path"}}
     data.update({"paper": paper, "images": images}, **(extra or {}))
     payload = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
     page = page.replace("<!--PR:DATA-->", f'<script id="pr-data" type="application/json">{payload}</script>')

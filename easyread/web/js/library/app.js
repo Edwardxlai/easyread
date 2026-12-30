@@ -102,6 +102,7 @@
     if (!cached) PR.token = d.token;
     L.engine = d.engine;
     L.engineLabel = d.engine_label;
+    L.autoTranslate = d.auto_translate;
     L.firstRun = d.first_run;
     L.version = d.version;
     L.trashCount = d.trash || 0;
@@ -124,14 +125,14 @@
 
   function filtered() {
     const view = L.VIEWS.find((v) => v[0] === L.view) || L.VIEWS[0];
-    const q = L.q.trim().toLowerCase();
+    const q = L.q.trim() && PR.searchText(L.q.trim());
     let list = L.items.filter(view[3]);
     if (L.tag) list = list.filter((i) => L.inCat(i, L.tag));  // 含子分类里的
-    if (q) list = list.filter((i) => [i.display_title, i.title_zh, i.title_en, i.authors, i.venue, i.arxiv, i.abstract, (i.tags || []).join(" "), i.year]
-      .join(" ").toLowerCase().includes(q));
+    if (q) list = list.filter((i) => PR.searchText([i.display_title, i.title_zh, i.title_en, i.authors, i.venue, i.arxiv, i.abstract, (i.tags || []).join(" "), i.year]
+      .join(" ")).includes(q));
     const key = { opened: (i) => i.last_opened || i.added, added: (i) => i.added, year: (i) => String(i.year || ""), title: (i) => PR.titles(i).main };
     const k = key[L.sort] || key.opened;
-    list.sort((a, b) => (L.sort === "title" ? String(k(a)).localeCompare(String(k(b)), "zh") : String(k(b)).localeCompare(String(k(a)))));
+    list.sort((a, b) => (L.sort === "title" ? String(k(a)).localeCompare(String(k(b)), PR.locale) : String(k(b)).localeCompare(String(k(a)))));
     return list;
   }
   L.filtered = filtered;
@@ -151,14 +152,14 @@
     if (j && j.state === "error") return '<span class="stat err">' + (j.read ? PR.t("整理原文出错") : PR.t("翻译出错")) + "</span>";
     if (j && j.state === "partial") return '<span class="stat err">' + (j.type === "figure-images" || j.boundary_failed?.length ? PR.esc(j.message || "") : j.read ? PR.t("{n} 页没整理成功", { n: Object.keys(j.failed || {}).length }) : PR.t("{n} 页没译成功", { n: Object.keys(j.failed || {}).length })) + "</span>";
     const tr = i.done_pages - (i.en_pages || 0);
-    if (i.en_pages && !tr) return '<span class="stat">' + PR.t("英文原文") + "</span>";
+    if (i.en_pages && !tr) return '<span class="stat">' + PR.t("原文") + "</span>";
     if (i.pages && tr < i.pages) return '<span class="stat">' + PR.t("已译 {done}/{total} 页", { done: tr, total: i.pages }) + "</span>";
     return "";
   };
 
   function rowHtml(i) {
     const tt = PR.titles(i), title = tt.main;
-    const sub = tt.sub ? '<div class="t2" lang="' + tt.subLang + '">' + PR.titleHtml(tt.sub) + "</div>" : "";
+    const sub = tt.sub ? '<div class="t2" dir="auto" lang="' + PR.esc(tt.subLang) + '">' + PR.titleHtml(tt.sub) + "</div>" : "";
     const bits = [i.authors && PR.esc(i.authors.split(",").slice(0, 3).join(",") + (i.authors.split(",").length > 3 ? PR.t(" 等") : "")), i.year, i.venue || i.arxiv].filter(Boolean);
     const tags = (i.tags || []).map((t) => '<span class="chip cat" title="' + PR.esc(t) + '">' + PR.icon(L.catIcon ? L.catIcon(t) : "tag", "sm") + PR.esc(t) + "</span>").join("");
     const thumb = i.thumb ? '<div class="thumb" style="background-image:url(' + i.thumb + ')"></div>' : '<div class="thumb blank">' + PR.icon("pdf") + "</div>";
@@ -167,8 +168,8 @@
     const picked = L.picked.has(i.id);
     return '<div class="row' + (L.selected === i.id ? " on" : "") + (picked ? " picked" : "") + '" data-id="' + i.id + '" role="option" draggable="true"' + (L.picking ? ' aria-selected="' + picked + '"' : "") + ">" +
       '<span class="pick" data-pick title="' + PR.t("勾选（批量操作）") + '">' + PR.icon("check", "sm") + "</span>" + thumb +
-      '<div><div class="t1">' + (i.starred ? '<span class="star">' + PR.icon("star") + "</span>" : "") + "<span>" + PR.titleHtml(title) + "</span></div>" + sub +
-      '<div class="t3">' + bits.map((b) => "<span>" + PR.esc(String(b)) + "</span>").join("<span>·</span>") + tags + "</div></div>" +
+      '<div><div class="t1" dir="auto" lang="' + PR.esc(tt.mainLang) + '">' + (i.starred ? '<span class="star">' + PR.icon("star") + "</span>" : "") + "<span>" + PR.titleHtml(title) + "</span></div>" + sub +
+      '<div class="t3">' + bits.map((b) => '<span dir="auto">' + PR.esc(String(b)) + "</span>").join("<span>·</span>") + tags + "</div></div>" +
       '<div class="side-info">' + statusPill(i) + prog + L.jobLine(i) + notes + "</div></div>";
   }
 
@@ -181,7 +182,10 @@
     L.renderProjectOptions?.(project);
     const scan = project?.scan;
     const pending = scan?.state === "scanning";
-    PR.$("#count").textContent = !list.length && !L.q && (pending || scan?.state === "error") ? "" : PR.t("{n} 篇", { n: list.length });
+    const count = PR.$("#count");
+    const countLabel = list.length.toLocaleString(PR.locale);
+    count.textContent = !list.length && !L.q && (pending || scan?.state === "error") ? "" : "(" + countLabel + ")";
+    count.ariaLabel = count.textContent ? PR.t("{n} 篇", { n: countLabel }) : "";
     PR.renderBatch && PR.renderBatch(list);
     L.renderAiActions?.();
     PR.renderStopAll && PR.renderStopAll();
@@ -202,7 +206,7 @@
     if (L.view.startsWith("project-") && !L.q) return '<div class="empty-state">' + PR.t("放入关联本机文件夹的 PDF 会自动出现在这里。") + "</div>";
     if (L.items.length) return '<div class="empty-state"><div class="big">' + PR.t("没有符合条件的论文") + "</div>" + PR.t("换个关键词或筛选试试。") + "</div>";
     const ok = L.engineReady;
-    return '<div class="welcome">' + PR.logo("hero") + "<h2>" + PR.t("把英文论文，读成舒服的中文") + "</h2>" +
+    return '<div class="welcome">' + PR.logo("hero") + "<h2>" + PR.t("用熟悉的语言读论文") + "</h2>" +
       '<p class="sub">' + PR.t("导入 PDF，后台逐页翻译；公式、表格照原文排好，随时对照原文，边读边划线、记笔记、提问。") + "</p>" +
       '<ol class="steps">' +
       '<li class="' + (ok ? "done" : "") + '"><b>' + PR.t("选一个翻译引擎") + "</b><span>" + (ok === undefined ? '<span class="spin"></span> ' + PR.t("正在检测本机…") : ok ? PR.t("已就绪：{name}", { name: PR.esc(L.engineLabel) }) : PR.t("当前引擎还不能用，{hint}", { hint: L.engineHint || PR.t("去设置里选一个") })) + '</span><button class="btn sm ' + (ok ? "line" : "accent") + '" onclick="PR.openSettings()">' + (ok ? PR.t("换一个") : PR.t("去设置")) + "</button></li>" +
@@ -291,11 +295,12 @@
   PR.$("#sort").addEventListener("change", (e) => { L.sort = e.target.value; PR.ls.set("easyread-sort", L.sort); L.render(); });
 
   document.addEventListener("keydown", (e) => {
-    if (e.defaultPrevented) return;
+    if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey) return;
+    const key = PR.layoutKey?.(e) || e.key.toLowerCase();
     const menu = PR.$("#ctxmenu.open");
     if (menu) {
       if (!e.target.closest("#ctxmenu, input, textarea, [contenteditable]") && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const shortcut = [...menu.querySelectorAll(".kbd")].find(k => k.textContent.toLowerCase() === e.key.toLowerCase());
+        const shortcut = [...menu.querySelectorAll(".kbd")].find(k => k.textContent.toLowerCase() === key);
         if (shortcut) { e.preventDefault(); shortcut.closest("button").click(); }
       }
       return;
@@ -307,12 +312,13 @@
     if (PR.$(".dialog-backdrop.open, dialog[open], #libraryTypePanel:popover-open")) return;
     const rows = PR.$$(".row");
     const idx = rows.findIndex((r) => r.dataset.id === L.selected);
-    if (e.key === "/" || (e.key === "k" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); PR.$("#q").focus(); }
-    else if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); const r = rows[Math.min(rows.length - 1, idx + 1)]; if (r) { L.select(r.dataset.id); r.scrollIntoView({ block: "nearest" }); } }
-    else if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); const r = rows[Math.max(0, idx - 1)]; if (r) { L.select(r.dataset.id); r.scrollIntoView({ block: "nearest" }); } }
+    if (key === "/" || (key === "k" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); PR.$("#q").focus(); }
+    else if (e.ctrlKey || e.metaKey) return;
+    else if (e.key === "ArrowDown" || key === "j") { e.preventDefault(); const r = rows[Math.min(rows.length - 1, idx + 1)]; if (r) { L.select(r.dataset.id); r.scrollIntoView({ block: "nearest" }); } }
+    else if (e.key === "ArrowUp" || key === "k") { e.preventDefault(); const r = rows[Math.max(0, idx - 1)]; if (r) { L.select(r.dataset.id); r.scrollIntoView({ block: "nearest" }); } }
     else if (e.key === "Enter" && L.selected) L.openReader(L.selected);
     else if (e.key === "Escape") L.select(null);
-    else if (e.key === "s" && L.selected) { const it = L.byId(L.selected); L.patch(it.id, { starred: !it.starred }); }
+    else if (key === "s" && L.selected) { const it = L.byId(L.selected); L.patch(it.id, { starred: !it.starred }); }
   });
 
   PR.onSettingsSaved = () => L.load();
@@ -321,6 +327,12 @@
   // 等侧栏、详情这些脚本都加载完再取数据：数据先到、脚本还没到时会出错
   document.addEventListener("DOMContentLoaded", () => {
     PR.loadPrefs().then((p) => { if (p.reader && p.reader.theme) PR.applyTheme(p.reader.theme); PR.useServerUi(p); L.useServerSide(p); }).catch(() => {});
+    const toolbar = PR.$(".topbar");
+    if (toolbar && window.ResizeObserver) {
+      const height = () => document.body.style.setProperty("--bar-h", Math.ceil(toolbar.getBoundingClientRect().height) + "px");
+      new ResizeObserver(height).observe(toolbar);
+      height();
+    }
     const cached = PR.libraryNav.cachedList();
     if (cached) { apply(cached, true); restoreReturn(); }
     try {

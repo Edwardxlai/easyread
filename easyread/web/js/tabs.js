@@ -78,12 +78,12 @@
     finally { tab.closing = false; }
   }
   function keyboard(e) {
-    if (!(e.ctrlKey || e.metaKey)) return;
+    if (!(e.ctrlKey || e.metaKey) || e.isComposing || e.altKey) return;
     if (e.key === "Tab") {
       e.preventDefault(); e.stopImmediatePropagation();
       const ids = [...tabs.keys()], step = e.shiftKey ? -1 : 1;
       select(ids[(ids.indexOf(active) + step + ids.length) % ids.length]);
-    } else if (e.key.toLowerCase() === "w") {
+    } else if (e.key.toLowerCase() === "w" || (e.code === "KeyW" && /[^\x00-\x7f]/.test(e.key))) {
       e.preventDefault(); e.stopImmediatePropagation(); void close(active);
     }
   }
@@ -176,7 +176,8 @@
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
       e.preventDefault();
       const ids = [...tabs.keys()], pos = ids.indexOf(id);
-      const next = e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : (pos + (e.key === "ArrowLeft" ? -1 : 1) + ids.length) % ids.length;
+      const step = (e.key === "ArrowLeft" ? -1 : 1) * (document.documentElement.dir === "rtl" ? -1 : 1);
+      const next = e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : (pos + step + ids.length) % ids.length;
       select(ids[next]); tabs.get(ids[next]).button.focus();
     });
     frame.addEventListener("load", () => bind(tab));
@@ -208,8 +209,16 @@
     if (!pr?.canAsk?.()) throw new Error(t("没有可用的翻译模型"));
     return pr.api("/api/p/" + id + "/translate-visible", { method: "POST", body: { texts } });
   }
+  const saveAll = () => Promise.all([...tabs.values()].map(save));
+  async function reloadLanguage(commit) {
+    if ((await saveAll()).includes(false)) throw new Error(t("尚未保存成功，请保持标签打开，稍后重试"));
+    await commit();
+    rememberTabs();
+    await Promise.all([...tabs.keys()].map(id => window.easyreadLiveTabs?.drop(id)));
+    location.reload();
+  }
   window.easyreadTabs = { open, select, close, translateInteractive, translateVisible, setSnapshotCovered,
-    saveAll: () => Promise.all([...tabs.values()].map(save)), keyboard };
+    saveAll, reloadLanguage, keyboard };
   window.easyreadDesktop?.onBeforeQuit(() => window.easyreadTabs.saveAll());
   create("library", "/", t("文献库")); select("library");
   for (const id of new Set(saved.getAll("paper"))) {

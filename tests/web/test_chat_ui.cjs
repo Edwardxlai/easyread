@@ -169,13 +169,13 @@ test("the answer-style button opens a menu and every mode reaches the request", 
   for (const [value, label] of modes) {
     await r.setStyle(value);
     assert.equal(r.nodes.get("#chatAnswerStyle").value, value);
-    assert.ok(r.panel.innerHTML.includes("<span>" + label + "</span>"), "按钮上应显示 " + label);
+    assert.ok(r.panel.innerHTML.includes('<span dir="auto">' + label + "</span>"), "按钮上应按名称自身的方向显示 " + label);
   }
   // 菜单里三档都在，选中的那档打勾
   await r.click("style");
   assert.equal(r.nodes.get("#chatAnswerStyle").value, "standard");
   for (const [value, label] of modes) {
-    assert.ok(r.panel.innerHTML.includes('data-s="' + value + '"'), "菜单里应有 " + label);
+    assert.ok(r.panel.innerHTML.includes('data-s="' + value + '"><span dir="auto">' + label + '</span>'), "菜单里应有 " + label);
   }
   assert.ok(r.panel.innerHTML.includes('aria-pressed="true" data-s="standard"'));
   await r.setStyle("xray");

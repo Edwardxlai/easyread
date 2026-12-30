@@ -21,10 +21,13 @@ function loginShellPath(platform = process.platform, shell = process.env.SHELL |
   });
 }
 
-function loadingUrl(zh) {
-  const title = zh ? "正在打开 EasyRead" : "Opening EasyRead";
-  const hint = zh ? "正在准备文献库，请稍候…" : "Preparing your library. Please wait…";
-  const html = `<!doctype html><html lang="${zh ? "zh-CN" : "en"}"><meta charset="utf-8">
+function loadingUrl(locale) {
+  const ui = require("./languages.cjs");
+  const code = typeof locale === "boolean" ? (locale ? "zh" : "en") : ui.resolve(locale) || "en";
+  const label = key => ui.text(code,key).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+  const title = label("正在打开 EasyRead");
+  const hint = label("正在准备文献库，请稍候…");
+  const html = `<!doctype html><html lang="${code === "zh" ? "zh-CN" : code}" dir="${ui.isRtl(code) ? "rtl" : "ltr"}"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>EasyRead</title><style>
 :root{color-scheme:light dark}body{margin:0;height:100vh;display:grid;place-content:center;text-align:center;background:#f5f3ed;color:#273e3e;font:16px system-ui,sans-serif}

@@ -10,6 +10,7 @@
 #orderMenu .tick { display: inline-flex; width: 16px; color: var(--accent); }
 #orderMenu .tick .i { width: 15px; height: 15px; }
 body.en-only:not(.web-inline) .view-seg { display: none; }
+body.en-only:not(.web-inline) #settings .view-row-narrow { display: none !important; }
 
 /* 译文在前：标题里的原文一行放在译文下面，小一号 */
 body:not(.original-first) #paper .heading-original {
@@ -43,6 +44,9 @@ body.original-first .paper-head .title-en { font-family: inherit; font-style: no
 /* Keep each text pair in its own block so annotations, citations and the
    return button continue to use one anchor. Figures and equations span both. */
 @media screen {
+  /* Keep the leading column on the interface's start edge. The paper's dir
+     may flip when the order changes, but each text keeps its own direction. */
+  html[dir=rtl] body.bi-columns { --pair-direction: rtl; }
   body.bi-columns { --pair-measure: calc(2 * var(--measure) + var(--gap)); }
   body.bi-columns #stage { --measure: var(--pair-measure); }
   body.bi-columns:not(.side-open) #stage {
@@ -54,6 +58,7 @@ body.original-first .paper-head .title-en { font-family: inherit; font-style: no
   body.bi-columns .blk.notes-open > .inline-notes { display: block; }
   body.bi-columns #paper :is(.blk-para, .blk-heading, .list-text, .caption, .figure-translation, .figure-generated):has(> .paired-translation) {
     display: grid;
+    direction: var(--pair-direction, ltr);
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--gap);
     align-items: start;
@@ -77,12 +82,24 @@ body.original-first .paper-head .title-en { font-family: inherit; font-style: no
 
 /* Aa 只管排版：标签列按最长的标签自适应，中英文界面都不挤 */
 #settings.menu { width: 300px; max-width: calc(100vw - 24px); box-sizing: border-box; }
-html[lang="en"] #settings.menu, html[lang="ko"] #settings.menu { width: 330px; }
+html:not(:lang(zh)) #settings.menu { width: 330px; }
 #settings .type-slider { grid-template-columns: 3em 24px minmax(0, 1fr) 24px auto; }
-html[lang="en"] #settings .type-slider, html[lang="ko"] #settings .type-slider { grid-template-columns: 6em 24px minmax(0, 1fr) 24px auto; }
+html:not(:lang(zh)) #settings .type-slider { grid-template-columns: 6em 24px minmax(0, 1fr) 24px auto; }
+/* Two labels on a narrow slider should share the full width of the menu. */
+html #settings .type-slider:has(.guide-caption) { grid-template-columns: 24px minmax(0, 1fr) 24px auto; }
+#settings .type-slider:has(.guide-caption) > label:first-child {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 8px;
+  align-items: baseline; width: auto; margin: 0;
+}
+#settings .type-slider label .guide-caption { flex: 0 1 auto; max-width: 100%; }
+#settings .row:has([data-p=margin] .guide-caption) { flex-wrap: wrap; }
+#settings .row:has([data-p=margin] .guide-caption) .seg { max-width: 100%; }
+#settings .seg [data-p=margin]:has(.guide-caption) {
+  white-space: normal; height: auto; min-width: 0; overflow-wrap: anywhere;
+}
 #settings .type-value input { width: 4ch; }
 #settings.menu .row:not(.hintrow) { display: grid; grid-template-columns: 5.2em minmax(0, 1fr); align-items: center; gap: 12px; }
-html[lang="en"] #settings.menu .row:not(.hintrow), html[lang="ko"] #settings.menu .row:not(.hintrow) { grid-template-columns: 6.6em minmax(0, 1fr); }
+html:not(:lang(zh)) #settings.menu .row:not(.hintrow) { grid-template-columns: 6.6em minmax(0, 1fr); }
 #settings.menu .row > span { width: auto; white-space: nowrap; }
 #settings.menu .row > .seg { justify-self: end; }
 #settings.menu .row > select.input { justify-self: end; width: 100%; min-width: 0; height: 30px; font-size: 12.5px; text-overflow: ellipsis; }
@@ -96,5 +113,4 @@ html[lang="en"] #settings.menu .row:not(.hintrow), html[lang="ko"] #settings.men
   #settings .view-row-narrow [data-view="both"] { border-radius: 7px; padding-right: 6px; }
   #settings .order-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
   #settings .order-line > span { color: var(--ink-3); font-size: 12.5px; white-space: nowrap; }
-  body.en-only:not(.web-inline) #settings .view-row-narrow { display: none !important; }
 }

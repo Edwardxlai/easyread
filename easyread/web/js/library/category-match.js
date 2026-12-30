@@ -154,7 +154,7 @@
     if (task.note || tasks.some(t => t.id !== task.id && t.focus === task.focus && t.note === task.note)) {
       const desc = document.createElement("p");
       desc.className = "hint";
-      desc.textContent = [task.note, new Date(task.at).toLocaleString()].filter(Boolean).join(" · ");
+      desc.textContent = [task.note, new Date(task.at).toLocaleString(PR.locale)].filter(Boolean).join(" · ");
       panel.append(desc);
     }
     if (running(task)) {

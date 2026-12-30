@@ -1,5 +1,5 @@
 /* 手机版（导出时选“手机版”才打进去）：只读这一篇论文。
-   界面只留 Aa 里的原文 / 译文 / 双语和字号；笔记、AI 的解释能看不能改，不带 PDF 原页。 */
+   提供搜索、原文 / 译文 / 双语和字号。笔记、AI 的解释只读，未处理的 PDF 页保留原图。 */
 (function (PR) {
   "use strict";
   document.body.classList.add("mobile-read");
@@ -41,7 +41,7 @@
   window.addEventListener("scroll", () => {
     const y = scrollY, bar = PR.$("#bar");
     if (Math.abs(y - lastY) < 8) return;
-    const hide = y > lastY && y > 80 && !PR.$("#settings").classList.contains("open");
+    const hide = y > lastY && y > 80 && !PR.$("#settings").classList.contains("open") && PR.$("#readerFind").hidden;
     bar.classList.toggle("bar-hidden", hide);
     lastY = y;
   }, { passive: true });

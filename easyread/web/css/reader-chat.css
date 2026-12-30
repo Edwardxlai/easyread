@@ -214,20 +214,28 @@ body.ch-open #chatpanel { transform: none; }
 #chatTemplateDialog { width: min(460px, calc(100vw - 24px)); padding: 18px 20px; }
 #chatTemplateDialog header, #chatTemplateDialog .template-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 #chatTemplateDialog h2 { margin: 0; font: 600 16px var(--ui); }
-#chatTemplateDialog [data-close] { margin-left: auto; }
+#chatTemplateDialog [data-close] { margin-inline-start: auto; }
 #chatTemplateDialog h3 { margin: 0; font: 500 13px var(--ui); color: var(--ink-2); }
 #chatTemplateDialog [data-overview] { margin-top: 14px; }
 #chatTemplateDialog ul { margin: 8px 0 0; padding: 0; list-style: none; }
 #chatTemplateDialog .template-heading { margin-top: 18px; border-top: 1px solid var(--rule); padding-top: 14px; }
 #chatTemplateDialog [data-custom]:empty { margin: 0; }
-#chatTemplateDialog li button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; border-radius: 6px; text-align: left; font-size: 14px; }
+#chatTemplateDialog li button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; border-radius: 6px; text-align: start; font-size: 14px; }
 #chatTemplateDialog li span { overflow-wrap: anywhere; }
-#chatTemplateDialog li small { margin-left: auto; color: var(--ink-3); font-size: 11px; }
+#chatTemplateDialog li small { margin-inline-start: auto; color: var(--ink-3); font-size: 11px; }
 #chatTemplateDialog li svg { transform: rotate(180deg); color: var(--ink-3); }
+html[dir=rtl] #chatTemplateDialog li svg { transform: none; }
+html[dir=rtl] #chatTemplateDialog [data-back] svg { transform: scaleX(-1); }
+@media (max-width: 510px) {
+  #chatTemplateDialog li button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
+  #chatTemplateDialog li small { grid-column: 1; margin: 0; overflow-wrap: anywhere; }
+  #chatTemplateDialog li small:empty { display: none; }
+  #chatTemplateDialog li svg { grid-column: 2; grid-row: 1 / span 2; }
+}
 #chatTemplateDialog li button:hover { background: var(--accent-soft); }
 #chatTemplateDialog [data-detail] { margin-top: 16px; }
 #chatTemplateDialog .template-prompt { margin-top: 8px; padding: 12px; max-height: 48dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; font-size: 14px; background: var(--surface-2); border-radius: 8px; }
-#chatTemplateDialog [data-delete] { margin-right: auto; color: var(--danger); }
+#chatTemplateDialog [data-delete] { margin-inline-end: auto; color: var(--danger); }
 #chatTemplateDialog [hidden] { display: none; }
 #chatTemplateDialog label { display: grid; gap: 4px; margin-top: 12px; font-size: 13px; }
 #chatTemplateDialog .input { width: 100%; box-sizing: border-box; }

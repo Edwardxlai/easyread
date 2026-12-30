@@ -11,7 +11,7 @@ from ..engines import engines, netcheck
 from ..library.block_text import compact_text
 from ..library.paperdata import add_discussion
 from ..pdf import pdfwork
-from . import instructions, langs, page_boundary, page_check, sentences
+from . import instructions, langs, page_boundary, page_check, sentences, target_check
 from .translator_checks import journal
 
 
@@ -32,7 +32,7 @@ def _parts(block):
         breaks = sentences.split_en(en)
         stops = sorted(set(sentences.split_en(zh)) |
                        {m.end() for m in re.finditer(r"[。！？]+[”’」』）]*", zh) if zh[m.end():].strip()})
-        if len(breaks) == len(stops) == 1 and zh.rstrip(' ”’」』）').endswith((".", "!", "?", "。", "！", "？")):
+        if len(breaks) == len(stops) == 1 and zh.rstrip(' ”’」』）').endswith(sentences.STOPS):
             a, b = breaks[0], stops[0]
             return [(en[:a], zh[:b]), (en[a:], zh[b:])]
         return [(en, zh)]
@@ -106,13 +106,15 @@ def _repair(ws, paper, pair, f, cfg, cancel, meter, quota):
             return ""
         if quota:
             raise engines.EngineError(quota)
-        target = langs.prompt_name(langs.of_paper(paper.get("meta"), cfg))
+        code = langs.of_paper(paper.get("meta"), cfg)
+        target = langs.prompt_name(code)
         prompt = (f"把这一句译成{target}。保留原文中的数学和引用。只输出 JSON 对象，zh 字段为译文。\n"
                   + context + f"待译原文：\n{source}")
         data = engines.parse_json(engines.run(cfg, instructions.apply(prompt, cfg), ws.root, None, cancel, meter))
         zh = data.get("zh") if isinstance(data, dict) else None
         if not isinstance(zh, str) or not zh.strip():
             raise engines.EngineError(tr("单句补译未返回译文"))
+        target_check.check(code, [zh])
         return zh.strip()
 
     if f.copies:
@@ -180,7 +182,7 @@ def _complete(last, f, translate, existing_tail=None):
         raise Uncertain()
     parts = _parts(last)
     en, zh = parts[-1]
-    if not compact_text(en).endswith(compact_text(f.left_source)[-24:]) or en.rstrip().endswith((".", "!", "?")):
+    if not compact_text(en).endswith(compact_text(f.left_source)[-24:]) or en.rstrip().endswith(sentences.STOPS):
         raise Uncertain()
     join = "" if en.endswith("-") else " "
     # An aligned last sentence can be translated as one grammatical unit. When older

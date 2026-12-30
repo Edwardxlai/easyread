@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const WEB = path.join(__dirname, "..", "..", "easyread", "web", "js");
 const EN = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "easyread", "web", "i18n", "en.json"), "utf8"));
 const util = (lang) => {
-  const window = { PR: { lang, t: (s) => (lang === "en" ? EN[s] || s : s) }, addEventListener() {} };
+  const window = { PR: { lang, catalog: require("../../easyread/web/languages.json"), t: (s) => (lang === "en" ? EN[s] || s : s) }, addEventListener() {} };
   vm.runInNewContext(fs.readFileSync(path.join(WEB, "common", "util.js"), "utf8"), { window, document: { addEventListener() {} }, location: {}, navigator: {} });
   return window.PR;
 };

@@ -67,9 +67,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(body)
+        try:
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # A language change can reload a tab after its note was committed.
+            # Do not turn a cancelled response into a second response or a 500.
+            self.close_connection = True
 
     def _json(self, code: int, obj):
         self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
@@ -90,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _page(self, path: Path):
-        self._send(200, i18n.inject(path.read_text(encoding="utf-8")).encode("utf-8"), "text/html; charset=utf-8")
+        self._send(200, i18n.inject(path.read_text(encoding="utf-8"), live=True).encode("utf-8"), "text/html; charset=utf-8")
 
     def _download(self, body: bytes, filename: str, ctype: str):
         self.send_response(200)
@@ -112,7 +117,11 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError(tr("文件太大"))
         return self.rfile.read(n) if n else b""
 
-    def _import_result(self, ws, fresh, translate_after, scope, read=False, model="", target="", translation_extra="", citation=None, category="", interactive=False):
+    def _import_result(self, ws, fresh, translate_after, scope, read=False, model="", target="", translation_extra="", citation=None, category="", interactive=False, source_lang=""):
+        if fresh and source_lang:
+            # Apply before any preparation or translation job reads the metadata.
+            # A duplicate upload must not replace an existing reader's correction.
+            ws.patch_item({"source_lang": source_lang})
         fw = getattr(self.app, "folder_watch", None)
         added_cat = fw.apply_import_category(ws, category) if fw else False
         # A failed first preparation still leaves a library entry. Re-importing
@@ -194,6 +203,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"items": lib.list(), "projects": app.folder_watch.projects(), "token": app.token, "jobs": app.jobs.small_status(),
                                     "library_status": app.location.status, "other_device": app.location.marker.other_device(),
                                     "engine": cfg.get("engine"), "engine_label": cli_models.engine_label(cfg),
+                                    "auto_translate": cfg.get("auto_translate", True),
                                     "first_run": config.is_first_run(), "version": __version__, "trash": len(trash.items(lib.root))})
         if path == "/api/update":  # 有没有新版本（一天最多问一次 GitHub）
             return self._json(200, updates.check(force=parse_qs(url.query).get("force") == ["1"]))
@@ -259,6 +269,10 @@ class Handler(BaseHTTPRequestHandler):
             if action == "versions":
                 return self._json(200, {**ws.versions(), "library_status": app.location.status,
                                         **figure_api.reader_settings(config.load())})
+            if action == "page-text":
+                from ..pdf.selectable_text import search_pages
+                numbers = parse_qs(url.query).get("pages", [""])[0]
+                return self._json(200, search_pages(ws.root, numbers))
             if action == "chat":
                 return self._json(200, {"threads": chat_store.threads(ws), **chat_models.listing(config.load()), "limits": usage.latest()})
             if action == "answer-templates":
@@ -357,17 +371,21 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True})
         if path == "/api/import":  # 请求体就是 PDF 文件
             data = self._body()
+            source_lang = langs.import_source(q.get("source_lang"))
             if q.get("babeldoc") == "1" and sha256_bytes(data)[:12] in app.babeldoc.running:
-                raise ValueError("这篇文献正在生成 PDF，不能重复上传")
+                raise ValueError(tr("这篇文献正在生成 PDF，不能重复上传"))
             ws, fresh = lib.create_from_pdf(data, q.get("name", "paper.pdf"), keep_filename=q.get("keep_filename") == "1")
             return self._import_result(ws, fresh, q.get("translate", "1") == "1", q.get("scope"),
+                                       source_lang=source_lang,
                                        read=q.get("read") == "1", model=q.get("model", ""), target=q.get("target", ""),
                                        translation_extra=q.get("translation_extra", ""), category=q.get("category", "") if q.get("babeldoc") != "1" else "")
         if path in ("/api/import-url", "/api/import-arxiv"):
             body = json.loads(self._body() or b"{}")
+            source_lang = langs.import_source(body.get("source_lang"))
             kind = body.get("kind", "auto")
             ws, fresh = lib.import_reference(body.get("ref", ""), kind)
             return self._import_result(ws, fresh, bool(body.get("translate", True)), body.get("scope"),
+                                       source_lang=source_lang,
                                        read=bool(body.get("read")), model=str(body.get("model") or ""), target=str(body.get("target") or ""),
                                        translation_extra=body.get("translation_extra", ""), category=str(body.get("category") or ""), interactive=kind == "interactive")
         if path in settings_api.POST:  # 设置页：保存配置、模型名单、试一下、取模型列表
@@ -393,6 +411,7 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self._body() or b"{}")
             if parts[4] == "babeldoc" and len(parts) == 5:
                 return self._json(200, app.babeldoc.start(ws, model=str(body.get("model") or ""),
+                                  target=body.get("target") or langs.of_paper(ws.load("paper").get("meta")),
                                   output_dir=str(body.get("output_dir") or ""), regenerate=bool(body.get("regenerate"))))
             if parts[4] == "babeldoc" and len(parts) == 6 and parts[5] == "delete":
                 return self._json(200, app.babeldoc.delete(ws))

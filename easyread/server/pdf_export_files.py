@@ -5,19 +5,21 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from ..app.i18n import tr
+
 
 def output_directory(value: str) -> Path | None:
     if not value:
         return None
     folder = Path(value).expanduser()
     if not folder.is_absolute() or not folder.is_dir():
-        raise ValueError("请选择已存在的输出目录")
+        raise ValueError(tr("请选择已存在的输出目录"))
     folder = folder.resolve()
     try:
         with tempfile.TemporaryFile(dir=folder):
             pass
     except OSError as exc:
-        raise ValueError("输出目录无法写入，请选择其他文件夹") from exc
+        raise ValueError(tr("输出目录无法写入，请选择其他文件夹")) from exc
     return folder
 
 
@@ -36,4 +38,4 @@ def copy_pdf(source: Path, folder: Path) -> Path:
             destination.unlink(missing_ok=True)
             raise
         return destination
-    raise ValueError("输出目录中同名文件过多，请选择其他文件夹")
+    raise ValueError(tr("输出目录中同名文件过多，请选择其他文件夹"))

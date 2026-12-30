@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import langs, sentences, prompt_style
+from . import langs, model_fields, sentences, prompt_style
 from ..library.glossary import valid_entries
 from ..library.store import Workspace
 from ..pdf import emphasis, links, xrefs
@@ -18,17 +18,23 @@ TABLE_NOTES = """
 - 表格第一列的行标签若有清楚可见的父子缩进，在子项标签前保留缩进（每层两个普通空格），如 "Sorting"、"  By Price"。只按原页或抽取文字中可辨认的缩进记录；同一格内的换行不另算子项，数字对齐用 align。
 - 表下的 Note、Notes、注、显著性说明等属于表注。逐条保留为紧随 table 的独立 para 块，role 用 table_note，保留原标签；不要放进 head、rows 或 references，也不要当页脚省略。"""
 
+SOURCE_RULES = """- 稿件可以使用任意语言。en、title_en、caption_en、image_en 以及术语表的 en 保存真实原文，禁止把这些字段转成英语。meta.source_lang 使用原文的 BCP 47 代码（如 ar、de、ja），不确定时省略。原文与译文语言相同就忠实照录。
+- 文字使用 Unicode 逻辑顺序，保留组合符号、连字所需的连接符和变音符。阿拉伯文、希伯来文等从右向左阅读，不要手工反转文字、数字、引文编号、公式或 URL，也不要插入方向控制字符。原文术语的括注使用原始语言。"""
+
+
 RULES = """翻译要求：
+""" + SOURCE_RULES + """
+
 - 材料是用户提供的论文，本任务用于用户本人的学术阅读、学习与引用。按要求完整翻译提供的内容并保留结构，不要用摘要或概述代替逐块译文。
 """ + prompt_style.START + "\n" + prompt_style.DEFAULT + "\n" + prompt_style.END + """
 - 保留材料中的 Markdown 链接 [文字](URL)：原文保留链接文字，译文翻译链接文字，两边 URL 必须原样保留，不猜网址，不把链接移到段落外。
-- 本文内部引用写成链接：提到本文有编号的图、表、公式、章节、附录、算法、代码清单时，en 和译文都把指代它的文字写成 [文字](#类型:编号)。类型：fig 图，tab 表，eq 公式，sec 章节和附录，alg 算法，lst 代码清单；编号照原文（3、A1、2.1、C.1）。例如 Figure 3 → [Figure 3](#fig:3)、[图 3](#fig:3)；Section 3.1 → Section [3.1](#sec:3.1)、第 [3.1](#sec:3.1) 节；Eqs. (4) and (5) → Eqs. [(4)](#eq:4) and [(5)](#eq:5)、式 [(4)](#eq:4) 和 [(5)](#eq:5)；Listing 3 → [Listing 3](#lst:3)、[代码清单 3](#lst:3)。材料里的 [文字](#) 是 PDF 自己的内部链接，按它指的对象补上类型和编号；没标出的引用也照样写。英文原文里已有的这种链接，译文写同样的类型和编号。引用别的论文里的图表不写链接；标题、作者、单位、参考文献条目、题注开头的编号（Figure 1:）里不写。
-- 保留粗体和斜体：材料（抽取的文字、英文原文）里 **…** 是原文的粗体，*…* 是斜体，由程序按 PDF 字体标出。en 照录这些标记，译文在对应的词句上用同样的标记；标记成对出现，不跨句子分界 ‖，不放进 $公式$ 和代码。整行加粗的标题、题注开头的编号（Figure 1:）不用标；原文没有粗体或斜体的地方不要自己加。有原页图时以原页为准，补上抽取文字里漏标的。
+- 本文内部引用写成链接：提到本文有编号的图、表、公式、章节、附录、算法、代码清单时，en 和译文都把指代它的文字写成 [文字](#类型:编号)。类型：fig 图，tab 表，eq 公式，sec 章节和附录，alg 算法，lst 代码清单；编号照原文（3、A1、2.1、C.1）。例如 Figure 3 → [Figure 3](#fig:3)、[图 3](#fig:3)；Section 3.1 → Section [3.1](#sec:3.1)、第 [3.1](#sec:3.1) 节；Eqs. (4) and (5) → Eqs. [(4)](#eq:4) and [(5)](#eq:5)、式 [(4)](#eq:4) 和 [(5)](#eq:5)；Listing 3 → [Listing 3](#lst:3)、[代码清单 3](#lst:3)。材料里的 [文字](#) 是 PDF 自己的内部链接，按它指的对象补上类型和编号；没标出的引用也照样写。原文里已有的这种链接，译文写同样的类型和编号。引用别的论文里的图表不写链接；标题、作者、单位、参考文献条目、题注开头的编号（Figure 1:）里不写。
+- 保留粗体和斜体：材料（抽取的文字、原文）里 **…** 是原文的粗体，*…* 是斜体，由程序按 PDF 字体标出。en 照录这些标记，译文在对应的词句上用同样的标记；标记成对出现，不跨句子分界 ‖，不放进 $公式$ 和代码。整行加粗的标题、题注开头的编号（Figure 1:）不用标；原文没有粗体或斜体的地方不要自己加。有原页图时以原页为准，补上抽取文字里漏标的。
 - 但要留心原文自己的问题：数字前后对不上（表和正文、两张表之间）、公式和文字说的不一致、符号用错、明显的笔误。发现了就写进 checks，正文照录不改；没有就不写，不要为了写而写，也不要写翻译说明。
 """ + MATH_RULES + TABLE_NOTES + """
 - 表格重排成 table 块，表头译成中文，数字原样。图用 figure 块：尽量给出图在原页中的归一化裁剪框 `box:[x0,y0,x1,y1]`（左上和右下坐标，范围 0 到 1，框住图本身、不含题注），并翻译图内可读的标题、坐标轴、图例、流程框文字和标签到 `image_zh`（使用目标语言），原文写入 `image_en`；没有原页图时不猜裁剪框，看不清或没有文字就留空，不猜。`src` 留空，由程序按 `box` 从原 PDF 裁图。
 - 参考文献列表不翻译：输出一个 references 块，条目放进 references 数组（text 是原文）。id 是这条的引用键：编号式列表写编号（"13"）；作者-年份式写作者的姓和年份，用连字符连起来，一两位作者写全部的姓，三位及以上只写第一作者的姓，姓里的空格去掉，年份带原文的 a/b 后缀，例如 Jimenez-2024、Chen-Jiang-2025、Chen-2026a、DaSilva-2025、Anthropic-2025；字母标签式写标签（JYW+24）。
-- 作者-年份式、字母标签式的文献引用写成链接 [文字](#cite:键)，键和参考文献条目的 id 同一个写法；en 照原文的字，译文按译法写字，键不变。例如 Jimenez et al. (2024) → [Jimenez et al. (2024)](#cite:Jimenez-2024)、[Jimenez 等人（2024）](#cite:Jimenez-2024)；括号里有几条就各写一个链接，方括号留在链接外：[[Jimenez et al., 2024](#cite:Jimenez-2024), [Chen and Jiang, 2025](#cite:Chen-Jiang-2025)]。材料里指向参考文献的 [文字](#) 也这样补上键；一处引用被拆成几个 [文字](#)（作者和年份分开链）时合成一个链接。英文原文里已有的 #cite 链接，译文照样写。编号式引用照旧写 [13]，不写链接。
+- 作者-年份式、字母标签式的文献引用写成链接 [文字](#cite:键)，键和参考文献条目的 id 同一个写法；en 照原文的字，译文按译法写字，键不变。例如 Jimenez et al. (2024) → [Jimenez et al. (2024)](#cite:Jimenez-2024)、[Jimenez 等人（2024）](#cite:Jimenez-2024)；括号里有几条就各写一个链接，方括号留在链接外：[[Jimenez et al., 2024](#cite:Jimenez-2024), [Chen and Jiang, 2025](#cite:Chen-Jiang-2025)]。材料里指向参考文献的 [文字](#) 也这样补上键；一处引用被拆成几个 [文字](#)（作者和年份分开链）时合成一个链接。原文里已有的 #cite 链接，译文照样写。编号式引用照旧写 [13]，不写链接。
 - 脚注与参考文献独立：文献引用使用 [13]，脚注标记使用 [^13]（13 换成原编号；符号脚注照原符号写，如 [^*]、[^†]），en/zh 两边保持一致，不要混用。材料里程序已按 PDF 标出的 [^…] 照录在原位。脚注内容单独输出 para 块，加 "role":"footnote","num":"13"（符号脚注写 "num":"*" 这样的原符号），page 填脚注所在页；块的 en/zh 只放脚注正文，不重复编号。脚注不得放入 references 数组，也不能当页脚丢弃。同号文献与脚注可以同时存在；不确定时保留原标记，不猜。标题、作者、单位里不写脚注标记。
 - 题注标为 Fig. 或 Figure 的代码示例也要按图保留：输出带原图编号和题注的 figure 块，按图块规则处理裁剪框。
 - 其余代码和伪代码用 para 块，en/zh 中用 Markdown 代码围栏包住代码，用空格和换行还原原页缩进，保留标识符和字符串；只翻译题注及自然语言注释。题注放在围栏外，不要输出 code 或 listing 类型，不要在代码里插句子分界 ‖。原文给它编了号（Listing 3、Algorithm 1）时，这块加 "role":"listing" 或 "role":"algorithm"，num 填对应编号。
@@ -37,21 +43,21 @@ RULES = """翻译要求：
 
 SCHEMA = """只输出紧凑 JSON，不加缩进。没有新术语、参考文献或核对项时省略对应的可选数组。
 {
-  "meta": {"title_zh": "", "short_zh": "不超过 12 字的短标题", "title_en": "", "authors": "作者, 用逗号分隔", "affiliation": "", "date": "", "venue": ""},   // 只有包含第 1 页时才写
+  "meta": {"title_zh": "", "short_zh": "不超过 12 字的短标题", "title_en": "", "source_lang": "", "authors": "作者, 用逗号分隔", "affiliation": "", "date": "", "venue": ""},   // 只有包含第 1 页时才写
   "glossary": [{"en": "standard error", "zh": "标准误差"}],   // 本批新出现的核心术语
   "references": [{"id": "13 或 Jimenez-2024", "text": "原文条目"}],             // 本批出现参考文献列表时才写
   "checks": [{"anchor": "块 id", "quote": "译文里相关的几个字（可空）", "title": "一句话：哪里不对", "body": "具体说明和依据，比如算一遍给出对得上的数"}],   // 原文有问题时才写
   "blocks": [ ... ]
 }
 块（每块都要 id、type、page；page 是这块在原 PDF 中开始的页码）：
-- {"id":"p3-2","type":"para","page":3,"en":"英文原文第一句. ‖ Second sentence（行内数学也写成 $TeX$）.","zh":"中文译文第一句。‖第二句。"}   摘要段落加 "role":"abstract"；紧接在公式后的半句（如 where …）加 "cont": true
+- {"id":"p3-2","type":"para","page":3,"en":"原文第一句. ‖ Second sentence（行内数学也写成 $TeX$）.","zh":"中文译文第一句。‖第二句。"}   摘要段落加 "role":"abstract"；紧接在公式后的半句（如 where …）加 "cont": true
 - {"id":"s2-1","type":"heading","page":2,"level":1或2,"num":"2.1","en":"Independent questions","zh":"相互独立的题目"}   附录标题加 "appendix": true，摘要标题 num 留空
 - {"id":"p2-5","type":"list","page":2,"ordered":true,"items":[{"en":"…","zh":"…"}]}
 - {"id":"eq1","type":"math","page":3,"tex":"…","tag":"1"}   没有编号不写 tag；多行用 \\begin{aligned}…\\end{aligned}
 - {"id":"tab2","type":"table","page":3,"num":"2","head":[["","题目数","…"]],"rows":[["MATH","5,000","65.5%\\n(0.7%)"]],"align":"lrr","caption_en":"Table 2: …","caption_zh":"表 2：…"}
 - {"id":"fig1","type":"figure","page":4,"num":"1","src":"","box":[0.1,0.2,0.9,0.8],"image_en":"图内可读文字原文（没有就留空）","image_zh":"图内文字的译文（没有就留空）","caption_en":"Figure 1: …","caption_zh":"图 1：…"}
 - {"id":"refs","type":"references","page":10,"zh":"参考文献","en":"References"}
-句子对齐：para 和 list 的每一项，en 和 zh 都在两边对应的句子交界处各插一个 ‖，两边 ‖ 个数必须相同。只在两边都断句的地方插：中文把两句英文合成一句时，这两句英文之间不插；一句英文拆成两句中文时，这两句中文之间也不插。只有一句就不插。‖ 不要放进 $公式$ 里，标题、表格、图、题注都不插。
+句子对齐：para 和 list 的每一项，en 和 zh 都在两边对应的句子交界处各插一个 ‖，两边 ‖ 个数必须相同。只在两边都断句的地方插：中文把两句原文合成一句时，这两句原文之间不插；一句原文拆成两句中文时，这两句中文之间也不插。只有一句就不插。‖ 不要放进 $公式$ 里，标题、表格、图、题注都不插。
 id 规则：段落 p{页}-{序号}，标题 s{编号，点换成横线}，公式 eq{编号} 或 eq-p{页}-{序号}，表 tab{编号}，图 fig{编号}。
 注意 JSON 里 TeX 的反斜杠要写两个（\\\\frac、\\\\text、\\\\bar）。字符串里的中文引号用“”或「」，不要出现没转义的英文双引号 "。表格和图按它在原页上的位置排，不要挪到提到它的段落后面。"""
 
@@ -59,12 +65,12 @@ id 规则：段落 p{页}-{序号}，标题 s{编号，点换成横线}，公式
 # 译成中文以外的语言时，把只适用于中文的说法换掉；中文的提示词保持原样
 _RULES_SWAP = [
     ("可以调整中文语序、拆长句，读起来要像中文母语者写的学术文字。", "可以调整语序、拆长句，读起来要像{L}母语者写的学术文字。"),
-    ("首次出现的核心术语写“中文（English）”。已有术语表必须遵守。统计学里 standard error 译“标准误差”。", "首次出现的核心术语写“{L}译名（English）”。已有术语表必须遵守。"),
+    ("首次出现的核心术语写“中文（原文术语）”。已有术语表必须遵守。统计学里 standard error 译“标准误差”。", "首次出现的核心术语写“{L}译名（原文术语）”。已有术语表必须遵守。"),
     ("表头译成中文", "表头译成{L}"),
     ("看不清的地方写“此处识别不清，请核对原文第 N 页”", "看不清的地方写“[unclear, see page N]”"),
 ]
 _SCHEMA_SWAP = [
-    ("中文把两句英文合成一句时，这两句英文之间不插；一句英文拆成两句中文时，这两句中文之间也不插。", "译文把两句英文合成一句时，这两句英文之间不插；一句英文拆成两句译文时，这两句译文之间也不插。"),
+    ("中文把两句原文合成一句时，这两句原文之间不插；一句原文拆成两句中文时，这两句中文之间也不插。", "译文把两句原文合成一句时，这两句原文之间不插；一句原文拆成两句译文时，这两句译文之间也不插。"),
     ('"short_zh": "不超过 12 字的短标题"', '"short_zh": "不超过 6 个词的短标题"'),
     ('{"en": "standard error", "zh": "标准误差"}', '{"en": "standard error", "zh": "{L}译名"}'),
     ('"zh":"中文译文第一句。‖第二句。"', '"zh":"{L}译文 … ‖ …"'),
@@ -83,7 +89,7 @@ _HANT = ("\n- 译文一律用繁体中文（正體字），用词按台湾学术
 
 # 译成英文（#48）：原文多半不是英文（德语、法语、中文……），术语括注和示例反过来写；“英文原文”的说法统一解释成原文
 _EN_SWAP = {
-    "首次出现的核心术语写“中文（English）”。已有术语表必须遵守。统计学里 standard error 译“标准误差”。":
+    "首次出现的核心术语写“中文（原文术语）”。已有术语表必须遵守。统计学里 standard error 译“标准误差”。":
         "首次出现的核心术语写“English term (原文术语)”。已有术语表必须遵守。",
     '{"en": "standard error", "zh": "标准误差"}': '{"en": "原文术语", "zh": "English term"}',
 }
@@ -106,13 +112,15 @@ def rules(target: str = "zh") -> str:
     if langs.chinese(target):
         return RULES + (_HANT if target == "zh-Hant" else "")
     name = langs.prompt_name(target)
-    return (_swap(RULES, _RULES_SWAP, target) +
-            f"\n- 译文语言是{name}：zh、caption_zh、image_zh、title_zh 这些字段名是历史叫法，里面一律写{name}，不要写中文。"
-            + (_EN if target == "en" else ""))
+    rtl = ("\n- 目标文字从右向左书写。遵循该语言的学术标点和分词惯例，保留拉丁缩写和数学标记的逻辑顺序。"
+           if target in langs.RTL else "")
+    return model_fields.contract(_swap(RULES, _RULES_SWAP, target) + rtl +
+            f"\n- 译文语言是{name}：zh、caption_zh、image_zh、title_zh、short_zh、表头及 checks 的说明一律写{name}，不要照搬示例中的语言。"
+            + (_EN if target == "en" else ""), target)
 
 
 def schema(target: str = "zh") -> str:
-    return _swap(SCHEMA, _SCHEMA_SWAP, target)
+    return model_fields.contract(_swap(SCHEMA, _SCHEMA_SWAP, target), target)
 
 
 _NOTE = re.compile(r"^\s*(\$\^|[¹²³⁴⁵⁶⁷⁸⁹*†‡]|\d{1,2}\s*https?:)|^\S*https?://\S*\s*$")
@@ -129,7 +137,7 @@ def _is_note(b: dict) -> bool:
     return b.get("type") != "heading" and bool(_NOTE_PLAIN.match(text)) and len(text.split()) < 40
 
 
-_ENDS = (".", "?", "!", ":", ";", "。", "？", "！", "：", ")", "]", "\"", "”", "’")
+_ENDS = (*sentences.STOPS, ":", ";", "。", "？", "！", "：", ")", "]", "\"", "”", "’")
 
 
 def _glossary_items(paper: dict) -> list[str]:
@@ -143,6 +151,8 @@ def _context(ws: Workspace, pages: list[int], new_blocks: bool = True, skip_head
     meta = paper.get("meta", {})
     blocks = paper.get("blocks", [])
     lines = [f"论文：{meta.get('title_en') or meta.get('source', '')}，共 {meta.get('page_count', '?')} 页。"]
+    if hint := langs.source_hint(ws, meta):
+        lines.append(hint.strip())
     gl = _glossary_items(paper)
     if gl:
         lines.append("已有术语表（必须沿用）：" + "；".join(gl))
@@ -171,7 +181,7 @@ def _context(ws: Workspace, pages: list[int], new_blocks: bool = True, skip_head
     prev = next((b for b in reversed(near) if b.get("en") and b.get("type") != "references"), None)
     if prev:
         end = prev["en"].rstrip()
-        lines.append(f"上一批最后一段（{prev['id']}，第 {prev['page']} 页）的英文结尾：……{end[-300:]}")
+        lines.append(f"上一批最后一段（{prev['id']}，第 {prev['page']} 页）的原文结尾：……{end[-300:]}")
         # 只有最后一块就是这个段落、而且停在半句时才算没补完；后面跟着标题的，那段已经结束了
         tail = end[:-1].rstrip() if end.endswith("$") and end.count("$") % 2 == 0 else end  # “…$x=1.$”看公式里面的句号
         last = near[-1]
@@ -250,9 +260,9 @@ def consistency(items: list[dict], agree: dict[str, int], target_name: str) -> s
             "passages 是原文出现了这个术语、译文里却没用术语表译法的段落。只做判断，不要改写段落：\n"
             "1. use：给每个术语定一个全文统一用的译法。看全文多数段落怎么译、哪个说法在这个领域最通行，不一定是术语表登记的那个。\n"
             "2. fixes：逐段看，这段把术语译成了别的说法时，写出这段译文里那个说法的原样（from，必须是这段 zh 里一字不差的连续文字，"
-            "只包含术语本身的译法，不带前后的字）。合理的省略、代词、缩写，或者这里的英文不是那个术语的意思，就不写这段。\n"
-            '只输出一个 JSON 对象，不要任何别的文字：{"use": {"英文术语": "定下的译法"}, '
-            '"fixes": [{"key": "段的 key", "term": "英文术语", "from": "这段里的另一种说法"}]}\n\n'
+            "只包含术语本身的译法，不带前后的字）。合理的省略、代词、缩写，或者这里的原文不是那个术语的意思，就不写这段。\n"
+            '只输出一个 JSON 对象，不要任何别的文字：{"use": {"原文术语": "定下的译法"}, '
+            '"fixes": [{"key": "段的 key", "term": "原文术语", "from": "这段里的另一种说法"}]}\n\n'
             + json.dumps({"terms": terms, "passages": rows}, ensure_ascii=False, indent=1))
 
 
@@ -284,10 +294,25 @@ def answer(ws: Workspace, note: dict) -> str:
         section = f"{h.get('num', '')} {h.get('zh') or h.get('en', '')}" if h else ""
     ctx = "\n\n".join(f"[{b['id']}] {_block_text(b)}" for b in near)
     focus = blocks[idx] if idx is not None else {}
+    meta = paper.get("meta") or {}
+    code = langs.reply_code(meta)
+    if code != "zh":
+        from ..chat import answer_styles, prompt_text
+        labels = prompt_text.for_reply(code)
+        purpose = ("أجب عن سؤال القارئ مباشرة. وضّح بمثال عند الحاجة. اكتب المعادلات بصيغة $TeX$ وافصل الفقرات بسطر فارغ."
+                   if code == "ar" else "Answer the reader's question directly. Give an example when useful. "
+                   "Use $TeX$ for inline math and a blank line between paragraphs.")
+        parts = [labels.intro, purpose, labels.evidence, labels.read, meta.get("title_zh") or meta.get("title_en"),
+                 labels.section + section if section else "", labels.near + "\n" + ctx,
+                 labels.focus.format(note.get("anchor")) + "\n" + focus.get("en", "")]
+        if note.get("quote"):
+            parts.append(labels.selection.format(note["quote"]) + (labels.source if note.get("side") == "en" else ""))
+        parts.extend([labels.now + note.get("body", ""), answer_styles.reply_instruction(code)])
+        return "\n\n".join(filter(None, parts))
     return (f"你在和读者一起读论文《{paper.get('meta', {}).get('title_zh') or paper.get('meta', {}).get('title_en')}》。"
             f"读者读到「{section}」时在 [{note.get('anchor')}] 这段提了一个问题。\n\n"
-            f"上下文（译文；还没译的段落是英文原文）：\n{ctx}\n\n这段英文原文：{focus.get('en', '')}\n\n"
-            + (f"读者选中的{'英文原文' if note.get('side') == 'en' else '原话'}：「{note.get('quote')}」\n" if note.get("quote") else "")
+            f"上下文（译文；还没译的段落保留原文）：\n{ctx}\n\n这段原文：{focus.get('en', '')}\n\n"
+            + (f"读者选中的{'原文' if note.get('side') == 'en' else '原话'}：「{note.get('quote')}」\n" if note.get("quote") else "")
             + f"读者的问题：{note.get('body', '')}\n\n"
             "需要时可以用 Read 读当前目录的 paper.json 看全文。请直接回答：用" + langs.reply_lang(paper.get("meta")) + "，具体、讲清楚，能举例就举例，"
             "区分“论文里写了什么”和“你的补充解释”。行内公式用 $TeX$，段落之间空一行。只输出回答正文，不要客套。")
@@ -319,7 +344,7 @@ def retranslate(ws: Workspace, key: str, hint: str) -> tuple[str, tuple | None]:
     gl = "；".join(_glossary_items(paper))
     target = langs.of_paper(paper.get("meta"))
     return (f"请重新翻译论文里的一段，译成{langs.prompt_name(target)}。\n{rules(target)}\n\n术语表：{gl}\n\n前后文（译文）：\n{near}\n\n"
-            f"英文原文：\n{en}\n\n现在的译文：\n{zh}\n\n"
+            f"原文：\n{en}\n\n现在的译文：\n{zh}\n\n"
             + (f"读者觉得不好的地方：{hint}\n\n" if hint else "")
-            + ("英文里的 ‖ 是句子分界：新译文在对应的句子交界处也插 ‖，个数和英文的一样。\n\n" if ends else "")
-            + '只输出 JSON：{"zh": "新译文"}'), ends
+            + ("原文里的 ‖ 是句子分界：新译文在对应的句子交界处也插 ‖，个数和原文的一样。\n\n" if ends else "")
+            + model_fields.contract('只输出 JSON：{"zh": "新译文"}', target)), ends

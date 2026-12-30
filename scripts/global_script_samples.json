@@ -1,0 +1,358 @@
+{
+  "pt-BR": [
+    "Antes de fechar o livro, marquei a página que quero ler de novo.",
+    "合上书之前，我标出了想重读的那一页。"
+  ],
+  "da": [
+    "Jeg skrev et spørgsmål i margen, før jeg vendte siden.",
+    "翻页之前，我在页边写下了一个问题。"
+  ],
+  "fi": [
+    "Kirjanmerkki auttaa minua löytämään oikean sivun.",
+    "书签帮我找到要读的那一页。"
+  ],
+  "nb": [
+    "Jeg leste det siste avsnittet en gang til.",
+    "我把最后一段又读了一遍。"
+  ],
+  "nn": [
+    "Eg fann att setninga eg las i går.",
+    "我找到了昨天读过的那句话。"
+  ],
+  "hu": [
+    "A második oldalon van egy rövid példa.",
+    "第二页有一个简短的例子。"
+  ],
+  "bg": [
+    "Прочетох въпроса и се върнах към първата страница.",
+    "我读完问题，回到了第一页。"
+  ],
+  "sk": [
+    "Na konci kapitoly je krátke zhrnutie.",
+    "这一章末尾有一段简短的总结。"
+  ],
+  "sl": [
+    "Na levi strani je besedilo, na desni pa slika.",
+    "左边是文字，右边是图片。"
+  ],
+  "hr": [
+    "Prvu rečenicu čitam naglas.",
+    "我把第一句话大声读出来。"
+  ],
+  "sr": [
+    "Испод слике је кратко објашњење.",
+    "图下有一段简短的说明。"
+  ],
+  "sr-Latn": [
+    "Ispod slike je kratko objašnjenje.",
+    "图下有一段简短的说明。"
+  ],
+  "bs": [
+    "Moje bilješke su na kraju knjige.",
+    "我的笔记在书的末尾。"
+  ],
+  "mk": [
+    "Втората реченица го објаснува насловот.",
+    "第二句话解释了标题。"
+  ],
+  "sq": [
+    "Në faqen e tretë ka një hartë të vogël.",
+    "第三页上有一幅小地图。"
+  ],
+  "et": [
+    "Lugesin selle lause kaks korda läbi.",
+    "我把这句话读了两遍。"
+  ],
+  "lv": [
+    "Grāmatas beigās ir vārdnīca.",
+    "书末有一部词典。"
+  ],
+  "lt": [
+    "Pirmame puslapyje radau autoriaus vardą.",
+    "我在第一页找到了作者的名字。"
+  ],
+  "be": [
+    "Я запісаў новае слова ў сшытак.",
+    "我在本子上记下了一个新词。"
+  ],
+  "ca": [
+    "He marcat el paràgraf que vull tornar a llegir.",
+    "我标出了想重读的那一段。"
+  ],
+  "eu": [
+    "Lehenengo orrialdean bi irudi daude.",
+    "第一页上有两幅图。"
+  ],
+  "gl": [
+    "A resposta está na última liña do texto.",
+    "答案就在正文的最后一行。"
+  ],
+  "is": [
+    "Ég las síðustu setninguna aftur.",
+    "我又读了一遍最后一句话。"
+  ],
+  "ga": [
+    "Tá léarscáil ar an gcéad leathanach.",
+    "第一页有一幅地图。"
+  ],
+  "cy": [
+    "Mae'r ateb ar dudalen 12.",
+    "答案在第 12 页。"
+  ],
+  "gd": [
+    "Tha dealbh air a’ chiad duilleig.",
+    "第一页有一幅图。"
+  ],
+  "mt": [
+    "Fl-aħħar tal-ktieb hemm lista ta’ kliem ġdid.",
+    "书末有一张生词表。"
+  ],
+  "lb": [
+    "Ech liesen deen éischte Saz nach eng Kéier.",
+    "我再读一遍第一句话。"
+  ],
+  "fy": [
+    "Ik lies de lêste sin noch in kear.",
+    "我又读了一遍最后一句话。"
+  ],
+  "af": [
+    "Ek het die belangrikste sin onderstreep.",
+    "我在最重要的那句话下面画了线。"
+  ],
+  "ka": [
+    "წიგნის პირველ გვერდზე რუკაა.",
+    "书的第一页有一幅地图。"
+  ],
+  "hy": [
+    "Առաջին էջում երկու նկար կա։",
+    "第一页有两幅图。"
+  ],
+  "az": [
+    "İkinci abzasda yeni bir söz var.",
+    "第二段里有一个新词。"
+  ],
+  "kk": [
+    "Мен бірінші сөйлемді дауыстап оқыдым.",
+    "我把第一句话大声读了出来。"
+  ],
+  "ky": [
+    "Китептин биринчи бетинде сүрөт бар.",
+    "书的第一页有一幅图。"
+  ],
+  "uz": [
+    "Men yangi soʻzni daftarimga yozdim.",
+    "我把新词记到了本子上。"
+  ],
+  "tk": [
+    "Kitabyň birinji sahypasynda surat bar.",
+    "书的第一页有一幅图。"
+  ],
+  "tg": [
+    "Ман ҷумлаи охиринро бори дигар хондам.",
+    "我又读了一遍最后一句话。"
+  ],
+  "mn": [
+    "Би эхний өгүүлбэрийг дахин уншлаа.",
+    "我又读了一遍第一句话。"
+  ],
+  "ug": [
+    "مەن بىرىنچى جۈملىنى قايتا ئوقۇدۇم.",
+    "我又读了一遍第一句话。"
+  ],
+  "bo": [
+    "ངས་དཔེ་ཆ་ཀློག་གི་ཡོད།",
+    "我正在看书。"
+  ],
+  "ps": [
+    "د کتاب په لومړۍ پاڼه کې یو انځور دی.",
+    "书的第一页有一幅图。"
+  ],
+  "sd": [
+    "ڪتاب جي پهرين صفحي تي هڪ تصوير آهي.",
+    "书的第一页有一幅图。"
+  ],
+  "ckb": [
+    "لە لاپەڕەی یەکەمدا وێنەیەک هەیە.",
+    "第一页有一幅图。"
+  ],
+  "ku": [
+    "Di rûpela yekem de wêneyek heye.",
+    "第一页有一幅图。"
+  ],
+  "yi": [
+    "איך לייען דאָס בוך צום צווייטן מאָל.",
+    "我正在第二次读这本书。"
+  ],
+  "dv": [
+    "އަހަރެން ފޮތެއް ކިޔަނީއެވެ.",
+    "我正在读一本书。"
+  ],
+  "ta": [
+    "முதல் பக்கத்தில் ஒரு படம் உள்ளது.",
+    "第一页有一幅图。"
+  ],
+  "te": [
+    "మొదటి పేజీలో ఒక చిత్రం ఉంది.",
+    "第一页有一幅图。"
+  ],
+  "mr": [
+    "मी पहिले वाक्य पुन्हा वाचले.",
+    "我又读了一遍第一句话。"
+  ],
+  "gu": [
+    "પહેલા પાને એક ચિત્ર છે.",
+    "第一页有一幅图。"
+  ],
+  "kn": [
+    "ಮೊದಲ ಪುಟದಲ್ಲಿ ಒಂದು ಚಿತ್ರವಿದೆ.",
+    "第一页有一幅图。"
+  ],
+  "ml": [
+    "ആദ്യത്തെ പേജിൽ ഒരു ചിത്രമുണ്ട്.",
+    "第一页有一幅图。"
+  ],
+  "pa": [
+    "ਮੈਂ ਪਹਿਲਾ ਵਾਕ ਦੁਬਾਰਾ ਪੜ੍ਹਿਆ।",
+    "我又读了一遍第一句话。"
+  ],
+  "pa-Arab": [
+    "میں پہلا جملہ دوبارہ پڑھیا۔",
+    "我又读了一遍第一句话。"
+  ],
+  "ne": [
+    "मैले पहिलो वाक्य फेरि पढेँ।",
+    "我又读了一遍第一句话。"
+  ],
+  "si": [
+    "පළමු පිටුවේ පින්තූරයක් තිබේ.",
+    "第一页有一幅图。"
+  ],
+  "or": [
+    "ପ୍ରଥମ ପୃଷ୍ଠାରେ ଗୋଟିଏ ଛବି ଅଛି।",
+    "第一页有一幅图。"
+  ],
+  "as": [
+    "প্ৰথম পৃষ্ঠাত এখন ছবি আছে।",
+    "第一页有一幅图。"
+  ],
+  "sa": [
+    "अहं पुस्तकं पठामि।",
+    "我在读书。"
+  ],
+  "my": [
+    "ပထမစာမျက်နှာမှာ ပုံတစ်ပုံ ရှိတယ်။",
+    "第一页有一幅图。"
+  ],
+  "km": [
+    "នៅទំព័រទីមួយមានរូបភាពមួយ។",
+    "第一页有一幅图。"
+  ],
+  "lo": [
+    "ຢູ່ໜ້າທຳອິດມີຮູບໜຶ່ງ.",
+    "第一页有一幅图。"
+  ],
+  "fil": [
+    "Binasa ko ulit ang unang pangungusap.",
+    "我又读了一遍第一句话。"
+  ],
+  "jv": [
+    "Aku maca buku iki kaping pindho.",
+    "我读了两遍这本书。"
+  ],
+  "su": [
+    "Kuring maca ieu buku dua kali.",
+    "我读了两遍这本书。"
+  ],
+  "ceb": [
+    "Gibasa nako pag-usab ang unang tudling-pulong.",
+    "我又读了一遍第一句话。"
+  ],
+  "sw": [
+    "Niliandika neno jipya katika daftari langu.",
+    "我在本子上记下了一个新词。"
+  ],
+  "am": [
+    "በመጀመሪያው ገጽ ላይ ሥዕል አለ።",
+    "第一页有一幅图。"
+  ],
+  "ha": [
+    "Na sake karanta jimla ta farko.",
+    "我又读了一遍第一句话。"
+  ],
+  "yo": [
+    "Mo tún ka gbólóhùn àkọ́kọ́.",
+    "我又读了一遍第一句话。"
+  ],
+  "ig": [
+    "Agụrụ m ahịrịokwu mbụ ọzọ.",
+    "我又读了一遍第一句话。"
+  ],
+  "so": [
+    "Waxaan mar kale akhriyey weedhii koowaad.",
+    "我又读了一遍第一句话。"
+  ],
+  "zu": [
+    "Ngiphinde ngafunda umusho wokuqala.",
+    "我又读了一遍第一句话。"
+  ],
+  "xh": [
+    "Ndaphinda ndafunda isivakalisi sokuqala.",
+    "我又读了一遍第一句话。"
+  ],
+  "rw": [
+    "Nongeye gusoma interuro ya mbere.",
+    "我又读了一遍第一句话。"
+  ],
+  "mg": [
+    "Novakiko indray ny fehezanteny voalohany.",
+    "我又读了一遍第一句话。"
+  ],
+  "om": [
+    "Hima jalqabaa irra deebiʼee dubbise.",
+    "我又读了一遍第一句话。"
+  ],
+  "ti": [
+    "ኣብቲ ቀዳማይ ገጽ ሓደ ስእሊ ኣሎ።",
+    "第一页有一幅图。"
+  ],
+  "sn": [
+    "Ndakaverenga mutsara wokutanga zvakare.",
+    "我又读了一遍第一句话。"
+  ],
+  "mi": [
+    "I pānui anō au i te rerenga kōrero tuatahi.",
+    "我又读了一遍第一句话。"
+  ],
+  "sm": [
+    "Na ou toe faitau i le fuaiupu muamua.",
+    "我又读了一遍第一句话。"
+  ],
+  "haw": [
+    "Ua heluhelu hou au i ka ʻōlelo mua.",
+    "我又读了一遍第一句话。"
+  ],
+  "ht": [
+    "Mwen li premye fraz la ankò.",
+    "我又读了一遍第一句话。"
+  ],
+  "qu": [
+    "Ñuqaqa kay qillqasqata ñawirini.",
+    "我在读这段文字。"
+  ],
+  "gn": [
+    "Amoñe’ẽ jey pe ñe’ẽjoaju peteĩha.",
+    "我又读了一遍第一句话。"
+  ],
+  "la": [
+    "Primam sententiam iterum legi.",
+    "我又读了一遍第一句话。"
+  ],
+  "eo": [
+    "Mi denove legis la unuan frazon.",
+    "我又读了一遍第一句话。"
+  ],
+  "yue": [
+    "我喺第一頁寫低咗一個問題。",
+    "我在第一页记下了一个问题。"
+  ]
+}

@@ -134,10 +134,10 @@
     const id = b.id;
     return { label: PR.t("复制"), icon: "copy", items: [
       { label: PR.t("复制译文"), icon: "copy", kbd: field ? "" : PR.keyOf("copy"), fn: () => copyBlock(id, "zh", field) },
-      { label: PR.t("复制英文原文"), icon: "copy", fn: () => copyBlock(id, "en", field) },
+      { label: PR.t("复制原文"), icon: "copy", fn: () => copyBlock(id, "en", field) },
       { label: PR.t("复制段落链接"), icon: "link", fn: () => {
         const sec = PR.sectionOf ? PR.sectionOf(id) : "";
-        const title = [S.paper.meta?.short_zh || S.paper.meta?.title_zh || PR.t("论文"), sec, b.page ? "p." + b.page : ""].filter(Boolean).join(" · ");
+        const title = [S.paper.meta?.short_zh || S.paper.meta?.title_zh || PR.t("论文"), sec, b.page ? PR.t("第 {n} 页", {n:b.page}) : ""].filter(Boolean).join(" · ");
         navigator.clipboard.writeText("[" + title.replace(/[[\]]/g, "") + "](" + location.origin + location.pathname + "#b-" + id + ")").then(() => PR.toast(PR.t("已复制 Markdown 链接，贴进笔记里点开就回到这一段")));
       } },
     ] };
@@ -285,7 +285,7 @@
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   PR.jumpBehavior = instant => instant || reducedMotion?.matches ? "instant" : "smooth";
   let cancelCentering = null;
-  PR.centerOn = function (el, instant, savedTop) {
+  PR.centerOn = function (el, instant, savedTop, range) {
     if (cancelCentering) cancelCentering();
     const behavior = PR.jumpBehavior(instant);
     // Deferred blocks change height during a long scroll. Keep the destination
@@ -295,7 +295,10 @@
     if (host) host.style.contentVisibility = "visible";
     let settled = behavior === "instant", stopped = false, idleTimer, inputTimer;
     const destination = () => {
-      const r = rectOf(el), bar = (PR.$("#bar") || {}).offsetHeight || 0;
+      // A single paragraph can span several screens. Keep the actual search
+      // hit in view, still observing the block when surrounding content loads.
+      const target = range?.startContainer.isConnected && !range.collapsed && rectOf(range);
+      const r = target?.height ? target : rectOf(el), bar = (PR.$("#bar") || {}).offsetHeight || 0;
       const room = innerHeight - bar;
       const delta = savedTop != null ? r.top - savedTop :
         r.height > room * 0.85 ? r.top - bar - 16 : r.top - bar - (room - r.height) / 2;
@@ -356,7 +359,7 @@
     if (!el) return;
     opts = opts || {};
     if (!opts.noBack && PR.rememberSpot) PR.rememberSpot(el, opts.origin);  // 跳得远就记下原处，好回去
-    PR.centerOn(el, opts.instant);
+    PR.centerOn(el, opts.instant, null, opts.range);
     if (!opts.noFlash) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
     history.replaceState(history.state, "", "#" + domId);
   };

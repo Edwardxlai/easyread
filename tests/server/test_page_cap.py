@@ -61,8 +61,8 @@ class PageCapTest(unittest.TestCase):
         match = re.search(r"这次只(?:处理|翻译)第 ([\d, ]+) 页", prompt)
         pages = [int(n) for n in match[1].split(",")]
         self.calls.append({"pages": pages, "cfg": cfg, "root": str(cwd)})
-        if "要翻译的内容（键 → 英文）：\n" in prompt:
-            items = json.loads(prompt.split("要翻译的内容（键 → 英文）：\n", 1)[1])
+        if "要翻译的内容（键 → 原文）：\n" in prompt:
+            items = json.loads(prompt.split("要翻译的内容（键 → 原文）：\n", 1)[1])
             return json.dumps({"zh": {key: "译文" for key in items}})
         return json.dumps({"blocks": [{"id": f"p{n}-1", "type": "para", "page": n, "en": "Original text", "zh": "译文"} for n in pages]})
 

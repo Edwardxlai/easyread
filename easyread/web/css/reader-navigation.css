@@ -2,12 +2,22 @@
 .reader-nav[hidden] { display: none; }
 .find-panel { display: flex; align-items: center; gap: 4px; width: 420px; }
 .find-panel input { min-width: 0; flex: 1; }
+.find-panel button[aria-pressed] { font-size: 19px; line-height: 1; padding-inline: 7px; }
+.find-panel button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px currentColor; }
+.find-panel button[hidden] { display: none; }
+@media (max-width: 420px) {
+  .find-panel { flex-wrap: wrap; justify-content: flex-end; }
+  .find-panel input { flex-basis: 100%; }
+  .find-panel .find-count { margin-inline-end: auto; }
+}
 .find-count { white-space: nowrap; color: var(--ink-3); padding: 0 5px; }
 #notespanel .np-list .card[aria-current="true"] { background: var(--accent-soft); box-shadow: inset 2px 0 var(--accent); }
 #notespanel .np-list .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 #notespanel .np-list .card [data-a="edit"] { color: var(--accent); opacity: 1; }
 ::highlight(reader-find) { background: #ffe28a55; color: #302400; }
 ::highlight(reader-find-active) { background: #ffad45; color: #211500; }
+.pdf-text-content .pdf-find { background: rgba(255, 208, 44, .36); }
+.pdf-text-content .pdf-find-active { background: rgba(255, 144, 12, .57); }
 @media print { .reader-nav { display: none; } }
 
 body.np-open { --side-w: min(400px, 100vw); }

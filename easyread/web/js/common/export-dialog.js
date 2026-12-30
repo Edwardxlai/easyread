@@ -12,6 +12,7 @@
       '<div class="field"><span>' + PR.t("保存位置") + '</span><div class="model-row"><input class="input" data-export-location readonly aria-label="' + PR.t("保存位置") + '" value="' + PR.t("正在读取…") + '">' +
       (PR.canChooseExportFile() ? '<button class="btn line" data-export-pick>' + PR.t("更改…") + '</button>' : '') + '</div></div></div>' +
       '<div class="actions"><button class="btn" data-export-close>' + PR.t("取消") + '</button><button class="btn primary" data-export-go>' + PR.t("导出") + '</button></div></div>';
+    PR.guideCaptions?.(dlg, [["[data-export-close]", "share", 8], ["[data-export-go]", "share", 0]]);
     dlg.classList.add("open");
     try {
       const directory = await PR.exportDirectory();

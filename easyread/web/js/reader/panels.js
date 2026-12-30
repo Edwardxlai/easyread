@@ -6,6 +6,13 @@
 
   /* ---------- 偏好 ---------- */
   const DEF = Object.assign({ theme: "auto", mode: "zh", lead: "translation", biOrder: "translation", biLayout: "stacked" }, PR.TYPE_DEFAULTS);
+  // A shared offline paper opens in its exported view on a first visit.
+  // A reader's own saved choice below still takes precedence.
+  const exported = document.querySelector?.('meta[name="easyread-reading-view"]')?.content;
+  if (exported === "both-original" || exported === "both-translation") {
+    DEF.mode = "bi";
+    DEF.biOrder = exported.slice(5);
+  } else if (exported === "original") DEF.lead = "original";
   /* 1.3.1 测试版存过 readingLanguage（zh / en），换成 lead；传进来的是存下的原样，还没合默认值 */
   PR.migratePrefs = function (p) {
     if (p.lead == null && p.readingLanguage != null) p.lead = p.readingLanguage === "en" ? "original" : "translation";
@@ -66,12 +73,23 @@
   PR.renderSettings = function () {
     PR.$("#settings").innerHTML =
       '<div class="row view-row-narrow">' + PR.viewSegHtml(true) + "</div>" +
+      (PR.webLayoutSettings?.() || "") +
       slider("fs", PR.t("字号"), " px") + slider("measure", PR.t("版心"), PR.t(" 字")) + slider("lh", PR.t("行距"), "") +
       '<div class="row"><span>' + PR.t("字体") + "</span>" + PR.readingFontField(PR.prefs) + "</div>" +
+      (PR.store.mode === "server" && S.paper && PR.sourceLanguageField ? '<div class="row source-language"><label for="readerSource">' +
+        PR.t("原文语言") + "</label>" + PR.sourceLanguageField("readerSource", S.item?.meta_override?.source_lang, S.rawSourceLanguage) + "</div>" : "") +
       '<div class="row"><span>' + PR.t("边注") + "</span>" + segHtml("margin", [[true, PR.t("显示")], [false, PR.t("收起")]]) + "</div>" +
       '<div class="row dock-position"><span>' + PR.t("侧栏位置") + "</span>" + segHtml("dockSide", [["left", PR.t("左侧")], ["right", PR.t("右侧")]]) + "</div>" +
+      (PR.readingGuideButton ? '<div class="row">' + PR.readingGuideButton() + "</div>" : "") +
       '<div class="row hintrow"><button class="linkish" data-reset-type>' + PR.t("恢复默认") + '</button><span class="grow"></span>' +
       (PR.store.mode === "server" ? '<button class="linkish" data-open-settings="reading">' + PR.t("更多设置…") + "</button>" : "") + "</div>";
+    PR.guideCaptions?.(PR.$("#settings"), [
+      ["label[for=readerSource]", "source", 3], ["label[for=range-fs]", "annotate", 5],
+      ["label[for=range-lh]", "annotate", 7], [".row:has(.reading-font) > span", "annotate", 6],
+      ["label[for=range-measure]", "annotate", 10],
+      [".row:has([data-p=margin]) > span", "annotate", 11],
+      ["[data-p=margin][data-v=true]", "annotate", 12], ["[data-p=margin][data-v=false]", "annotate", 13],
+    ]);
   };
   function syncSettings() {
     for (const slider of PR.$$("#settings [data-r]")) {
@@ -90,7 +108,17 @@
       e.preventDefault(); e.target.blur();
     }
   });
-  PR.$("#settings").addEventListener("change", (e) => {
+  PR.$("#settings").addEventListener("change", async (e) => {
+    if (e.target.matches("[data-source-language]")) {
+      const el = e.target;
+      el.disabled = true;
+      try { await PR.saveSourceLanguage(el.value); }
+      catch (err) {
+        el.value = S.item?.meta_override?.source_lang || "";
+        PR.toast(PR.t("保存失败：{msg}", {msg:PR.esc(err.message)}));
+      } finally { el.disabled = false; }
+      return;
+    }
     if (e.target.matches("[data-r], [data-rv]")) {
       const slider = e.target.closest(".type-slider").querySelector("[data-r]");
       if (!Number.isFinite(e.target.valueAsNumber)) return syncSettings();
@@ -103,6 +131,8 @@
     }
   });
   PR.$("#settings").addEventListener("click", (e) => {
+    const layout = e.target.closest("[data-web-layout]");
+    if (layout) return PR.setWebLayout(layout.dataset.webLayout);
     const step = e.target.closest("[data-step]");
     if (step) {
       const slider = step.parentElement.querySelector("[data-r]");
@@ -268,7 +298,7 @@
       ? PR.t("你改的译文、笔记、划线写进论文目录的 reader.json（每次保存记日志，每 10 分钟留快照）。翻译方只写 paper.json 和 discussion.json，不会覆盖你的内容。")
       : PR.t("离线修改保存在当前浏览器。点“导出我的修改”得到 JSON，然后在原文献库所在的电脑上用命令行并回。");
     const en = (tr.en_pages || []).length, done = (tr.done_pages || []).length;
-    return '<div class="about"><h3>' + (en ? PR.t("英文原文") : PR.t("译文")) + "</h3><p>" + (en ? PR.t("{done} / {n} 页，其中 {en} 页没有翻译。", { done, n: (m.pages || []).length, en }) : PR.t("{done} / {n} 页。", { done, n: (m.pages || []).length })) + PR.esc(tr.note || "") + "</p>" +
+    return '<div class="about"><h3>' + (en ? PR.t("原文") : PR.t("译文")) + "</h3><p>" + (en ? PR.t("{done} / {n} 页，其中 {en} 页没有翻译。", { done, n: (m.pages || []).length, en }) : PR.t("{done} / {n} 页。", { done, n: (m.pages || []).length })) + PR.esc(tr.note || "") + "</p>" +
       "<h3>" + PR.t("保存") + "</h3><p>" + status + "</p>" + (PR.store.mode === "static" && !S.demo ? offlineMergeHelp() : "") + (PR.store.mode === "server" && PR.store.pending ? "<p>" + PR.t("还有 {n} 条修改在等待写入。", { n: PR.store.pending }) + "</p>" : "") +
       '<div class="row">' + (pdf ? '<a class="btn sm line" href="' + pdf + '" target="_blank" rel="noopener">' + PR.t("打开原 PDF") + "</a>" : "") +
       '<button class="btn sm line" data-x="md">' + PR.t("导出笔记…") + "</button>" +

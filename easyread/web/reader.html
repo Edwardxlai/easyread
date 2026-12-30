@@ -26,6 +26,7 @@
 <link rel="stylesheet" href="/web/css/usage.css">
 <link rel="stylesheet" href="/web/css/reader-dock.css">
 <script>try{var p=JSON.parse((localStorage.getItem("easyread-prefs")||localStorage.getItem("coread-prefs"))||"{}");var d=p.theme==="dark"||(p.theme!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"}catch(e){}</script>
+<link rel="stylesheet" href="/web/css/languages.css">
 </head>
 <body>
 <div id="progress" aria-hidden="true"><i></i></div>
@@ -47,6 +48,7 @@
     <button class="order-caret" data-order-menu aria-haspopup="menu" aria-expanded="false"></button>
   </div>
   <button class="btn" data-act="dock" aria-controls="readerDock" aria-expanded="false" disabled>侧栏</button>
+  <button class="btn icon" data-act="find" aria-controls="readerFind" aria-expanded="false" title="搜索原文与译文"></button>
   <button class="btn" data-act="settings" title="字号、版心、字体（=、- 调字号）">Aa</button>
   <span class="save-state" role="status" title="保存状态"><i aria-hidden="true"></i><span>…</span></span>
 </header>
@@ -101,12 +103,12 @@
   </div>
   <section data-detail hidden>
     <h3>回答要求</h3>
-    <div class="template-prompt" data-prompt tabindex="0"></div>
+    <div class="template-prompt" data-prompt dir="auto" tabindex="0"></div>
     <div class="cf-acts"><button type="button" class="btn sm" data-copy>以此新建</button></div>
   </section>
   <form hidden>
-    <label>模板名称<input name="name" class="input" required></label>
-    <label>回答要求<textarea name="prompt" class="input" rows="4" required></textarea></label>
+    <label>模板名称<input name="name" dir="auto" class="input" required></label>
+    <label>回答要求<textarea name="prompt" dir="auto" class="input" rows="4" required></textarea></label>
     <p class="hint">回答要求会发给模型。模型、思考强度和参考范围在提问框中选择。</p>
     <div class="cf-acts"><button type="button" class="btn sm" data-delete>删除</button><button type="button" class="btn sm" data-cancel>取消</button><button type="submit" class="btn sm accent">保存</button></div>
   </form>
@@ -140,6 +142,8 @@
 <script src="/web/vendor/markdown-it.js"></script>
 <script src="/web/js/common/i18n.js"></script>
 <script src="/web/js/common/util.js"></script>
+<script src="/web/js/common/languages.js"></script>
+<script src="/web/js/common/language-picker.js"></script>
 <script src="/web/js/common/library-nav.js"></script>
 <script src="/web/js/common/presence.js"></script>
 <script src="/web/js/common/confirm.js"></script>
@@ -206,6 +210,7 @@
 <script src="/web/js/common/export-dialog.js"></script>
 <script src="/web/js/reader/notehelp.js"></script>
 <script src="/web/js/reader/jumpback.js"></script>
+<script src="/web/js/reader/pdf-find.js"></script>
 <script src="/web/js/reader/find.js"></script>
 <script src="/web/js/reader/progress.js"></script>
 <script src="/web/js/reader/citation-nav.js"></script>
@@ -218,6 +223,7 @@
 <script src="/web/js/common/settings-tabs.js"></script>
 <script src="/web/js/common/settings-chat.js"></script>
 <script src="/web/js/common/settings-translation.js"></script>
+<script src="/web/js/reader/web-bilingual.js"></script>
 <script src="/web/js/reader/webpage.js"></script>
 <script src="/web/js/reader/interactive-web.js"></script>
 <script src="/web/js/reader/live-selection.js"></script>

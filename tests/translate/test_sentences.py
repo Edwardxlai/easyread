@@ -181,7 +181,7 @@ class PipelineTest(unittest.TestCase):
         seen = []
 
         def fill(cfg, prompt, cwd, images=None, cancel=None, meter=None):
-            items = json.loads(prompt.split("要翻译的内容（键 → 英文）：\n", 1)[1])
+            items = json.loads(prompt.split("要翻译的内容（键 → 原文）：\n", 1)[1])
             seen.append(items)
             self.assertIn("‖ 是句子分界", prompt)
             return json.dumps({"zh": {k: ("第一。‖第二。" if "‖" in v else "标题") for k, v in items.items()}})

@@ -29,7 +29,7 @@ function reader({ mode = "server", progress = {}, scrollY = 0 } = {}) {
   const PR = {
     state: { paper: { blocks: [] }, reader: { progress } },
     t: (s, v) => (v ? s.replace(/\{(\w+)\}/g, (m, k) => v[k]) : s),
-    plain: s => s, textFor: id => "正文 " + id, readingLine: () => 240,
+    plain: s => s, esc: s => String(s).replaceAll("<","&lt;"), textFor: id => "正文 " + id, readingLine: () => 240,
     throttle: fn => fn,  // 多久记一次由 util.js 的节流管，这里只看记了什么
     readingBlock: () => "head",
     $$: () => [...layout.keys()].filter(id => id.startsWith("orig-")).map(id => sandbox.document.getElementById(id)),

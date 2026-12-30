@@ -1,0 +1,114 @@
+{
+  "ar": [
+    "تبدأ القِراءة من اليمين، وتبقى الأرقام مثل 24 و2026 في ترتيبها الأصلي.",
+    "阿拉伯语从右向左读，24 和 2026 这样的数字仍保持原来的顺序。"
+  ],
+  "he": [
+    "סימנייה עוזרת לנו לחזור אל המשפט האחרון שקראנו, גם אחרי שסגרנו את הספר.",
+    "书签能帮我们回到上次读到的句子，即使已经合上了书。"
+  ],
+  "fa": [
+    "اندازهٔ قلم را تغییر دهید و به فاصلهٔ میان سطرها دقت کنید.",
+    "调整字号，留意行与行之间的距离。"
+  ],
+  "ur": [
+    "اس جملے کو نمایاں کریں اور حاشیے میں ایک مختصر نوٹ لکھیں۔",
+    "高亮这句话，在页边写一条简短的笔记。"
+  ],
+  "hi": [
+    "किसी शब्द को चुनें और उसे पहले सामान्य गति से, फिर धीरे सुनें।",
+    "选中一个单词，先用正常速度听一遍，再慢速听一遍。"
+  ],
+  "bn": [
+    "একটি প্রশ্ন লিখে রাখুন। পরে একই অনুচ্ছেদে ফিরে এসে উত্তরটি খুঁজুন।",
+    "写下一个问题。稍后回到同一段，找一找答案。"
+  ],
+  "th": [
+    "ลองค้นหาคำในบรรทัดนี้แล้วกลับมาอ่านประโยคเดิมอีกครั้ง",
+    "试着搜索这一行里的词，然后回来把原句再读一遍。"
+  ],
+  "ja": [
+    "見出しを選ぶと、目次から読みたい箇所に移動できます。",
+    "在目录里选择标题，就能跳到想读的位置。"
+  ],
+  "ko": [
+    "원문과 번역문의 순서를 바꿔도 표시해 둔 문장은 그대로 남습니다.",
+    "调换原文和译文的顺序，标记过的句子依然保留。"
+  ],
+  "zh-Hant": [
+    "為一段文字加上註記，下次就能從同一個位置接著讀。",
+    "给一段文字加上批注，下次就能从同一个位置接着读。"
+  ],
+  "vi": [
+    "Dấu thanh làm thay đổi nghĩa của từ, chẳng hạn như “ma”, “má” và “mà”.",
+    "声调会改变词义，比如越南语里的“ma”“má”和“mà”。"
+  ],
+  "id": [
+    "Bandingkan dua kalimat yang berdekatan sebelum memilih terjemahan sebuah istilah.",
+    "先比较相邻的两句话，再决定术语的译法。"
+  ],
+  "ms": [
+    "Simpan halaman ini supaya anda boleh membacanya tanpa sambungan Internet.",
+    "保存这一页，以便在离线时阅读。"
+  ],
+  "tr": [
+    "İstanbul ile İzmir adlarını ararken büyük ve küçük harfleri deneyin.",
+    "搜索 İstanbul 和 İzmir 时，试试不同的大小写。"
+  ],
+  "el": [
+    "Ο τύπος παραμένει ίδιος όταν αλλάζει η γλώσσα του κειμένου.",
+    "正文语言改变时，公式保持不变。"
+  ],
+  "ru": [
+    "Короткая заметка на полях поможет вспомнить, почему этот абзац важен.",
+    "页边的一条短笔记能提醒你，这段话为什么重要。"
+  ],
+  "uk": [
+    "Відкрийте зміст і перейдіть до наступного розділу.",
+    "打开目录，跳到下一节。"
+  ],
+  "fr": [
+    "Le mot « résumé » apparaît avec ses deux accents. Essayez de le sélectionner.",
+    "法语 résumé 的两个重音符号都保留了。试着选中它。"
+  ],
+  "de": [
+    "Wie breit soll eine Zeile sein, damit sich auch ein längerer Absatz gut lesen lässt?",
+    "每行多宽，读长段落才会觉得舒服？"
+  ],
+  "es": [
+    "¿Dónde termina la primera frase? Aquí empieza la segunda.",
+    "第一句话在哪里结束？第二句从这里开始。"
+  ],
+  "it": [
+    "Se una frase non è chiara, prova a leggerla insieme a quella successiva.",
+    "如果一句话意思不清楚，试着把它和下一句连起来读。"
+  ],
+  "pt": [
+    "Escolha um trecho curto e compare a tradução com o texto original.",
+    "选一个短片段，把译文和原文对照起来看。"
+  ],
+  "nl": [
+    "Met een bladwijzer vind je deze alinea later gemakkelijk terug.",
+    "添加书签后，以后可以很方便地找到这一段。"
+  ],
+  "pl": [
+    "Zaznacz słowo „źródło” i sprawdź, czy wszystkie znaki zostały zachowane.",
+    "选中波兰语单词“źródło”，检查每个字符是否完整保留。"
+  ],
+  "sv": [
+    "Växla mellan ljust och mörkt tema och välj det som passar dig bäst.",
+    "在浅色和深色主题之间切换，选一个最适合自己的。"
+  ],
+  "cs": [
+    "Zkuste najít slovo „čtení“ i s háčkem a čárkou.",
+    "试着搜索带有变音符号的捷克语单词“čtení”。"
+  ],
+  "ro": [
+    "O întrebare bună poate schimba felul în care citim un paragraf.",
+    "一个好问题能改变我们阅读一段话的方式。"
+  ],
+  "en": [
+    "Read a little, leave a note, then come back tomorrow.",
+    "读上一小段，留一条笔记，明天再回来。"
+  ]
+}

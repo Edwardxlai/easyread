@@ -34,6 +34,9 @@
   PR.applyReadingFont = (prefs, root) => {
     const style = root.style;
     const name = String(prefs.customFont || "").trim();
+    // Keep the reader's own font first in the per-language fallback stacks, too.
+    if (prefs.font === "custom" && name) style.setProperty("--reader-local", CSS.escape(name) + ", ");
+    else style.removeProperty("--reader-local");
     for (const [key, fallback, sans] of [
       ["--reader-zh", "var(--serif-zh)", "var(--sans-zh)"],
       ["--reader-en", "var(--serif-en)", "var(--sans-en)"],

@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import json
 
-from . import langs
-from .prompts import MATH_RULES, TABLE_NOTES, _context, _page_texts, peek_note, rules
+from . import langs, model_fields
+from .prompts import SOURCE_RULES, MATH_RULES, TABLE_NOTES, _context, _page_texts, peek_note, rules
 from ..library.store import Workspace
 from ..pdf import links
 
 RULES_EN = """整理要求（不翻译）：
+""" + SOURCE_RULES + """
 - 材料是用户提供的论文，本任务用于用户本人的学术阅读、学习与引用。按要求完整整理提供的内容并保留结构，不要用摘要或概述代替逐块原文。
 - 只把原文整理好，不翻译、不解释、不总结，不加原文没有的内容。原文的笔误照录。
 - 保留材料中的 Markdown 链接 [文字](URL)，文字和 URL 原样保留，不猜网址，不把链接移到段落外。
@@ -29,7 +30,7 @@ RULES_EN = """整理要求（不翻译）：
 
 SCHEMA_EN = """只输出紧凑 JSON，不加缩进。没有参考文献时省略对应的可选数组。
 {
-  "meta": {"title_en": "", "authors": "作者, 用逗号分隔", "affiliation": "", "date": "", "venue": ""},   // 只有包含第 1 页时才写
+  "meta": {"title_en": "", "source_lang": "", "authors": "作者, 用逗号分隔", "affiliation": "", "date": "", "venue": ""},   // 只有包含第 1 页时才写
   "references": [{"id": "13 或 Jimenez-2024", "text": "原文条目"}],             // 本批出现参考文献列表时才写
   "blocks": [ ... ]
 }
@@ -54,7 +55,7 @@ def structure(ws: Workspace, pages: list[int], engine: str, next_head: str, skip
         see = "\n附上了这几页的原页图，以原页为准核对公式、表格和阅读顺序。"
     see += peek_note(engine, pages, list(peek))
     look = ("\n===== 下一页开头（本批末句没说完就只补到那一句结束。后面的新句即使在同一段也归下一批）=====\n" + next_head) if next_head else ""
-    return (f"你在把一篇学术论文的 PDF 整理成便于阅读的结构化原文（读者要直接读英文，不要翻译），这次只处理第 {', '.join(map(str, pages))} 页。{see}\n\n"
+    return (f"你在把一篇学术论文的 PDF 整理成便于阅读的结构化原文（保留材料原有语言，不要翻译），这次只处理第 {', '.join(map(str, pages))} 页。{see}\n\n"
             f"{_context(ws, pages, skip_head=skip_head)}\n\n{RULES_EN}\n\n{SCHEMA_EN}\n\n" + _page_texts(ws, pages) + look)
 
 
@@ -86,17 +87,17 @@ def fill(ws: Workspace, pages: list[int], items: dict[str, object]) -> str:
     first = 1 in pages
     target = langs.of_paper(ws.load("paper").get("meta"))
     name = langs.prompt_name(target)
-    meta = ('  "meta": {"title_zh": "", "short_zh": "' + ("不超过 12 字的短标题" if langs.chinese(target) else "不超过 6 个词的短标题") + '"},   // 论文英文标题：'
+    meta = (model_fields.contract('  "meta": {"title_zh": "", "short_zh": "', target) + ("不超过 12 字的短标题" if langs.chinese(target) else "不超过 6 个词的短标题") + '"},   // 论文原标题：'
             + json.dumps(ws.load("paper").get("meta", {}).get("title_en", ""), ensure_ascii=False) + "\n") if first else ""
     return (f"你在把一篇学术论文译成{name}。原文已经整理成块，这次只翻译第 {', '.join(map(str, pages))} 页上下面这些键对应的文字。\n\n"
             f"{_context(ws, pages, new_blocks=False)}\n\n{rules(target)}\n"
             f"- 表头（键以 #head 结尾）是二维数组：保持行列数不变，把文字译成{name}，数字和符号原样。\n"
-            + (f"- 英文里的 ‖ 是句子分界：译文在对应的句子交界处也插 ‖，个数和这条英文的一样。两句英文在{name}里要合成一句时，也在合并后最接近的位置插上。\n"
+            + (f"- 原文里的 ‖ 是句子分界：译文在对应的句子交界处也插 ‖，个数和这条原文的一样。两句原文在{name}里要合成一句时，也在合并后最接近的位置插上。\n"
                if any(isinstance(v, str) and "‖" in v for v in items.values()) else "") + "\n"
             "只输出紧凑 JSON，不加缩进。没有新术语或核对项时省略对应的可选数组。\n{\n" + meta +
             ('  "glossary": [{"en": "原文术语", "zh": "English term"}],' if target == "en" else
-             '  "glossary": [{"en": "standard error", "zh": "' + ("标准误差" if langs.chinese(target) else name + "译名") + '"}],') + '   // 本批新出现的核心术语\n'
+             model_fields.contract('  "glossary": [{"en": "standard error", "zh": "', target) + ("标准误差" if langs.chinese(target) else name + "译名") + '"}],') + '   // 本批新出现的核心术语\n'
             '  "checks": [{"anchor": "块 id", "quote": "译文里相关的几个字（可空）", "title": "一句话：哪里不对", "body": "具体说明和依据"}],   // 原文有问题时才写\n'
-            '  "zh": {"键": "' + name + '译文", …}   // 下面每个键都要有，一个不漏\n}\n'
+            '  "' + model_fields.key(target) + '": {"键": "' + name + '译文", …}   // 下面每个键都要有，一个不漏\n}\n'
             "注意 JSON 里 TeX 的反斜杠要写两个（\\\\frac、\\\\text、\\\\bar）。" + ("字符串里的中文引号用“”或「」。" if langs.chinese(target) else "字符串里的英文双引号要转义。") + "\n\n"
-            "要翻译的内容（键 → 英文）：\n" + json.dumps(items, ensure_ascii=False, indent=1))
+            "要翻译的内容（键 → 原文）：\n" + json.dumps(items, ensure_ascii=False, indent=1))

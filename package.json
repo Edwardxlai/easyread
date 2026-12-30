@@ -62,6 +62,8 @@
     },
     "files": [
       "electron/**/*",
+      "easyread/web/languages.json",
+      "easyread/web/i18n/*.json",
       "package.json"
     ],
     "icon": "electron/assets",

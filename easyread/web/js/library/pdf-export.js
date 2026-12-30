@@ -1,12 +1,12 @@
-/* Optional Chinese PDF alongside the normal reading workflow. */
+/* Optional translated PDF alongside the normal reading workflow. */
 (function (PR) {
   "use strict";
   const jobs = new Map(), pending = new Set(), starting = new Set();
   const endpoint = (id) => "/api/p/" + encodeURIComponent(id) + "/babeldoc";
   const optionHtml = () => '<div class="imp-pdf-export"><label class="check">' +
     '<input type="checkbox" id="impPdfExport" aria-describedby="impPdfHint">' +
-    '<span>' + PR.t("生成中文 PDF") + '</span></label>' +
-    '<p class="hint" id="impPdfHint">' + PR.t("保留原排版，另存为 原文件名-zh.pdf，方便下载或打印") + '</p>' +
+    '<span>' + PR.t("生成翻译版 PDF") + '</span></label>' +
+    '<p class="hint" id="impPdfHint">' + PR.t("按所选语言生成 PDF，文件名附语言代码。排版和字体支持取决于 BabelDOC。") + '</p>' +
     '<div id="impPdfExtra" hidden><p class="hint">' + PR.t("生成 PDF 会额外消耗翻译额度") + '</p>' +
     '<div class="pdf-output-row"><label for="impPdfDirectory">' + PR.t("输出目录") + '</label>' +
     '<input class="input" id="impPdfDirectory" readonly placeholder="' + PR.t("请选择输出目录") + '" value="' +
@@ -19,7 +19,7 @@
     if (button.disabled) return false;
     button.disabled = true;
     try {
-      const path = await PR.pickFolder({ title: PR.t("选择中文 PDF 的输出目录") });
+      const path = await PR.pickFolder({ title: PR.t("选择翻译版 PDF 的输出目录") });
       if (!path) return false;
       input.value = path;
       input.title = path;
@@ -37,7 +37,7 @@
     const box = PR.$("#pdfExportResult"), job = jobs.get(id);
     if (!box || box.dataset.paper !== id) return;
     if (!job || job.state === "idle") { box.innerHTML = ""; return; }
-    let html = '<div class="pdf-export-result"><span class="pdf-export-title">' + PR.icon("pdf", "sm") + PR.t("中文 PDF") + '</span>';
+    let html = '<div class="pdf-export-result"><span class="pdf-export-title">' + PR.icon("pdf", "sm") + PR.t("翻译版 PDF") + '</span>';
     if (job.state === "running" || job.state === "submitting") {
       html += '<p class="hint" role="status"><span class="spin"></span> ' + PR.t("正在生成，可继续阅读") + '</p>';
     } else if (job.state === "done") {
@@ -72,16 +72,16 @@
     finally { pending.delete(id); }
   }
 
-  async function start(id, model = "", outputDir = "", retry = false) {
+  async function start(id, model = "", outputDir = "", retry = false, target = PR.target) {
     if (starting.has(id)) return;
     starting.add(id);
-    jobs.set(id, { state: "submitting", modelId: model, output_dir: outputDir });
+    jobs.set(id, { state: "submitting", modelId: model, target, output_dir: outputDir });
     paint(id);
     try {
-      const job = await PR.api(endpoint(id), { method: "POST", body: { model, output_dir: outputDir, regenerate: retry } });
+      const job = await PR.api(endpoint(id), { method: "POST", body: { model, target, output_dir: outputDir, regenerate: retry } });
       jobs.set(id, { ...job, modelId: model });
     } catch (error) {
-      jobs.set(id, { state: "error", message: error.message, localError: true, modelId: model, output_dir: outputDir });
+      jobs.set(id, { state: "error", message: error.message, localError: true, modelId: model, target, output_dir: outputDir });
     } finally { starting.delete(id); paint(id); }
   }
 
@@ -89,7 +89,8 @@
     if (event.target.id !== "impPdfExport") return;
     PR.$("#impPdfExtra").hidden = !event.target.checked;
     const after = PR.$("#afterSeg .on")?.dataset.after;
-    PR.$("#modelRow").classList.toggle("dim", after === "none" && !event.target.checked);
+    PR.$("#impTarget").hidden = after !== "translate" && !event.target.checked;
+    PR.$("#impModel").disabled = after === "none" && !event.target.checked;
   });
   PR.$("#importDlg").addEventListener("click", (event) => {
     if (event.target.closest("#impPdfFolder")) chooseDirectory();
@@ -99,7 +100,7 @@
     const retry = event.target.closest("[data-pdf-retry]");
     if (retry) {
       const job = jobs.get(retry.dataset.pdfRetry);
-      start(retry.dataset.pdfRetry, job?.modelId || "", job?.output_dir || "", true);
+      start(retry.dataset.pdfRetry, job?.modelId || "", job?.output_dir || "", true, job?.target || PR.target);
     }
     if (event.target.closest("[data-pdf-settings]")) PR.openSettings();
   });

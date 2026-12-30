@@ -264,7 +264,7 @@
   }
 
   function onDlgKey(e) {
-    if (!dlgState) return;
+    if (!dlgState || e.isComposing || e.keyCode === 229) return;
     if (e.key === "Escape" && !dlgState.busy) { e.preventDefault(); e.stopPropagation(); closeDlg(); }
     if (e.key === "Enter" && e.target.matches("[data-fp-name]")) { e.preventDefault(); submitDialog(); }
   }

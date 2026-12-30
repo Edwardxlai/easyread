@@ -2,14 +2,14 @@
 
 [Project home](../README.en.md) · [简体中文](guide.md)
 
-> **Choose your reading language.** Translate papers into **Simplified or Traditional Chinese, English, Japanese, Korean, Spanish, French, German or Italian** (English is for papers written in other languages, such as German or French). Choose a language when importing, or set your default in Settings → Reading → Translate papers into (initially Chinese). The interface supports **English, Chinese and Korean**, independently of the translation language. You can also choose "Read the English original" on import and use the layout, highlights, notes and Ask AI without translating.
+> **Choose your reading language.** The interface offers 50 languages. Choose from 118 language and script options for translations. You can read the original, the translation, or both together. [Set your languages](#set-your-languages).
 
 <p align="center"><img src="images/en/japanese.png" width="860" alt="Japanese abstract alongside the original English PDF"></p>
 
 ## How it differs from "throw the PDF into a translator"
 
 - **Reads like a typeset book.** Serif body text, comfortable line length and spacing. Equations are re-rendered with KaTeX, tables become clean three-line tables, references stay in the original, and bold and italic in the original carry over to the translation. One click in the top bar for dark mode.
-- **The original is always right there.** Toggle "bilingual" to show the English under each paragraph. Open the original page on the right: it follows your reading position and draws a box around the paragraph you're on.
+- **Check the original.** Press `B` for a bilingual view and use the adjacent arrow to choose which text appears first. The PDF sidebar follows your progress and highlights the current paragraph.
 - **Find text in a paper.** Press Ctrl / ⌘ + F to search both the original and the translation, with a match count and highlighted results. Enter / Shift + Enter moves to the next / previous match.
 - **Translation and commentary are kept apart.** The main text is only the faithful translation. AI explanations and answers go in the margin, so you always know what the paper actually says.
 - **Jump to a question.** After your second question, each short line on the right of the Ask AI panel represents one question. Hover to preview its number and text, then click to jump. On a touchscreen, tap to preview and tap again to jump.
@@ -126,6 +126,31 @@ Your browser opens `http://127.0.0.1:8765`. The server only listens on localhost
 
 ## Usage
 
+### Set your languages
+
+1. Use the language button in the library toolbar and search by name or language code. Names appear in their own scripts. To return from **العربية** to **English**, type `en` and choose **English**. To follow your operating system again, go to **Settings → Reading → App language**. On desktop, EasyRead saves reading progress and reloads the open tabs.
+2. Set **Default translation language** under **Settings → Reading**. You can also choose a language for an individual import. Use the magnifying glass to search for `ar`, `Arabic` or `العربية`. New profiles follow the system language when supported and default to English otherwise. Older profiles without a saved language keep the Simplified Chinese default. Changing this setting leaves existing translations in their saved language.
+3. If all the papers in a batch share a language, you can set **Original language** before importing them. Reopening the import dialog restores automatic detection. Existing items keep their saved settings. In the paper details or the reader’s **Aa** menu, correct **Original language** if necessary. **Auto** removes your override. A paragraph with its own language tag keeps that language. The setting leaves the underlying PDF and existing translations untouched.
+4. Select a passage and open the translation tool. Choose **Speech language** for ambiguous words. Playback uses installed local voices. Add a voice in your operating system if none matches. Translation coverage and quality depend on the selected model.
+
+**Search a PDF without a model.** Import a PDF with selectable text and choose **Import only**. Tap the magnifying glass in the reader toolbar and type a phrase. Move between matches with the arrows. Search ignores optional vowel marks in Arabic and Hebrew and tries joining wrapped words in scripts such as Korean. Search for `2026` to find `٢٠٢٦` or `3.14` to find `۳٫۱۴`. Copying keeps the original digits, marks and line breaks.
+
+**Check results marked ≈.** EasyRead can try a broader search for longer words if a standard search finds nothing. If you already have results, click **≈** beside the search box to include other spellings. Click again for standard matches. Typing a new query resets this choice. For example, `zrodlo` can locate `źródło`, and `τυπος παραμενει` can locate `τύπος παραμένει`. Some Serbian passages also support searches across alphabets. In Amharic passages, `ስዕል` can also locate `ሥዕል`. Search recognizes common legacy Malayalam chillu spellings. Check the highlighted source before quoting it.
+
+**Reading guide.** In the import dialog or the reader’s **Aa** panel, open the guide and choose a language. If it differs from the app language, expand any of the five headings to compare the menu labels in both languages. The 66 common terms cover import, search, notes, translation and sharing. Choosing a guide leaves your interface and paper settings unchanged. You can also search for `ps` in the app language menu to open the Pashto guide. The guides cover 118 languages and script variants, including the 50 with full interfaces. They work in offline HTML exports.
+
+With automatic app language selection, a system language that has a reading guide but lacks a full interface gets extra captions on common controls for import, reading settings, text selection, response templates, note export and trash. If you choose a specific app language, you can still open the guide for a comparison.
+
+If only the original PDF pages are available, the toolbar hides translation and bilingual views. Use a model to prepare the original or translate it before highlighting paragraphs or adding notes to them. The page range accepts local digits such as `١٣`. You can enter line spacing as `١٫٩`, `1,9` or `1.9`. These controls leave the numbers in the document untouched.
+
+**Check copied text.** A physical line break in a PDF can split a word. When you select an entire standard match on an original page, copying can rejoin a split word or restore a space between words. Partial selections, approximate matches and ordinary drag selections preserve the original line breaks.
+
+**Check before sharing.** Offline and mobile HTML exports contain existing notes, highlights and discussions. Readers of the mobile file can see this content even in read-only mode. Both versions also include the text layer for unprocessed pages when available. Open the file and check the text and page images before sharing. PDF viewers may handle ligatures, vowel marks and column order differently. Check important details in copied text and model output against the original page image.
+
+**Try an Arabic article.** Select English as your translation language. After translation, press `B`. Arabic should flow right to left, English left to right. Press `Ctrl+F` (`⌘F` on macOS) and type `القراءة` to find `القِراءة` with its vowel marks. Highlight the original, add a note and reopen the article to check your place. Compare scans or PDFs with a broken text layer against the original page. Offline HTML carries the interface language and the original, translation or bilingual view used at export, including the order of the two texts. A reader’s saved browser preference takes precedence. EPUB carries language and direction metadata, subject to your e-reader’s layout and fonts.
+
+### Import and read
+
 **Read the PDF beside your notes.** Open the sidebar and use **+** to add Notes. To read the PDF on the left and the translation on the right, open **Aa** in the toolbar and set **Sidebar position** to **Left**. Drag the edge facing the text to adjust the width. Choose **Split side by side** under **+**, or drop the Notes tab on the right edge. Drag the divider to resize the panes. Drop a tab near the top or bottom to stack panes. Close the sidebar to resume reading.
 
 **Copy or save a figure or table.** Right-click an original or translated image in the text or sidebar to copy it or save a PNG. Right-click a table to copy its cells into a spreadsheet or save a TSV file.
@@ -146,10 +171,10 @@ On desktop, **Web layout** opens recognized interactive articles in place. Use t
 
 Select text in interactive Web layout to highlight or underline it in four colors, add a note or question, quote it in a paper note, translate it, ask AI, or copy it. Select text within one translated paragraph to see its original.
 
-1. Open Settings (top right) → Model: add the models you want and choose "Use for translation" on one card. Models for translation and Ask AI are managed on the same page.
-2. Drag a PDF into the window, or paste an arXiv ID, arXiv / OpenReview link or a direct PDF link (`Ctrl+V` on the library page works too). For long papers you can translate just the main text, or a page range such as pages 5–12. You can also pick the model and target language for this import, or choose "Read the English original" to lay out the paper without translating; use "Translate to…" any time later. Whole-paper jobs above 60 pages ask for confirmation by default; change the limit in Settings → Model.
+1. Open **Settings → Model**, add a model and select **Use for translation**. Translation and Ask AI models are managed on this page.
+2. Drag a PDF into the library or paste an arXiv ID, an arXiv or OpenReview link, or a direct PDF link. You can choose a page range, model and target language for this import. **Read original** uses a model to organize the layout. Choose **Import only** to view the PDF pages without calling a model. EasyRead remembers the import option you choose. By default, full translations over 60 pages ask for confirmation. Adjust that limit in Settings.
 3. Translation runs in the background page by page. Translated parts are readable immediately; untranslated pages show the original. Importing more than 5 PDFs at once asks before translating them all (the default is "Import only"); "Stop translation" at the top of the list stops every running job and keeps what is already translated.
-4. Click a paragraph for its action bar; select text to highlight, note or ask. Shortcuts are listed and editable under Settings → Shortcuts; the question mark at top right has help and updates.
+4. Click a paragraph to see its actions. Select text to highlight it, add a note or ask a question. See **Settings → Shortcuts** to change keyboard bindings. The question mark in the toolbar opens help.
 
 ## Reading with an AI agent
 
@@ -184,7 +209,7 @@ $env:EASYREAD_LIBRARY = 'C:\...\library'
 
 To publish on a site such as GitHub Pages, use `easyread demo ID --out DIR`: images are saved as separate files and loaded on demand, and AI chats are included (read-only).
 
-**Can it translate into languages other than Chinese?** Yes: Simplified and Traditional Chinese, English (for papers written in other languages), Japanese, Korean, Spanish, French, German and Italian are available under Settings → Reading → Translate papers into, and in the import dialog. You can also read the English original. Interface language is independent: choose Chinese, English or Korean under Settings → Reading → Language.
+**Can I translate English into Arabic and Arabic into English?** Yes. Choose the target during import. Later pages keep the target saved for that paper. The separate translated PDF export also depends on the optional BabelDOC component and its font support.
 
 ## Development
 

@@ -162,6 +162,7 @@
     else if (e.target.matches(".card textarea")) { PR.autosize(e.target); saveEditing(); }
   });
   panel().addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.target.matches(".card") && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       const c = e.target; jump(items().find((it) => it.data.id === (c.dataset.note || c.dataset.card) && it.src === (c.dataset.note ? "mine" : "agent"))); return;
