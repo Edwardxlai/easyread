@@ -158,3 +158,39 @@ test("storage quota failures retain the export warning and block unsafe exit", a
     assert.equal(await PR.flushPending(), true);
   }
 });
+
+test("discussion polling during a save preserves the newer local edit", async () => {
+  const events = [];
+  const PR = { t: s => s, uid: () => "client", nowIso: () => "2026-10-01",
+    emit(name, changed) { if (name === "remote") events.push(Array.from(changed)); },
+    ls: { get: (_, fallback) => fallback, set: () => true } };
+  const reply = { id: "d", kind: "reply", reply_to: "n", body: "answer" };
+  const response = data => ({ ok: true, json: async () => data });
+  let finish;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../easyread/web/js/reader/store.js"), "utf8"), {
+    window: { PR, addEventListener() {} }, location: { pathname: "/read/paper" },
+    document: { getElementById: () => null }, setTimeout() {}, clearTimeout() {},
+    fetch: async url => {
+      if (url.endsWith("/state")) return response({ paper: { meta: {} }, reader: {}, versions: { reader: "r0" } });
+      if (url.endsWith("/ops")) return new Promise(resolve => {
+        finish = () => resolve(response({ rev: 1, versions: { reader: "r1", discussion: "d2" } }));
+      });
+      if (url.endsWith("/versions")) return response({ reader: "r1", discussion: "d1" });
+      if (url.endsWith("/part/discussion")) return response({ data: { entries: [reply] }, version: "d1" });
+      throw new Error(url);
+    },
+  });
+  await PR.load();
+  PR.commit({ op: "edit", block: "p", zh: "first" });
+  const saving = PR.flush();
+  PR.commit({ op: "edit", block: "p", zh: "newer" });
+  await PR.poll();
+  assert.deepEqual(events, [["discussion", "reader"]]);
+  assert.deepEqual(PR.state.discussion.entries, [reply]);
+  assert.equal(PR.state.versions.reader, "r0");
+  finish();
+  assert.equal(await saving, true);
+  assert.equal(PR.state.versions.discussion, "d1");
+  assert.equal(PR.state.reader.edits.p.zh, "newer");
+  assert.equal(PR.store.pending, 1);
+});

@@ -18,7 +18,7 @@ function page(url = "http://127.0.0.1:8765/", storage = new Map(), state = null,
   };
   const history = { state, replaceState(value, unused, url) { this.state = value; location.href = url; } };
   const nodes = new Map(), listeners = new Map(), windowEvents = new Map(), frames = [], timers = new Map(), requests = [];
-  let rows = [], items = [], categories = [], prefsResult = null, libraryRead;
+  let rows = [], items = [], categories = [], prefsResult = null, libraryRead, sidebar = {}, revision = 0;
   const scheme = { matches: false, listeners: [] };
   const node = selector => {
     if (!nodes.has(selector)) nodes.set(selector, {
@@ -53,7 +53,16 @@ function page(url = "http://127.0.0.1:8765/", storage = new Map(), state = null,
     loadPrefs: async () => prefsResult || { library: { cats: categories } },
     icon: () => "", logo: () => "", esc: text => String(text || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"),
     debounce: fn => fn, throttle: fn => fn, el: () => node("element:" + (++seq)), on() {},
-    api: async url => url === "/api/engines" ? { ready: true } : { items: structuredClone(items), engine: "none" },
+    api: async (url, options) => {
+      if (url === "/api/engines") return { ready: true };
+      if (url === "/api/prefs" && options?.method === "POST") {
+        sidebar = structuredClone(options.body.library);
+        revision++;
+      }
+      const id = url.match(/^\/api\/p\/([^/]+)\/item$/)?.[1];
+      if (id && options.body.tags) items.find(i => i.id === id).tags = structuredClone(options.body.tags);
+      return { items: structuredClone(items), engine: "none", library: { cats: categories, ...sidebar }, library_revision: "r" + revision };
+    },
   };
   const context = {
     window: { PR, addEventListener(name, fn) { windowEvents.set(name, fn); } },

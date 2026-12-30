@@ -31,9 +31,14 @@ class Timeline:
                     "events": sorted(self.events, key=lambda e: e["start_s"])}
 
 
+@contextmanager
 def stage(meter, name):
     timeline = getattr(meter, "timing", None)
-    return timeline.stage(name) if timeline is not None else nullcontext()
+    tracker = getattr(meter, "progress", None) if name == "model" else None
+    wait = getattr(tracker, "model_wait", None)
+    with (wait() if callable(wait) else nullcontext()), \
+            (timeline.stage(name) if timeline is not None else nullcontext()):
+        yield
 
 
 @contextmanager

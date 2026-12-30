@@ -18,7 +18,7 @@
     const bounds = main.getBoundingClientRect(), rect = row && row.getBoundingClientRect();
     const view = L.VIEWS.find((v) => v[0] === L.view) || L.VIEWS[0];
     return PR.libraryNav.readerUrl(id, {
-      view: L.view, tag: L.tag, q: L.q, sort: L.sort, label: view[1],
+      view: L.view, tag: L.tag, categoryMoveCount: L.categoryMoveCount(), q: L.q, sort: L.sort, label: view[1],
       scroll: main.scrollTop,
       offset: rect && rect.top >= bounds.top && rect.bottom <= bounds.bottom ? rect.top - bounds.top : null,
     });
@@ -32,6 +32,7 @@
   }
   ["click", "auxclick", "contextmenu"].forEach((name) => document.addEventListener(name, prepareReaderLink, true));
   L.patch = async function (id, fields) {
+    if (fields.tags) return L.patchMany([[id, fields]]);
     const it = L.byId(id);
     if (it) { Object.assign(it, fields.meta_override ? {} : fields); L.render(); }  // 先改界面，再存盘
     try { await PR.api("/api/p/" + id + "/item", { method: "POST", body: fields }); }
@@ -44,7 +45,7 @@
   const validData = (d) => d && Array.isArray(d.items) && d.items.every((i) => i && typeof i.id === "string" && Array.isArray(i.tags));
   // Only this read request has a deadline; never retry an import or another write.
   L.load = async function () {
-    const seq = ++loadSeq;
+    const seq = ++loadSeq, sideEpoch = L.sideEpoch;
     clearTimeout(pollT);
     if (loadController) loadController.abort();
     const controller = (loadController = new AbortController());
@@ -71,12 +72,13 @@
       });
       const d = await Promise.race([request, deadline]);
       if (seq !== loadSeq) return false;  // An older request must not replace a newer list.
-      apply(d);
+      const restore = restorePending && restoreView === viewKey();
+      apply(d, false, sideEpoch);
       retryMs = 1500;
       if (restorePending) {
         restorePending = false;
         // Cached rows are usable immediately; preserve any new filter or selection.
-        if (restoreView === viewKey()) restoreReturn();
+        if (restore) restoreReturn();
       }
       schedule();
       return true;
@@ -93,7 +95,7 @@
       if (seq === loadSeq) loadController = null;
     }
   };
-  function apply(d, cached = false) {
+  function apply(d, cached = false, sideEpoch) {
     const changed = cached || L.loadStatus !== "ready" ||
       JSON.stringify([L.items, L.projects || [], L.engine, L.engineLabel, L.firstRun, L.version, L.trashCount]) !==
       JSON.stringify([d.items, d.projects || [], d.engine, d.engine_label, d.first_run, d.version, d.trash || 0]);
@@ -107,12 +109,13 @@
     L.trashCount = d.trash || 0;
     L.items = d.items;
     L.useProjects?.(d.projects || []);
+    const sideChanged = !cached && L.useServerSide(d, sideEpoch);
     if (!cached) {
       if (PR.libraryLocationNotice) PR.libraryLocationNotice(d);
       PR.libraryNav.rememberList(d);
       if (changed) engineChip();
     }
-    if (changed) L.render();
+    if (changed || sideChanged) L.render();
   }
 
   function schedule() {
@@ -250,7 +253,7 @@
     }
     if (!state) return;
     L.view = L.VIEWS.some((v) => v[0] === state.view) ? state.view : "all";
-    L.tag = state.tag && L.cats().includes(state.tag) ? state.tag : null;
+    L.tag = L.currentCategory(state.tag, state.categoryMoveCount);
     L.q = state.q;
     L.sort = ["opened", "added", "year", "title"].includes(state.sort) ? state.sort : "opened";
     PR.$("#q").value = L.q;
@@ -320,7 +323,7 @@
   window.addEventListener("pageshow", (e) => { if (e.persisted) { restorePending = true; restoreView = null; L.load(); } });
   // 等侧栏、详情这些脚本都加载完再取数据：数据先到、脚本还没到时会出错
   document.addEventListener("DOMContentLoaded", () => {
-    PR.loadPrefs().then((p) => { if (p.reader && p.reader.theme) PR.applyTheme(p.reader.theme); PR.useServerUi(p); L.useServerSide(p); }).catch(() => {});
+    PR.loadPrefs().then((p) => { if (p.reader && p.reader.theme) PR.applyTheme(p.reader.theme); PR.useServerUi(p); }).catch(() => {});
     const cached = PR.libraryNav.cachedList();
     if (cached) { apply(cached, true); restoreReturn(); }
     try {

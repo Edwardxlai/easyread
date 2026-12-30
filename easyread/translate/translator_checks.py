@@ -15,14 +15,14 @@ def journal(ws: Workspace, line: str) -> None:
 
 def save_checks(ws: Workspace, checks, batch: list[int]) -> None:
     """模型发现的原文问题 → 页边的“原文核对提示”。重译这几页时，先去掉上次翻译留下的那几条。"""
-    pages = {b["id"]: b.get("page") for b in ws.load("paper").get("blocks", [])}
+    anchors = {b["id"] for b in ws.load("paper").get("blocks", []) if b.get("page") in batch}
     old = [e["id"] for e in ws.load("discussion").get("entries", [])
-           if e.get("kind") == "check" and e.get("by") == "translator" and pages.get(e.get("anchor")) in batch]
+           if e.get("kind") == "check" and e.get("by") == "translator" and e.get("anchor") in anchors]
     if old:
         ws.update("discussion", lambda d: d.__setitem__("entries", [e for e in d["entries"] if e.get("id") not in old]))
     items = [{"kind": "check", "by": "translator", "anchor": c["anchor"], "quote": sentences.strip(str(c.get("quote") or ""))[:200],
               "title": str(c.get("title") or "")[:80], "body": str(c["body"])}
-             for c in (checks or []) if isinstance(c, dict) and c.get("anchor") in pages and str(c.get("body") or "").strip()]
+             for c in (checks or []) if isinstance(c, dict) and c.get("anchor") in anchors and str(c.get("body") or "").strip()]
     if items:
         try:
             add_discussion(ws, items)

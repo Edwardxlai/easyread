@@ -118,6 +118,12 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 
 `{"type": "translate", "state": "queued | running | done | partial | error | cancelled", "message": "…", "done": 4, "total": 14, "error": "", "failed": {"7": "原因"}, "scope": "all | body | first:N"}`。服务重启后 queued / running 的任务会自动继续。`partial` 表示还有未完成的内容。`failed` 记录页码和原因，其中 `boundary_failed` 列出的页已保存正文，点重试只处理页首句。旧任务没有此字段时沿用原有的失败页重试。每篇的翻译过程记在 `job.log`。
 
+通过选页计划入队的单篇翻译任务带有 `agent_plan: true`（每篇独立保存在各自的 `job.json` 中）。此时 `pages` 固定保存预检目标减去已译页（`done_pages` 减 `en_pages`）后的非空升序物理页，`cap_check: true`，初始 `confirmed: false`，不包含手工重译基线或 `sentence_pages`。启动和重启恢复只会跳过已完成页，不从 `scope` 重新展开。页数上限收紧时进入 `confirm`；界面确认须携带 `confirm_updated` 核对当前任务，缩小范围只能取冻结页集合的交集。普通新任务会清除该标记。
+
+页界 n 表示物理页 (n−1,n)，而非选页数组中的相邻两项。任一侧落在目标页内的待核对页界会阻断选页预检，其余页界单列保留。选页只限制新增正文页，不阻止模型读取相邻页上下文、跨页句修补或译图等后处理；目标完成以实际译页、相关页界、失败记录与任务终态为准。
+
+后台 PDF `type: "translate"` 任务可附带可选的 `translation_progress`（`v: 1`），记录本轮结构化阶段 `phase`（非运行态为 `queued` / `confirm` / `done` / `partial` / `error` / `cancelled`；运行中为 `preparing` / `translating` / `repairing` / `checking_boundaries` / `checking_terms` / `translating_figures` / `finalizing` / `unknown`）、当前处理的 `active_pages`、正文并发 `batches`（每项含 `pages`、`phase`、`waiting_for_model`）、三值 `waiting_for_model`（`true` / `false` / `null`）、UTC 时间基准 `started_at` / `last_progress_at`，以及在 `confirm` 和已运行终态冻结的非负整数秒 `elapsed_seconds` / `seconds_since_progress`（排队、未运行即取消或时间基准不可靠时为 `null`）。内部 `run_id` 与递增 `seq` 用于防止乱序写入覆盖新状态，不向外部 Agent 暴露。重新入队、服务重启恢复、转为 `prepare` 或切换为 `read` / `figure-images` 等非翻译任务时会清除快照。
+
 PDF 的 `paper.json` 在同一次写入中保存正文、`translation.done_pages` 和 `translation.boundary_pending`。后者用后一页的页码标记两页交界，其中 `translation.boundary_starts` 标记分属两批的交界。服务重启后可以继续核对。确认缺句时每次只补一句；无法确定原文顺序的位置可在 `discussion.json` 留下原文核对提示。
 
 ## layout.json（自动生成的原页定位）
@@ -152,7 +158,7 @@ PDF 的 `paper.json` 在同一次写入中保存正文、`translation.done_pages
 | 文件 | 内容 |
 |---|---|
 | `config.json` | 设置：翻译引擎、各家 API Key（`openai.keys`，按服务商分开存）、问 AI 的模型名单和默认模型（`chat.models`、`chat.default`） |
-| `prefs.json` | 界面偏好：阅读页字号、版心、主题、划线笔（`reader`），功能开关和快捷键总开关（`ui`），改过的键位（`keys`） |
+| `prefs.json` | 界面偏好：阅读页字号、版心、主题、划线笔（`reader`），功能开关和快捷键总开关（`ui`），改过的键位（`keys`），以及文献库侧栏分类状态与只读的 `category_moves`（`library`；Agent 执行分类结构变更期间会在同目录暂存该库的变更记录，核实完成后清除） |
 | `easyread.log` | 服务日志，设置底部“查看运行日志”能看到 |
 
 ## 图：裁图和图内文字

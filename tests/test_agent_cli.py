@@ -1,0 +1,380 @@
+"""Contract tests for the versioned agent CLI. All workspaces and settings are disposable."""
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from pypdf import PdfWriter
+
+PID = 'abc123456789'
+SECRET = 'PRIVATE-NOTE-AND-KEY'
+TITLE = 'AI 论文总结'
+URL = 'http://127.0.0.1:18765'
+CODES = {'SERVER_UNAVAILABLE': 4, 'PRIVATE_SCOPE_REQUIRED': 2, 'VERSION_CONFLICT': 4, 'INVALID_INPUT': 2, 'NOT_FOUND': 3, 'SOURCE_UNAVAILABLE': 3, 'BUSY': 4,
+         'OUTCOME_UNKNOWN': 4, 'UNSUPPORTED_DATA': 5, 'INTERNAL': 5}
+
+
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+
+
+def save(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(compact(data), encoding='utf-8')
+
+
+def snapshot(root):
+    return {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in root.rglob('*') if p.is_file()}
+
+
+def pdf():
+    writer = PdfWriter()
+    writer.add_blank_page(100, 100)
+    stream = io.BytesIO()
+    writer.write(stream)
+    return stream.getvalue()
+
+
+class Sandbox(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name).resolve()
+        self.lib = self.home / 'library'
+        self.ws = self.lib / PID
+        self.source = self.home / '双语 论文.pdf'
+        self.source.write_bytes(pdf())
+        self.start(patch.dict(os.environ, EASYREAD_HOME=str(self.home), EASYREAD_LIBRARY=str(self.lib)))
+        from easyread.app import agent_cli, cli, config
+        self.cli, self.agent = cli, agent_cli
+        self.info = self.home / '.server.json'
+        self.settings = self.home / 'config.json'
+        self.start(patch.multiple(config, HOME=self.home, CONFIG_PATH=self.settings, SERVER_INFO=self.info))
+        save(self.settings, {'engine': 'none', 'openai': {'api_key': SECRET}})
+        self.http = self.start(patch('urllib.request.urlopen', side_effect=AssertionError('unexpected HTTP')))
+        self.fetch = self.start(patch('easyread.pdf.sources.fetch', side_effect=AssertionError('unexpected source')))
+        self.start(patch('easyread.pdf.sources.enrich', return_value={}))
+        self.render = self.start(patch('easyread.pdf.pdfwork.prepare', return_value=[{'n': 1}]))
+        self.start(patch('easyread.engines.engines.run', side_effect=AssertionError('unexpected model')))
+        self.translate = self.start(patch('easyread.translate.translate.translate_pages', return_value={}))
+        self.start(patch('easyread.chat.category_suggestions.after_translation'))
+        self.paper = {'meta': {'title_en': 'Original', 'pages': [{'n': 1}, {'n': 2}]},
+                      'translation': {'done_pages': [1]}, 'blocks': [{'type': 'para', 'id': 'p', 'page': 1, 'en': 'Hi'}]}
+
+    def start(self, mock):
+        self.addCleanup(mock.stop)
+        return mock.start()
+
+    def seed(self):
+        save(self.ws / 'paper.json', self.paper)
+        save(self.ws / 'reader.json', {'notes': {'n': {'id': 'n', 'body': SECRET}}})
+        save(self.ws / 'item.json', {'tags': [SECRET]})
+        save(self.ws / 'discussion.json', {'entries': [{'id': 'old', 'kind': 'qa', 'title': TITLE, 'body': SECRET}]})
+
+    def call(self, *args, error=None, stdin=b'', retryable=False):
+        # In-process adapter boundary. No console entry point, PDF worker, service or model.
+        out, err = io.StringIO(), io.StringIO()
+        with patch('sys.stdout', out), patch('sys.stderr', err), patch('sys.stdin', io.TextIOWrapper(io.BytesIO(stdin))):
+            try:
+                code = self.agent.main(list(args)) or 0
+            except SystemExit as exc:
+                code = exc.code
+        output, diag = out.getvalue(), err.getvalue()
+        self.assertNotIn(SECRET, output + diag)
+        self.assertNotIn(str(self.home), output + diag)
+        self.assertNotIn('Traceback', diag)
+        self.assertEqual(output.count('\n'), 1, (args, diag))
+        self.assertTrue(output.endswith('\n'))
+        result = json.loads(output)
+        self.assertEqual(code, CODES.get(error, 0), result)
+        self.assertEqual(result['v'], 1)
+        self.assertIs(result['ok'], error is None)
+        if error:
+            self.assertEqual(set(result), {'v', 'ok', 'error'})
+            detail = result['error']
+            self.assertEqual(detail['code'], error)
+            self.assertIs(detail['retryable'], retryable)
+            self.assertTrue(detail['message'])
+            fields = {'code', 'message', 'retryable', 'id'}
+            if args and args[0] == 'translate-batch' and '--submit' in args:
+                fields.update(('items', 'queued_new_pages', 'reserved_new_pages'))
+            if args and args[0] == 'category-batch' and '--submit' in args:
+                fields.update(('create', 'items', 'structure'))
+            self.assertLessEqual(detail.keys(), fields)
+            return detail
+        self.assertEqual(set(result), {'v', 'ok', 'data', 'warnings'})
+        self.assertIsInstance(result['warnings'], list)
+        self.warnings = result['warnings']
+        return result['data']
+
+
+class Queries(Sandbox):
+    def test_public_queries_filter_private_fields_without_writing(self):
+        self.paper['blocks'] = [
+            {'id': 'l', 'type': 'list', 'items': [{'en': 'one', 'internal': SECRET}]},
+            {'id': 'f', 'type': 'figure', 'src': SECRET, 'translated_image': {'src': SECRET}},
+        ]
+        self.paper['references'] = [{'text': 'citation', 'cite_key': SECRET}]
+        self.seed()
+        (self.ws / 'reader.json').write_bytes(b'\xff')
+        save(self.ws / 'job.json', {'state': 'partial', 'failed': {'2': SECRET}, 'model': SECRET})
+        before = snapshot(self.home)
+        self.assertEqual(self.call('list')['items'][0]['id'], PID)
+        self.assertEqual(self.call('status', PID)['failed_pages'], [2])
+        self.assertEqual(self.call('read', PID)['items'], [
+            {'id': 'l', 'type': 'list', 'items': [{'en': 'one'}]},
+            {'id': 'f', 'type': 'figure', 'has_src': True},
+        ])
+        self.assertEqual(self.call('read', PID, '--part', 'references')['items'], [{'text': 'citation'}])
+        self.assertEqual(snapshot(self.home), before)
+
+    def test_summary_fragments_do_not_expose_neighbor_discussions(self):
+        self.seed()
+        body = '\n"😀' * 4000
+        save(self.ws / 'discussion.json', {'entries': [
+            {'kind': 'qa', 'title': TITLE, 'body': SECRET},
+            {'kind': 'reply', 'title': TITLE, 'body': SECRET},
+            {'kind': 'insight', 'title': 'other', 'body': SECRET},
+            {'kind': 'insight', 'title': TITLE, 'body': body, 'anchor': 'p', 'quote': SECRET},
+        ]})
+        args = ('read', PID, '--part', 'summary', '--limit', '1')
+        first = self.call(*args)
+        self.assertEqual(first['next_char_offset'], 16000)
+        tail = self.call(*args, '--char-offset', '16000')
+        self.assertIsNone(tail['next_char_offset'])
+        self.assertIsNone(tail['next_offset'])
+        self.assertEqual(json.loads(first['fragment'] + tail['fragment']), {'body': body, 'anchor': 'p'})
+
+    def test_nested_data_never_passes_through(self):
+        for block in ({'type': 'para', 'en': {'x': SECRET}}, {'type': 'list', 'items': [{'en': [SECRET]}]},
+                      {'type': 'table', 'rows': [[{'note': SECRET}]]}):
+            self.paper['blocks'] = [dict(block, id='p')]
+            self.seed()
+            self.call('read', PID, error='UNSUPPORTED_DATA')
+
+    def test_only_temporary_read_errors_are_retryable(self):
+        self.seed()
+        with patch('easyread.library.store.Workspace.load', side_effect=BlockingIOError(SECRET)):
+            for op in ('read', 'status'):
+                self.call(op, PID, error='INTERNAL', retryable=True)
+            self.call('discuss', PID, stdin=b'{"body":"ok"}', error='INTERNAL')
+            self.call('translate', PID, error='INTERNAL')
+        self.translate.assert_not_called()
+
+
+class Imports(Sandbox):
+    def test_reject_unsafe_inputs(self):
+        for source in ('https://example.org/a.pdf', 'https://arxiv.org/abs/2301.12345', 'folder/2301.12345'):
+            self.call('import', source, error='INVALID_INPUT')
+        self.call('import', '10.1234/missing.pdf', error='NOT_FOUND')
+        self.fetch.assert_not_called()
+        self.http.assert_not_called()
+
+    def test_download_and_disk_failures_are_distinct(self):
+        from easyread.pdf.sources import SourceError
+        self.fetch.side_effect = [SourceError(SECRET), (pdf(), 'x.pdf', {'arxiv': '2301.12345v3'})]
+        self.call('import', '2301.12345v3', error='SOURCE_UNAVAILABLE')
+        with patch('easyread.library.library.Library._create_pdf', side_effect=OSError(SECRET)) as create:
+            self.call('import', '2301.12345v3', error='INTERNAL')
+            create.assert_called_once()
+        self.render.assert_not_called()
+
+    def test_reimport_preserves_orphaned_user_files(self):
+        from easyread.library.library import sha256_bytes
+        partial = self.lib / sha256_bytes(self.source.read_bytes())[:12]
+        save(partial / 'reader.json', {'paper_note': {'body': SECRET}})
+        save(partial / 'discussion.json', {'entries': [{'id': 'original', 'body': SECRET}]})
+        before = snapshot(self.lib)
+        self.call('import', str(self.source), error='UNSUPPORTED_DATA')
+        self.assertEqual(snapshot(self.lib), before)
+        self.render.assert_not_called()
+
+    def test_does_not_race_background_preparation(self):
+        library = self.cli.lib()
+        ws, _ = library.import_pdf_path(self.source)
+        save(ws.root / 'job.json', {'state': 'running', 'type': 'prepare'})
+        before = snapshot(self.lib)
+        self.assertEqual(self.call('import', str(self.source), error='BUSY')['id'], ws.id)
+        self.assertEqual(snapshot(self.lib), before)
+        self.render.assert_not_called()
+
+    def test_prepare_recovery(self):
+        with patch('easyread.translate.translate.prepare', side_effect=RuntimeError(SECRET)):
+            error = self.call('import', str(self.source), error='INTERNAL')
+        self.assertFalse(self.call('status', error['id'])['pages'])
+        for _ in range(2):
+            self.assertEqual(self.call('import', str(self.source)), {'id': error['id'], 'created': False, 'prepared': True})
+        self.render.assert_called_once()
+
+
+class Translation(Sandbox):
+    def setUp(self):
+        super().setUp()
+        self.paper['translation'].update(done_pages=[1, 2], en_pages=[2], boundary_pending=[2])
+        self.seed()
+        save(self.settings, {'engine': 'claude', 'claude': {'command': 'fake-engine'}})
+        self.job = self.ws / 'job.json'
+        self.location = {'path': str(self.lib / '..' / 'library'), 'library_status': 'idle', 'moving': False, 'restart_required': False}
+
+    def test_foreground_skips_translated_pages(self):
+        self.assertEqual(self.call('translate', PID)['mode'], 'foreground')
+        self.assertEqual(self.translate.call_args.args[2], [2])
+
+    def test_no_implicit_replacement_of_unmarked_blocks(self):
+        self.paper['translation'] = {'done_pages': []}
+        self.seed()
+        before = snapshot(self.ws)
+        self.call('translate', PID, error='UNSUPPORTED_DATA')
+        self.assertEqual(snapshot(self.ws), before)
+        self.translate.assert_not_called()
+        self.http.assert_not_called()
+
+    def server(self, answer, location=None, *, confirm_on_token=False):
+        save(self.info, {'url': URL})
+        self.posts = []
+
+        def respond(request, **kwargs):
+            if request == URL + '/api/library/location':
+                data = self.location if location is None else location
+            elif request == URL + '/api/library':
+                if confirm_on_token:
+                    save(self.job, {'state': 'confirm', 'type': 'translate'})
+                data = {'token': SECRET}
+            else:
+                self.posts.append(request)
+                data = answer() if callable(answer) else answer
+            if isinstance(data, Exception):
+                raise data
+            return io.BytesIO(compact(data).encode())
+        self.http.side_effect = respond
+
+    def test_unverified_library_stops_all_writes(self):
+        for location in (dict(self.location, library_status='moving', moving=True),
+                         dict(self.location, path=str(self.home)), TimeoutError(SECRET)):
+            self.server({'ok': True}, location)
+            before = snapshot(self.lib)
+            self.call('import', '2401.12345', error='OUTCOME_UNKNOWN')
+            self.call('import', str(self.source), error='OUTCOME_UNKNOWN')
+            self.call('discuss', PID, stdin=b'{"body":"test"}', error='OUTCOME_UNKNOWN')
+            self.call('translate', PID, error='OUTCOME_UNKNOWN')
+            self.fetch.assert_not_called()
+            self.render.assert_not_called()
+            self.translate.assert_not_called()
+            self.assertFalse(self.posts)
+            self.assertEqual(snapshot(self.lib), before)
+
+    def test_invalid_server_record_never_falls_back_to_local_translation(self):
+        self.info.write_text('{', encoding='utf-8')
+        self.call('translate', PID, error='OUTCOME_UNKNOWN')
+        self.translate.assert_not_called()
+
+    def test_online_submission_queues_without_local_translation(self):
+        self.server({'ok': True})
+        self.assertEqual(self.call('translate', PID)['mode'], 'queued')
+        self.assertEqual([r.full_url for r in self.posts], [f'{URL}/api/p/{PID}/translate'])
+        self.translate.assert_not_called()
+
+    def test_confirmation_arrives_during_token_lookup(self):
+        self.server({'ok': True}, confirm_on_token=True)
+        self.call('translate', PID, error='BUSY')
+        self.assertEqual(self.posts, [])
+        self.translate.assert_not_called()
+
+    def test_submit_uncertain(self):
+        for failure in (TimeoutError(SECRET), ConnectionResetError(SECRET), {'ok': False}, {},
+                        HTTPError(URL, 400, SECRET, {}, None)):
+            self.server(failure)
+            self.call('translate', PID, error='OUTCOME_UNKNOWN')
+            self.assertEqual(len(self.posts), 1)
+        self.translate.assert_not_called()
+
+    def test_http_400_rereads(self):
+        def race():
+            save(self.job, {'state': 'confirm'})
+            return HTTPError(URL, 400, SECRET, {}, None)
+        self.server(race)
+        self.call('translate', PID, error='BUSY')
+        self.assertEqual(len(self.posts), 1)
+        self.translate.assert_not_called()
+
+    def test_foreground_exception_is_not_success(self):
+        def interrupt(*args, **kwargs):
+            print(SECRET)
+            print(SECRET, file=sys.stderr)
+            raise RuntimeError(SECRET)
+
+        self.translate.side_effect = interrupt
+        self.call('translate', PID, error='OUTCOME_UNKNOWN')
+        self.translate.assert_called_once()
+
+
+def race(workspaces, write):
+    # Each caller has finished its preflight before either can enter update's lock.
+    barrier = Barrier(len(workspaces), timeout=5)
+
+    def run(ws):
+        update = ws.update
+
+        def contend(name, merge):
+            barrier.wait()
+            return update(name, merge)
+
+        with patch.object(ws, 'update', contend):
+            return write(ws)
+
+    with ThreadPoolExecutor(max_workers=len(workspaces)) as pool:
+        return list(pool.map(run, workspaces))
+
+
+class Discussion(Sandbox):
+    def setUp(self):
+        super().setUp()
+        self.seed()
+        self.path = self.ws / 'discussion.json'
+
+    def test_ambiguous_or_overwriting_input_never_writes(self):
+        self.paper['blocks'] *= 2
+        self.seed()
+        before = snapshot(self.ws)
+        self.call('discuss', '../' + PID, stdin=b'{"body":"new"}', error='INVALID_INPUT')
+        for data in (b'{"body":"a","body":"b"}', b'{"id":"old","body":"new"}', b'{"anchor":"p","body":"test"}'):
+            self.call('discuss', PID, stdin=data, error='INVALID_INPUT')
+        self.assertEqual(snapshot(self.ws), before)
+
+    def test_existing_manual(self):
+        save(self.path, {'entries': [{'kind': 'insight', 'title': TITLE, 'id': 'user', 'body': 'manual'}]})
+        before = snapshot(self.ws)
+        self.assertFalse(self.call('discuss', PID, stdin=b'{"body":"new"}')['added'])
+        self.assertEqual(snapshot(self.ws), before)
+
+    def test_save_disconnect(self):
+        from easyread.library import store
+        original = store.write_json_atomic
+
+        def disconnect(path, data):
+            original(path, data)
+            raise TimeoutError(SECRET)
+
+        with patch.object(store, 'write_json_atomic', side_effect=disconnect) as write:
+            self.call('discuss', PID, stdin=b'{"body":"x","anchor":"p"}', error='OUTCOME_UNKNOWN')
+            after = snapshot(self.ws)
+            self.assertTrue(self.call('status', PID)['summary_present'])
+            self.assertFalse(self.call('discuss', PID, stdin=b'{"body":"again"}')['added'])
+            write.assert_called_once()
+            self.assertEqual(snapshot(self.ws), after)
+        self.assertEqual(self.call('read', PID, '--part', 'summary')['items'], [{'anchor': 'p', 'body': 'x'}])
+
+    def test_broken_discussion_never_updated(self):
+        for raw in [b'{"entries":[{"id":null,"body":"manual"}]}',
+                    b'{"entries":[{"id":"d","body":"manual"}],"entries":[]}']:
+            self.path.write_bytes(raw)
+            before = snapshot(self.ws)
+            self.call('discuss', PID, stdin=b'{"body":"new"}', error='UNSUPPORTED_DATA')
+            self.assertEqual(snapshot(self.ws), before)

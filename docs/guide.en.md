@@ -157,6 +157,8 @@ EasyRead ships with a CLI, so agents like Claude Code or Codex can read your not
 
 To have an agent explain a paper in depth rather than only translate it — reconstruct where the authors actually started, make the key formulas concrete enough to work through by hand, then check where the conclusions stop holding — use [`skill/paper-xray/SKILL.md`](../skill/paper-xray/SKILL.md). It reads the same `library/<ID>/` and writes its findings as discussion entries anchored to the paragraphs they belong to.
 
+For external agents that use the structured JSON CLI to import papers, preview and queue selected pages, inspect translation progress, read scoped text or notes, append guarded discussions, and organize categories, use [`skill/paper-research/SKILL.md`](../skill/paper-research/SKILL.md) with `easyread agent`; `easyread agent status ID --progress` reports the current phase, active pages, model-wait state, and elapsed seconds for background PDF translation jobs in read-only mode (see `easyread agent --help`).
+
 ```bash
 easyread list                          # list the library
 easyread import paper.pdf              # or an arXiv ID / link
@@ -166,6 +168,39 @@ easyread export ID                     # export single-file offline HTML
 ```
 
 See `easyread --help` for all commands and [docs/data-format.md](data-format.md) for the data format.
+
+### Organize categories in a conversation
+
+With EasyRead open on the target library and [`paper-research`](../skill/paper-research/SKILL.md) enabled, try asking:
+
+> Only look at uncategorized PDFs and Alignment/DPO. Add papers that study preference optimization directly. Leave evaluation-only papers alone. Show me the list first.
+
+The agent starts with titles and asks for permission before checking existing text or page snippets. Category names may reveal private projects, so reading the full tree requires separate permission. You can stop at suggestions or remove papers from the list. Every change requires a new preview. Review titles, IDs, membership changes and any categories to create before confirming. Organization never starts translation. Folder-managed categories are read-only. An addition that would trigger automatic translation on the category or its parent is blocked.
+
+Adding a paper keeps its other categories. Moving removes only the specified direct membership. A paper still in a child category remains visible in its parent. Renaming, changing a parent and deleting an empty category each require a separate preview and confirmation. Refresh before editing after a conflict with another window.
+
+If submission stops, completed changes remain. Check uncertain outcomes before taking further action. Do not resend the batch. After an interrupted structural change, reopening the same library checks the confirmed scope and pauses further category writes on conflict. To undo confirmed additions, ask to remove just those memberships and review the reverse plan before confirming.
+
+### Let an agent select pages and queue them after your review
+
+With `paper-research`, try: “Translate the main text and proofs in these two papers. Skip references-only pages and submission checklists. Add at most 15 new pages. Show me the plan first.” You can also specify nonconsecutive pages. Count from the first page of the PDF, not the printed page numbers. Even a single paper gets a preview. Asking for a plan or a progress update alone never submits work.
+
+**Review the selection.** For prepared PDFs, the agent uses the read-only `easyread agent page-map ID` to inspect headings and snippets from the start and end of each page. It considers neighboring pages and your goal without making a separate translation-model call to classify pages. For each paper, it lists selected, already translated and new pages, explains each skipped range and flags uncertainties. Scans, equations and missing text extraction do not imply a blank page. For example:
+
+| Paper | Selected pages | Skipped | New pages |
+| --- | --- | --- | --- |
+| A (17 pages) | 1–9 (page 9 has both conclusions and references), 14–16 (proof appendix) | 10–13 references only, 17 submission checklist | 1–3 already translated, so 9 new pages |
+| B (8 pages) | 1–6 | 7–8 references only | Page 2 has only the original laid out, so all 6 count |
+
+**Check the limit.** `easyread agent translate-batch --dry-run` checks the plan locally without writing anything or requiring a running server. Of 18 selected pages, 3 won’t be retranslated, leaving at most 15 new pages. A limit of 14 queues neither paper. If you don’t specify a limit, the agent proposes the number of selected pages still missing translations. If all are covered, it just reports coverage. The per-paper limit in Settings also applies to new pages. If a job is queued, running or awaiting confirmation, a previous text translation failed, or a sentence crossing the edge of a selected page still needs checking, resolve that in EasyRead first. A failed check doesn’t submit a subset or split the plan to bypass limits.
+
+**Page selection is not a privacy boundary.** The host model may see snippets from every page. The translation model may see text or images from adjacent pages, and sentence repairs can change saved sentences on those pages. Don’t use this feature if any page must stay out of the model or other pages must remain unchanged. Untranslated reference pages may leave gaps in citation links. The limit counts newly translated text pages, not model calls, tokens or cost. Term checks, reference merging, figure translation and classification may still run or incur charges.
+
+**Confirm before submission.** Submission requires a running EasyRead server for the same library (otherwise it returns `SERVER_UNAVAILABLE` instead of falling back to foreground or whole-paper translation). Once you confirm, the agent runs `easyread agent translate-batch --submit --if-revision PLAN_REV` once with the same plan and preview revision. Any change to papers, order, scope, budget, or revision requires a fresh preview and confirmation.
+
+**Queued doesn’t mean translated.** The agent submits papers in list order without waiting for each translation to finish. EasyRead can work on 1–4 papers concurrently, with no guarantee of start or finish order. Queued jobs may keep using quota after the conversation ends. One translation failing doesn’t stop the others. An ordinary “translate these papers” request runs serially by default. If you say “don’t start the second if the first fails,” the agent submits one at a time and verifies completion before continuing.
+
+A rejected or uncertain submission stops further requests without rolling back earlier jobs. If A was queued, B timed out and C wasn’t submitted, the agent reserves B’s budget, doesn’t resend B and doesn’t automatically submit C. To continue, review committed pages and the remaining list, then check and confirm a new plan only for papers known not to have been submitted. A server restart recovers only saved individual jobs. Handle any pending confirmation in EasyRead. Once A’s selected pages and the relevant page boundaries are verified, the report reads “selected 12/12, whole paper 12/17.” The agent won’t claim the entire paper is translated or automatically fill in skipped pages.
 
 ## FAQ
 

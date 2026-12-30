@@ -90,12 +90,7 @@
     if (s.status.source) s.source = s.status.source;
     if (dlg.classList.contains("open")) render();
     if (s.status.state === "running") { pollT = setTimeout(poll, 1000); if (s.status.done % 5 === 0) L.load(); }
-    else afterRun();
-  }
-  /* 做完：分类顺序在后端写进了 prefs，重新拿一次；列表也刷新 */
-  async function afterRun() {
-    try { L.useServerSide(await PR.loadPrefs()); } catch (e) { /* 拿不到就用论文上的分类 */ }
-    L.load();
+    else L.load();
   }
   /* 已经有一批在跑：不管从哪个入口打开，都先看它的进度 */
   async function resume() {

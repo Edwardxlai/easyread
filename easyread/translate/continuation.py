@@ -72,8 +72,7 @@ def covered(ws: Workspace, batch: list[int], read: bool) -> bool:
     paper = ws.load("paper")
     if not batch or batch != list(range(batch[0], batch[-1] + 1)):
         return False
-    if batch[0] - 1 not in paper.get("translation", {}).get("done_pages", []):
-        return False
+    done = set(paper.get("translation", {}).get("done_pages", []))
     blocks = paper.get("blocks", [])
     if any(b.get("page") in batch for b in blocks):
         return False  # 重译空输出不能删掉这些页上已有的块
@@ -81,6 +80,8 @@ def covered(ws: Workspace, batch: list[int], read: bool) -> bool:
     prev = next((b for b in reversed(blocks) if (b.get("page") or 0) < batch[0] and not _is_note(b)), None)
     if not prev or prev.get("type") != "para" or not prev.get("en") or (not read and not (prev.get("zh") or "").strip()):
         return False
+    if not prev.get("page") or not all(n in done for n in range(prev["page"], batch[0])):
+        return False  # 整段续文可以跨多页，但不能跨过未处理的页。
     text = _source(ws, batch)
     return text is not None and re.search(_pattern(text) + r"\Z", _text(prev["en"])) is not None
 
@@ -127,7 +128,7 @@ def _saved_reference_pages(ws: Workspace, empty: list[int]) -> set[int]:
     covered_pages = set()
     for n in candidates:
         prev = next((b for b in reversed(blocks) if b["page"] < n), None)
-        if n - 1 not in done or not prev or prev["type"] != "references":
+        if not prev or prev["type"] != "references" or not all(p in done for p in range(prev["page"], n)):
             continue
         lines = [letters(line) for line in source(n).splitlines()]
         if any(lines) and all(line in saved for line in lines):

@@ -15,7 +15,7 @@ from ..pdf import sources
 from ..translate import page_check
 from ..app.i18n import tr
 from ..app.log import log
-from .store import SCHEMA, DataReadError, Workspace, dir_lock, empty_discussion, empty_reader, now_iso, read_json, write_json_atomic
+from .store import SCHEMA, DataReadError, Workspace, dir_lock, empty_discussion, empty_reader, item_lock, now_iso, read_json, write_json_atomic
 from .passage_search import PassageIndex
 
 
@@ -255,6 +255,10 @@ class Library:
             raise
 
     def trash(self, pid: str) -> Path:
+        with item_lock:
+            return self._trash(pid)
+
+    def _trash(self, pid: str) -> Path:
         ws = self.ws(pid)
         if not ws:
             raise KeyError(pid)

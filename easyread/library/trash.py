@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..app.i18n import tr
-from .store import read_json
+from .store import item_lock, read_json
 
 _NAME = re.compile(r"^([0-9a-f]{12})-(\d{14})$")
 
@@ -66,9 +66,10 @@ def items(root: Path) -> list[dict]:
 def restore(root: Path, name: str) -> str:
     src = _entry(root, name)
     pid = _NAME.match(name).group(1)
-    if (root / pid).exists():
-        raise ValueError(tr("文献库里已经有这篇论文了（可能后来又导入过一次）"))
-    shutil.move(str(src), root / pid)
+    with item_lock:
+        if (root / pid).exists():
+            raise ValueError(tr("文献库里已经有这篇论文了（可能后来又导入过一次）"))
+        shutil.move(str(src), root / pid)
     return pid
 
 

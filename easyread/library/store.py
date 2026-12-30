@@ -9,10 +9,12 @@
 from __future__ import annotations
 
 import json
+import math
 import os
+import threading
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,10 +22,17 @@ from .fs_retry import retry_write
 from .glossary import valid_entries
 
 SCHEMA = 2
+# Lock order for category plans: FolderWatch.lock -> prefs.lock -> item_lock -> dir_lock.
+item_lock = threading.RLock()
 
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="milliseconds")
+
+
+class VersionConflict(ValueError):
+    def __init__(self):
+        super().__init__("VERSION_CONFLICT")
 
 
 class DataReadError(ValueError):
@@ -34,10 +43,27 @@ class DataReadError(ValueError):
         super().__init__(f"Cannot read data file: {self.path}; the original file has been preserved")
 
 
-def read_json(path: Path, default=None):
+def unique_json_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate JSON key")
+    return fields
+
+
+def _finite_number(token):
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError("non-finite JSON number")
+    return value
+
+
+def read_json(path: Path, default=None, *, strict=False):
     for attempt in range(10):
         try:
             with open(path, "r", encoding="utf-8") as f:
+                if strict:
+                    return json.load(f, object_pairs_hook=unique_json_fields, parse_constant=_finite_number,
+                                     parse_float=_finite_number)
                 return json.load(f)
         except FileNotFoundError:
             return default
@@ -189,6 +215,7 @@ class Workspace:
     """一篇论文的目录。"""
 
     PARTS = ("paper", "discussion", "reader", "layout")
+    strict_json = False
 
     def __init__(self, root: Path):
         self.root = Path(root).resolve()
@@ -226,9 +253,11 @@ class Workspace:
     def load(self, name: str):
         defaults = {"reader": empty_reader(), "discussion": empty_discussion(), "layout": {}, "item": {}, "job": {}, "chat": {"messages": []}}
         path = self.root / f"{name}.json"
+        if self.strict_json and path.is_symlink():
+            raise DataReadError(path)
         try:
-            data = read_json(path, defaults.get(name))
-        except (UnicodeError, json.JSONDecodeError) as e:
+            data = read_json(path, defaults.get(name), strict=self.strict_json)
+        except ValueError as e:
             raise DataReadError(path) from e
         if name == "paper" and isinstance(data, dict) and "glossary" in data:
             data["glossary"] = valid_entries(data["glossary"])
@@ -268,13 +297,13 @@ class Workspace:
 
     def update(self, name: str, fn):
         """在锁内读-改-写一个翻译方的文件（paper / discussion / job / item）。"""
-        with dir_lock(self.root):
+        with item_lock if name == "item" else nullcontext(), dir_lock(self.root):
             data = self.load(name)
             result = fn(data)
             write_json_atomic(self.root / f"{name}.json", data)
             return result
 
-    def patch_item(self, fields: dict) -> dict:
+    def patch_item(self, fields: dict, *, added_tags: set[str] | None = None) -> dict:
         allowed = {"tags", "status", "starred", "rating", "last_opened", "meta_override", "archived", "ai_indexed"}
         if "ai_indexed" in fields and type(fields["ai_indexed"]) is not bool:
             raise ValueError("ai_indexed must be boolean")
@@ -284,11 +313,16 @@ class Workspace:
             raise ValueError("Invalid category")
 
         def apply(item):
+            before = item.get("tags", [])
+            if "if_tags" in fields and fields["if_tags"] != before:
+                raise VersionConflict()
             for k, v in fields.items():
                 if k in allowed:
                     item[k] = v
             if category and category not in item.get("tags", []):
                 item["tags"] = [*item.get("tags", []), category]
+            if added_tags is not None and (category or "tags" in fields):
+                added_tags.update(set(item.get("tags", [])) - set(before))
             item["updated"] = now_iso()
             return item
         return self.update("item", apply)

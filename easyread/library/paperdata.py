@@ -143,12 +143,12 @@ def fill_zh(ws: Workspace, data: dict, pages: list[int], keys: set[str], sents: 
     got = {k: v for k, v in (data.get("zh") or {}).items() if k in keys and v}
 
     def apply(paper):
-        by_id = {b.get("id"): b for b in paper.get("blocks", [])}
+        by_id = {b.get("id"): b for b in paper.get("blocks", []) if b.get("page") in pages}
+        if any(key.partition("#")[0] not in by_id for key in keys):
+            raise ValueError(tr("译者稿有更新"))
         for key, zh in got.items():
             bid, _, field = key.partition("#")
-            b = by_id.get(bid)
-            if not b:
-                continue
+            b = by_id[bid]
             if field == "caption":
                 b["caption_zh"] = str(zh)
             elif field == "image":
@@ -181,22 +181,26 @@ def fill_zh(ws: Workspace, data: dict, pages: list[int], keys: set[str], sents: 
     return ws.update("paper", apply)
 
 
-def add_discussion(ws: Workspace, items) -> tuple[int, int]:
+def add_discussion(ws: Workspace, items, *, preflight=None) -> tuple[int, int]:
+    """A custom preflight validates targets against current data inside update."""
     items = items if isinstance(items, list) else [items]
-    paper = ws.load("paper")
-    block_ids = {b.get("id") for b in paper.get("blocks", [])}
-    notes = ws.load("reader").get("notes", {})
+    if preflight is None:
+        paper = ws.load("paper")
+        block_ids = {b.get("id") for b in paper.get("blocks", [])}
+        notes = ws.load("reader").get("notes", {})
     for it in items:
         if it.get("kind", "explain") not in DISCUSSION_KINDS:
             raise ValueError(tr("kind 只能是 {kinds}", kinds=sorted(DISCUSSION_KINDS)))
-        if it.get("anchor") and it["anchor"] not in block_ids:
+        if preflight is None and it.get("anchor") and it["anchor"] not in block_ids:
             raise ValueError(tr("锚点块不存在：{anchor}", anchor=it["anchor"]))
-        if it.get("reply_to") and it["reply_to"] not in notes:
+        if preflight is None and it.get("reply_to") and it["reply_to"] not in notes:
             raise ValueError(tr("要回复的用户笔记不存在：{note}", note=it["reply_to"]))
         if not (it.get("body") or "").strip():
             raise ValueError(tr("body 不能为空"))
 
     def merge(disc):
+        if preflight is not None:
+            preflight(disc)
         entries = disc.setdefault("entries", [])
         by_id = {e["id"]: e for e in entries}
         stamp = now_iso()

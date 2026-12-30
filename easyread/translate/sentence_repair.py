@@ -11,7 +11,7 @@ from ..engines import engines, netcheck
 from ..library.block_text import compact_text
 from ..library.paperdata import add_discussion
 from ..pdf import pdfwork
-from . import instructions, langs, page_boundary, page_check, sentences
+from . import instructions, langs, page_boundary, page_check, progress, sentences
 from .translator_checks import journal
 
 
@@ -219,68 +219,81 @@ def _review(ws, page, phrase, pair):
 def settle(ws, cfg, edges, cancel, meter, quota=""):
     paper = ws.load("paper")
     due = sorted(set(edges).intersection(paper.get("translation", {}).get("boundary_pending", [])))
+    tracker = progress.of(meter)
+    if tracker is not None:
+        tracker.refresh_pages(paper)
     failed, settled = {}, {}
     changed = False
-    for page in due:
-        if cancel.is_set():
-            raise engines.Cancelled()
-        pages = (page - 1, page)
-        def adjacent(p):
-            return [b for b in p["blocks"] if b.get("page") in pages]
-        pair = adjacent(paper)
-        try:
-            if page_check.displaced_heading(ws, pages, pair, opening=page) in pages:
-                _review(ws, page, tr("分页处的章节标题和后续正文"), pair)
-            issues = page_boundary.findings(ws, pages, pair, paper.get("references", []),
-                                            only_page=page, paper=paper, ownership=True)
-            for f in issues:
-                if cancel.is_set():
-                    raise engines.Cancelled()
-                updated = deepcopy(pair)
-                try:
-                    _repair(ws, paper, updated, f, cfg, cancel, meter, quota)
-                    by_id = {b["id"]: b for b in updated}
-                    touched = {b["id"] for b in pair if b != by_id.get(b["id"])}
-                    def apply(current):
-                        if adjacent(current) != pair:
-                            raise engines.EngineError(tr("正文已变更，请重试单句补译"))
-                        if _protected(ws, touched):
-                            raise Uncertain()
-                        blocks = current["blocks"]
-                        start = blocks.index(pair[0])
-                        if blocks[start:start + len(pair)] != pair:
-                            raise Uncertain()
-                        blocks[start:start + len(pair)] = updated
+    try:
+        for page in due:
+            if cancel.is_set():
+                raise engines.Cancelled()
+            pages = (page - 1, page)
+            if tracker is not None:
+                tracker.set_phase("checking_boundaries", [p for p in pages if p > 0])
+            def adjacent(p):
+                return [b for b in p["blocks"] if b.get("page") in pages]
+            pair = adjacent(paper)
+            try:
+                if page_check.displaced_heading(ws, pages, pair, opening=page) in pages:
+                    _review(ws, page, tr("分页处的章节标题和后续正文"), pair)
+                issues = page_boundary.findings(ws, pages, pair, paper.get("references", []),
+                                                only_page=page, paper=paper, ownership=True)
+                for f in issues:
                     if cancel.is_set():
                         raise engines.Cancelled()
-                    ws.update("paper", apply)
-                    changed = True
-                    paper = ws.load("paper")
-                    pair = adjacent(paper)
-                    if page - 1 in settled:
-                        settled[page - 1] = [b for b in paper["blocks"] if b.get("page") in (page - 2, page - 1)]
-                except Uncertain:
-                    _review(ws, page, f.phrase, pair)
-            settled[page] = pair
-        except engines.Cancelled:
-            raise
-        except Exception as exc:
-            if cancel.is_set():
-                raise engines.Cancelled() from exc
-            failed[page] = PendingSentence(str(exc)[:300])
-            journal(ws, tr("第 {page} 页单句补译未完成：{err}", page=page, err=failed[page]))
-            if netcheck.cannot_continue(str(exc)):
-                quota = str(exc)
-    if settled:
-        def finish(current):
-            pending = set(current["translation"].get("boundary_pending", []))
-            for page, pair in settled.items():
-                if [b for b in current["blocks"] if b.get("page") in (page - 1, page)] == pair:
-                    pending.discard(page)
-            current["translation"]["boundary_pending"] = sorted(pending)
-            starts = current["translation"].get("boundary_starts", [])
-            current["translation"]["boundary_starts"] = sorted(pending.intersection(starts))
-        ws.update("paper", finish)
+                    updated = deepcopy(pair)
+                    try:
+                        _repair(ws, paper, updated, f, cfg, cancel, meter, quota)
+                        by_id = {b["id"]: b for b in updated}
+                        touched = {b["id"] for b in pair if b != by_id.get(b["id"])}
+                        def apply(current):
+                            if adjacent(current) != pair:
+                                raise engines.EngineError(tr("正文已变更，请重试单句补译"))
+                            if _protected(ws, touched):
+                                raise Uncertain()
+                            blocks = current["blocks"]
+                            start = blocks.index(pair[0])
+                            if blocks[start:start + len(pair)] != pair:
+                                raise Uncertain()
+                            blocks[start:start + len(pair)] = updated
+                        if cancel.is_set():
+                            raise engines.Cancelled()
+                        ws.update("paper", apply)
+                        changed = True
+                        paper = ws.load("paper")
+                        pair = adjacent(paper)
+                        if page - 1 in settled:
+                            settled[page - 1] = [b for b in paper["blocks"] if b.get("page") in (page - 2, page - 1)]
+                    except Uncertain:
+                        _review(ws, page, f.phrase, pair)
+                settled[page] = pair
+            except engines.Cancelled:
+                raise
+            except Exception as exc:
+                if cancel.is_set():
+                    raise engines.Cancelled() from exc
+                failed[page] = PendingSentence(str(exc)[:300])
+                journal(ws, tr("第 {page} 页单句补译未完成：{err}", page=page, err=failed[page]))
+                if netcheck.cannot_continue(str(exc)):
+                    quota = str(exc)
+        if settled:
+            def finish(current):
+                old_pending = set(current["translation"].get("boundary_pending", []))
+                pending = set(old_pending)
+                for page, pair in settled.items():
+                    if [b for b in current["blocks"] if b.get("page") in (page - 1, page)] == pair:
+                        pending.discard(page)
+                current["translation"]["boundary_pending"] = sorted(pending)
+                starts = current["translation"].get("boundary_starts", [])
+                current["translation"]["boundary_starts"] = sorted(pending.intersection(starts))
+                return len(old_pending) - len(pending)
+            cleared = ws.update("paper", finish)
+            if cleared > 0:
+                progress.record(meter)
+    finally:
+        if due and tracker is not None:
+            tracker.set_phase("finalizing", ())
     if changed:
         try:
             pdfwork.locate(ws.root)

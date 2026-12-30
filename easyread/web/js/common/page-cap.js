@@ -24,6 +24,7 @@
     try {
       const body = action === "skip" ? {} : { scope: action === "first" ? "range:1-" + (job.page_cap || 60) : job.scope || "all",
         read: !!job.read, model: job.model || null, target: job.target || PR.target };
+      if (action !== "skip" && job.updated) body.confirm_updated = job.updated;
       if (action === "all") body.confirmed = true;
       await PR.api("/api/p/" + id + (action === "skip" ? "/cancel" : "/translate"), { method: "POST", body });
       await refresh();

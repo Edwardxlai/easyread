@@ -106,7 +106,7 @@ class LibraryLocation:
             except (ValueError, OSError):
                 continue
         return {**current, "path": str(self.app.lib.root), "temp": config.temp_library(), "candidates": candidates,
-                "library_status": self.status, "moving": self.status == "moving",
+                "library_status": self.status, "moving": self.status == "moving", "agent_translation_plan": 1,
                 "restart_required": self.status == "restart_required"}
 
     def shutdown(self):
