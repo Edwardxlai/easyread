@@ -106,10 +106,21 @@ def run():
                         print(page.evaluate('''() => {const el=document.querySelector('#selbar'),r=el.getBoundingClientRect();return {r:r.toJSON(),css:getComputedStyle(el).cssText,z:getComputedStyle(el).zIndex,classes:el.className,hit:document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).map(e=>e.id||e.tagName),f:document.querySelector('#webSnapshot').getBoundingClientRect().toJSON()}}'''))
                         raise
                     saved()
+                def check_bilingual_selection():
+                    page.locator('#bar [data-view="both"]').click()
+                    paragraph = next(b for b in ws.load('paper')['blocks'] if b.get('en', '').startswith('Alpha '))
+                    for order in ('original', 'translation'):
+                        page.evaluate('(order) => PR.setBiOrder(order)', order)
+                        for side in ('zh', 'en'):
+                            selected = select(side=side)
+                            assert selected == paragraph[side], (side, order, selected)
+                            assert page.evaluate('PR.webReadSelection().quote') == selected
+                    page.locator('#bar [data-view="translation"]').click()
                 boot()
                 frame = page.frame_locator('#webSnapshot')
                 assert page.locator('#webLayoutToggle').count() == 1
                 assert 'allow-scripts' not in page.locator('#webSnapshot').get_attribute('sandbox')
+                check_bilingual_selection()
                 assert frame.locator('#intro strong').inner_text() == '加粗词语'
                 assert frame.locator('#intro a').get_attribute('href') == 'https://example.com/reference'
                 assert frame.locator('#formula [data-easyread-side="zh"] .katex').count() == 3
@@ -233,6 +244,7 @@ def run():
                 exported = page.request.get(f'{url}/api/p/{ws.id}/export').body()
                 offline = OUT / 'unified-blog.html'; offline.write_bytes(exported)
                 page.goto(offline.as_uri()); page.wait_for_function('!!PR.webContentWindow?.()')
+                check_bilingual_selection()
                 assert frame.locator('#formula [data-easyread-side="zh"] .katex').count() == 3
                 assert frame.locator('#formula .katex').first.evaluate('(e) => getComputedStyle(e).fontFamily').startswith('KaTeX')
                 expect(frame.locator('#intro mark.c-yellow').first).to_be_visible()
