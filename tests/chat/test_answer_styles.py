@@ -41,6 +41,15 @@ class AnswerStyleTest(unittest.TestCase):
             self.assertNotIn("A final limitation.", selected)
             self.assertIn("A final limitation.", chat.prompt(self.ws, messages, None, "", "openai", answer_style=style))
 
+    def test_prompt_indents_nested_list_items(self):
+        write_json_atomic(self.ws.paper_path, {"blocks": [{"id": "l", "type": "list", "page": 1, "items": [
+            {"en": "Top", "zh": "顶层"}, {"en": "Sub", "zh": "子项", "level": 2}, {"en": "Leaf", "zh": "末项", "level": 3},
+            {"en": "Jump", "zh": "跳级", "level": 1}, {"en": "Deep", "zh": "深", "level": 9}, {"en": "Bad", "zh": "坏", "level": "2"},
+        ]}]})
+        text = chat.prompt(self.ws, [{"role": "user", "content": "解释"}], "l", "", "openai")
+        self.assertIn("- Top\n  - Sub\n    - Leaf\n- Jump\n  - Deep\n- Bad\n", text)
+        self.assertIn("- 顶层\n  - 子项\n    - 末项\n- 跳级\n  - 深\n- 坏\n", text)
+
     def test_prompt_switches_language_without_losing_source_or_history(self):
         messages = [{"role": "assistant", "content": "Previous answer in English."}, {"role": "user", "content": "总结论文"}]
         for engine in ("openai", "claude", "codex"):

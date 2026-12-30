@@ -36,7 +36,7 @@ SCHEMA_EN = """只输出紧凑 JSON，不加缩进。没有参考文献时省略
 块（每块都要 id、type、page；page 是这块在原 PDF 中开始的页码；文字只写 en，不写 zh）：
 - {"id":"p3-2","type":"para","page":3,"en":"原文（行内数学也写成 $TeX$）"}   摘要段落加 "role":"abstract"；紧接在公式后的半句（如 where …）加 "cont": true
 - {"id":"s2-1","type":"heading","page":2,"level":1或2,"num":"2.1","en":"Independent questions"}   附录标题加 "appendix": true，摘要标题 num 留空
-- {"id":"p2-5","type":"list","page":2,"ordered":true,"items":[{"en":"…"}]}
+- {"id":"p2-5","type":"list","page":2,"ordered":true,"items":[{"en":"…"},{"level":2,"en":"…"}]}   每个条目（含子条目）单独一项，文字里不带项目符号（•、–）和缩进。原页的缩进或符号形状清楚分出层级时，子条目加 "level"：第二层写 2，第三层写 3；顶层和看不出层级的不写。编号的子列表，每项再加 "ordered": true
 - {"id":"eq1","type":"math","page":3,"tex":"…","tag":"1"}   没有编号不写 tag；多行用 \\begin{aligned}…\\end{aligned}
 - {"id":"tab2","type":"table","page":3,"num":"2","head":[["","Questions","…"]],"rows":[["MATH","5,000","65.5%\\n(0.7%)"]],"align":"lrr","caption_en":"Table 2: …"}
 - {"id":"fig1","type":"figure","page":4,"num":"1","src":"","box":[0.1,0.2,0.9,0.8],"image_en":"Readable labels from the figure","caption_en":"Figure 1: …"}

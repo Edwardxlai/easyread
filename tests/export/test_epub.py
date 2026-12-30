@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import tempfile
 import threading
 import unittest
@@ -289,6 +290,21 @@ class EpubExportTest(unittest.TestCase):
         for image in images:
             svg = ET.fromstring(files["OEBPS/" + image.attrib["href"]])
             self.assertIsNotNone(svg.find(".//{http://www.w3.org/2000/svg}path"))
+
+    def test_list_levels_nest_and_flat_lists_stay_flat(self):
+        def shape(items, ordered=False):
+            write_json_atomic(self.ws.paper_path, {"blocks": [{"id": "l", "type": "list", "ordered": ordered, "items": items}]})
+            body = self._assert_valid_epub_archive(build_epub(self.ws).read_bytes())["OEBPS/ch-00.xhtml"].decode()
+            section = body[body.index('id="b-l"'):]
+            return re.sub(r"<(?!/?(?:ul|ol|li)>)[^>]*>", "", re.search(r"<([uo]l)>.*</\1>", section, re.S)[0])
+
+        self.assertEqual(shape([{"zh": "A"}, {"zh": "B", "level": 2}, {"zh": "C", "level": 3, "ordered": True},
+                                {"zh": "D", "level": 3, "ordered": True}, {"zh": "E"}, {"zh": "F", "level": 2}]),
+                         "<ul><li>A<ul><li>B<ol><li>C</li><li>D</li></ol></li></ul></li><li>E<ul><li>F</li></ul></li></ul>")
+        self.assertEqual(shape([{"zh": "A", "level": 2}, {"zh": "B", "level": 2}, {"zh": "C", "level": 1}, {"zh": "D", "level": 3},
+                                {"zh": "E", "level": 2}, {"zh": "F", "level": "2"}, "G"]),
+                         "<ul><li>A</li><li>B</li><li>C<ul><li>D</li><li>E</li></ul></li><li>F</li><li>G</li></ul>")
+        self.assertEqual(shape([{"zh": "A"}, {"zh": "B"}], ordered=True), "<ol><li>A</li><li>B</li></ol>")
 
     def test_no_paper_note_omits_paper_note_chapter(self):
         write_json_atomic(self.ws.reader_path, {"schema": 2, "rev": 1, "edits": {}, "notes": {}, "paper_note": {}})

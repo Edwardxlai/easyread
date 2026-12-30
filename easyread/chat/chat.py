@@ -24,6 +24,7 @@ from ..engines import chat_tools
 from ..app.i18n import tr
 from ..app.log import log
 from ..translate.prompts import _block_text, _glossary_items
+from ..library.block_text import list_depths
 from ..library.store import Workspace
 
 HISTORY = 12  # 带上最近几轮对话
@@ -35,7 +36,8 @@ PAPER_BUDGET = 30000  # 各种问答方式都带上正文，长论文各段取�
 # ---------- 提示词 ----------
 def _source_text(block: dict) -> str:
     if block.get("type") == "list":
-        return "\n".join("- " + (item.get("en") or item.get("zh", "")) for item in block.get("items", []))
+        items = block.get("items", [])
+        return "\n".join("  " * (depth - 1) + "- " + (item.get("en") or item.get("zh", "")) for item, depth in zip(items, list_depths(items)))
     text = block.get("en") or block.get("caption_en") or _block_text(block)
     if block.get("type") == "table":
         rows = block.get("head", []) + block.get("rows", [])
