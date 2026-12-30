@@ -108,7 +108,8 @@ class RTLText(unittest.TestCase):
             variant.parent.mkdir()
             variant.touch()
             with patch.object(Path, "replace", side_effect=PermissionError):
-                self.assertEqual(page_variant(root, "pages/page-001.webp", 400), src)
+                # The fallback resolves TMPDIR aliases such as /var and Windows 8.3 paths.
+                self.assertEqual(page_variant(root, "pages/page-001.webp", 400), src.resolve())
             self.assertEqual(list(variant.parent.glob("*.part")), [])
             self.assertEqual(page_variant(root, "pages/page-001.webp", 400), variant)
             self.assertGreater(variant.stat().st_size, 0)
