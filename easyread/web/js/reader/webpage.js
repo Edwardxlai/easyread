@@ -6,6 +6,7 @@
   const isWeb = () => S.paper?.meta?.source_type === "web";
   let frame, layout, nativeMode = true, pendingPosition, loaded = false, dirty = false, resizing = false, lastView, lastOrder;
   const runs = new Map(), hosts = new Map(), editors = new Map(), codeRoots = new Map();
+  const paragraphLayouts = new Map();
   const doc = () => loaded ? frame.contentDocument : null;
   const selection = () => doc()?.getSelection();
   const rootsFor = (id, side) => side === "en" && codeRoots.has(id) ? [codeRoots.get(id)] : (PR.blockById[id]?.web_runs || [])
@@ -14,6 +15,7 @@
   // Only EasyRead's own nodes are styled; the site's layout and assets stay intact.
   const FRAME_STYLE = `
     [data-easyread-run] { display:contents }
+    [data-easyread-line] { display:block }
     [data-easyread-side][hidden] { display:none!important }
     [data-easyread-document] mark.hl { color:inherit; border:0; border-radius:2px; padding:.06em 0; cursor:pointer; background:#f8e6a1 }
     [data-easyread-document] mark.hl.c-green { background:#c8e3b5 }
@@ -102,7 +104,7 @@
 
   function register() {
     const d = doc();
-    runs.clear(); hosts.clear(); codeRoots.clear();
+    runs.clear(); hosts.clear(); codeRoots.clear(); paragraphLayouts.clear();
     const byRun = new Map(Array.from(d.querySelectorAll('[data-easyread-run]'), el => [el.dataset.easyreadRun, el]));
     for (const b of S.paper.blocks || []) {
       const elements = [];
@@ -123,7 +125,12 @@
         : elements[0].closest("p,li,figcaption,td,th,blockquote");
       if (semantic && elements.every(el => semantic.contains(el))) host = semantic;
       if (!host || host === d.body || host === d.documentElement) host = elements[0].parentElement;
-      if (host && !host.dataset.easyreadBlock) { host.dataset.easyreadBlock = b.id; hosts.set(b.id, host); }
+      if (host && !host.dataset.easyreadBlock) {
+        host.dataset.easyreadBlock = b.id;
+        hosts.set(b.id, host);
+        const layout = PR.webParagraphLayout(host, elements.map(el => runs.get(el.dataset.easyreadRun)));
+        if (layout) paragraphLayouts.set(b.id, layout);
+      }
     }
     // Upgrade older saved snapshots as well: figures/code did not originally carry DOM ids.
     const hidden = el => Array.from((function* () { for (let p = el; p; p = p.parentElement) yield p; })()).some(p =>
@@ -155,6 +162,9 @@
       const joined = source.map(r => r.zh ?? r.en).join("");
       const override = edited ? edited.zh : b.zh && b.zh !== joined ? b.zh : null;
       const translated = !!(edited || b.zh || source.some(r => r.zh));
+      const showOriginal = !translated || view !== "translation" || hosts.get(b.id)?.classList.contains("show-en");
+      const showTranslation = translated && view !== "original";
+      const grouped = paragraphLayouts.get(b.id)?.(showOriginal && showTranslation, originalFirst);
       for (const [i, run] of source.entries()) {
         const entry = runs.get(run.id);
         if (!entry) continue;
@@ -163,9 +173,10 @@
         // and marks may have been inserted into it since the last update.
         if (entry.zhValue !== value) { entry.zh.innerHTML = PR.webMathHtml(value); entry.zhValue = value; }
         if (entry.enValue !== run.en) { entry.en.innerHTML = PR.webMathHtml(run.en); entry.enValue = run.en; }
-        entry.zh.hidden = !translated || view === "original";
-        entry.en.hidden = translated && view === "translation" && !hosts.get(b.id)?.classList.contains("show-en");
-        entry.en.style.display = view === "both" ? "block" : "contents";
+        entry.zh.hidden = !showTranslation;
+        entry.en.hidden = !showOriginal;
+        entry.en.style.display = view === "both" && !grouped ? "block" : "contents";
+        if (grouped) continue;
         const first = originalFirst ? entry.en : entry.zh;
         if (entry.el.firstChild !== first) entry.el.replaceChildren(first, originalFirst ? entry.zh : entry.en);
       }

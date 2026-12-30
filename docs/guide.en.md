@@ -142,6 +142,8 @@ With PDF follow enabled, scroll either the translation or the PDF. Both panes hi
 
 **Web articles and deployment.** Paste a blog URL to read, annotate and export the archived page. For articles hosted in a static Hugging Face Space, paste the Space's share link. Dynamic pages need Chrome or Edge. [Web article details](web-articles.md). Deployments can set `EASYREAD_TARGET=zh-Hant` to default to Traditional Chinese. A saved language preference takes precedence.
 
+In a saved web article, Bilingual view keeps each paragraph's source text and translation together on separate lines. You can select or copy a sentence across bold text and links in either language, including in exported offline HTML.
+
 On desktop, **Web layout** opens recognized interactive articles in place. Use the existing **Original**, **Translation** and **Bilingual** controls while operating the original charts. Click **Web layout** again to enable this for an older article. Translation and Bilingual automatically translate visible buttons, chart labels and newly opened popups. Saved translations work offline. New labels use the configured translation engine.
 
 Select text in interactive Web layout to highlight or underline it in four colors, add a note or question, quote it in a paper note, translate it, ask AI, or copy it. Select text within one translated paragraph to see its original.
