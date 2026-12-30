@@ -30,7 +30,7 @@ EasyRead 运行时把地址写在数据目录的 `.server.json`（默认 `~/Easy
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
 | GET | `/api/version` | `{"api": 1, "version": "1.3.1"}`；`api` 是本页约定的版本，`version` 是应用版本 |
-| GET | `/api/library` | 文献库列表 `items`（每篇的 `id`、标题、作者、DOI、进度、笔记数等）和写操作要用的 `token` |
+| GET | `/api/library` | 文献库列表 `items`（每篇的 `id`、标题、作者、DOI、进度、笔记数等）、首次导入默认值 `auto_translate` 和写操作要用的 `token` |
 | GET | `/api/p/<id>/answer-templates` | 返回三种内置回答方式的实际提示词，标准回答中的语言按当前论文解析 |
 | POST | `/api/chat/templates` | 传 `action`（默认 `create`，也可 `update`、`delete`）与自建模板 `id`；新建、编辑另传 `name` 和 `prompt`。编辑、删除可附上操作前的模板 `previous` 来检查并发更改。返回更新后的 `answer_prompts` |
 | POST | `/api/p/<id>/chat` | 阅读器流式问答。`answer_style` 可指定内置模式或自定义模板 ID。省略时继承当前对话，新对话取 `config.answer_prompts.default`。可选 `library_scope` 为 `{}`（全库）、`{"category":"…"}` 或 `{"papers":[…]}`。检索后返回 `sources` 和 `missing` 事件，并保存到该条回答。省略或传 null 使用当前论文 |
@@ -47,11 +47,30 @@ EasyRead 运行时把地址写在数据目录的 `.server.json`（默认 `~/Easy
 
 `/api/p/{id}/state` 是阅读页自己用的：会把论文标记成"打开过"、触发补图，外部工具读数据请用上面的 `part/*`。
 
+阅读器内部使用 `GET /api/p/{id}/page-text?pages=1,2` 搜索尚未整理的 PDF 原页。每次传 1 至 32 个正整数页码，返回页码到原页文字的映射，每页最多读取 100,000 个字符。尚未提取的页可能不在返回值中。查询词在浏览器本地匹配，不会传给模型。
+
 写操作（POST）都要带 `X-Token` 请求头，值从 `/api/library` 取；token 每次启动都会变。
 
 智能分类使用内部接口 `POST /api/library/similar`。传主论文 ID `focus` 和选填备注 `note`，立即返回后台任务 `id`。默认问答模型分批比较 AI 目录中其他论文的标题和摘要。有备注时按备注筛选。通过 `GET /api/library/similar` 取回任务状态与推荐的论文 ID。失败时可向启动接口追加 `retry`（原任务 ID）从进度断点继续。搜索结果可带 `suggested_folder`。旧结果可用 `POST /api/library/similar/recommend` 传任务 `id` 和已有分类 `folders` 请求推荐名称。确认时向 `POST /api/library/similar/file` 传任务 `id`、文件夹名称 `folder` 及勾选的推荐论文 ID 列表 `papers`，主论文自动计入，同一请求可以安全重试。向 `POST /api/library/similar/delete` 传 `id` 可删除该查找记录，并取消尚未完成的查找。
 
 单篇核对原文的内部接口 `POST /api/p/{id}/match-category` 接受 `rule`。返回状态为 `match` 时附可核对的 `quote`、`page` 和可用的 `anchor`，其余状态为 `no_match`、`no_source` 或 `excluded`。
+
+### 界面、原文与译文语言
+
+语言代码使用 [languages.json](../easyread/web/languages.json) 中的标识。`ui` 是界面支持的子集，`languages` 包含每个选项的自称、英文名和中文名，`rtl` 列出从右向左的文字。服务将常见系统标记规范化，例如 `ar_EG` 归为 `ar`，`zh-HK` 归为 `zh-Hant`，`pt-BR` 在译文中保留地区，界面使用 `pt`。
+
+| 接口 | 请求和结果 |
+| --- | --- |
+| `GET /api/prefs` 和 `POST /api/prefs` | 提交 `{"ui":{"lang":"ar"}}` 切换界面。`auto` 跟随系统。打开的页面重新加载后使用新字典 |
+| `GET /api/config` 和 `POST /api/config` | 用 `{"target":"ar"}` 指定新翻译的默认目标语言。读取时查看 `config.target`。自定义翻译提示仍由用户设置控制 |
+| `POST /api/import?target=ar` | 请求体是 PDF。按链接导入时向 `POST /api/import-url` 提交 `target` 字段。译文语言在开始翻译时随文献保存 |
+| `POST /api/import?source_lang=ar&target=en` | `source_lang` 是这次导入的原文语言。链接导入使用 `POST /api/import-url` 的同名 JSON 字段。留空自动识别，非空值在入库前校验，不支持的代码返回 400。仅对新条目写入语言修正，重复导入保留旧设置 |
+| `GET /api/library` | 条目中的 `source_lang` 包含手动修正，`detected_source_lang` 是文献元数据里的原始提示。缺失时为空字符串 |
+| `POST /api/p/<id>/item` | `{"source_lang":"he-IL"}` 将文献默认原文语言设为 `he`，保留标题等其他修正。传 `{"source_lang":""}` 清除修正。不支持的代码返回 400 |
+| `POST /api/p/<id>/translate-selection` | 提交 `text` 和可选 `anchor`。已翻译文献以其译文语言解释词义。所选词已是该语言时，使用原文上下文给出对应表达 |
+| `POST /api/p/<id>/babeldoc` | 可传 `target`、`model`、`output_dir`、`regenerate`。省略 `target` 时沿用本篇语言或当前默认值。结果按原文和译文语言区分缓存，文件名含目标代码。`GET` 同路径查看进度 |
+
+首次使用时，`EASYREAD_TARGET` 可设置初始译文语言，已保存的 `config.target` 优先。`EASYREAD_LANG` 是界面强制覆盖值，测试或部署时需要可切换的初始地区请用 `EASYREAD_SYSTEM_LANG`。界面和译文都找不到相应系统语言时回退到英语。旧配置没有保存 `target` 时继续使用原有的简体中文默认值，部署时指定的 `EASYREAD_TARGET` 仍然有效。旧文献已有译文且缺少语言标记时按原来的简体中文处理。
 
 ## 桌面版打开链接
 

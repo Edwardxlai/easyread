@@ -9,6 +9,7 @@
     "title_zh": "给评测加上误差条：语言模型评测的统计学方法",
     "short_zh": "给评测加上误差条",
     "title_en": "Adding Error Bars to Evals: ...",
+    "source_lang": "en", "target": "zh",
     "authors": "Evan Miller", "affiliation": "Anthropic",
     "date": "2024 年 11 月 4 日", "arxiv": "arXiv:2411.00640v1 [stat.AP]",
     "pdf": "source.pdf", "source_sha256": "…", "pages": [{"n": 1, "w": 612, "h": 792, "img": "pages/page-001.webp"}]
@@ -27,6 +28,22 @@
 网页文章使用 `meta.source_type = "web"`。`meta.url` 保存导入链接，可选的 `meta.live_url` 保存交互阅读加载的最终网页地址。`meta.interactive = true` 表示使用交互模式导入或在导入时检测到了网页控件。旧条目没有 `live_url` 时，桌面阅读器用 `meta.url` 打开公开 HTTPS 网页。交互阅读和快照共用正文块中的 `web_runs` 译文。可选的 `paper.web_visible[target]` 保存补译的画面文字，由原文映射到译文。桌面版的离线交互资源按文章保存在 Electron 用户目录的 `OfflineWeb`，文件清单记录原 URL、响应头和内容哈希。
 
 `references` 的 `id` 通常是论文的引用键：编号式列表是编号（`"13"`），作者-年份式是用连字符连接的姓和年份（如 `Jimenez-2024`、`Chen-Jiang-2025`、`Chen-2026a`），字母标签式是标签（`JYW+24`）。缺少引用键时按条目内容生成 ID。同一键有不同条目时，每条保留独立 ID，原键写在 `cite_key` 中，正文不跳转到有歧义的目标。`page` 是翻译时这条所在那批的第一页，条目按它排序。参考文献表仅显示编号式、字母标签式的原标签。
+
+### 语言与文字方向
+
+`meta.source_lang` 是文献原文语言，可缺省。`meta.target` 是这篇文献的译文语言。两者都使用 [语言表](../easyread/web/languages.json) 中的代码。`item.json` 的 `meta_override.source_lang` 能修正默认原文语言。带 `source_lang` 的块优先使用块自己的值，适用于多语言网页。没有标记时，阅读器依文字系统判断方向，不能可靠地区分所有使用相同文字的语言。
+
+为保持旧文献、批注和插件兼容，`en`、`title_en`、`caption_en`、`image_en` 保存原文，`zh`、`title_zh`、`caption_zh`、`image_zh` 保存译文。例如阿拉伯语原文与法语译文的 `source_lang` 为 `ar`，`target` 为 `fr`。不要按字段名判断自然语言。正文保持 Unicode 逻辑顺序。排版方向和搜索时对可选元音符号的处理不改动原文、块 ID、选区偏移或 PDF 坐标。
+
+导入对话框的原文语言仅在本批新文献上写入 `meta_override.source_lang`。关闭并重新打开导入对话框时恢复自动识别。并发保存阅读设置和界面偏好时，按配置目录串行合并，保留各自修改的字段。
+
+离线 HTML 将 [阅读指南](../easyread/web/reading-help.json) 随语言表一起内嵌。指南里的语言选择只在当前页面内有效。每种语言包含五条提示与五组常用界面用语，各组的同一位置对应同一个操作。这些短语不参与模型提示、正文翻译或语言识别。
+
+第一次翻译会保存目标语言。未标注的早期中文译文继续按 `zh` 处理。网页的 `web_runs` 保留原有 ID，动态页面文本 `web_visible` 按目标语言分组。离线 HTML 内嵌导出时的界面字典与语言表。EPUB 的 `dc:language` 和翻页方向取自译文，只有原文时取自原文。段落按各自内容标记 `lang`、`xml:lang` 和 `dir`。
+
+未整理的 PDF 原页在离线 HTML 中可附带 `pdf_chars`，按页码保存可选文字与页面归一化坐标。只为导出中包含原图、原文件校验值与导入时一致且字形数不超过 100,000 的未处理页生成。原图、页码和可复制的逻辑顺序不变，搜索标记仅保留在浏览器里。这个字段不写入 `paper.json` 或 `reader.json`。
+
+新导入时，原页文本、选区和问答 PDF 附件共用 `pdfwork.read_page_text`。PDFium 提供字形、可见范围和坐标。对包含标记的水平文本，会利用 `ActualText` 和 `ReversedChars` 还原连字及书写顺序。对带标记的 Typst 文件或设为 `R2L` 的文件，还可通过 pdfminer.six 复核字符位置，避免重复附标。未带标记且逐字形定位的横排 PDF 也会检查绘制顺序。只有可见性、相邻字形的间距和字符总数等检查都通过后，才会采用恢复后的顺序。遇到旋转、裁剪、无法确认的字符差异等情况会跳过这一步。服务端选区缓存 `select-v2-*.stamp` 包含 `bidi5` 版本号，旧版文献库的 `page-*.txt` 不会因打开论文或搜索而重新抽取。
 
 ### 块
 
