@@ -3,6 +3,9 @@
 (function (PR) {
   "use strict";
   const L = PR.lib, T = PR.catTree;
+  // Keep the punctuation of the surrounding dialog in its own direction,
+  // even when the category name mixes scripts. Never alter the stored name.
+  const displayName = name => "\u2068" + T.label(name) + "\u2069";
 
   L.side = Object.assign({ cats: [], hidden: [], pinned: [], collapsed: [], expanded: [] }, PR.ls.get("easyread-lib-side", {}));
   const fixLists = () => ["collapsed", "expanded"].forEach((k) => { if (!Array.isArray(L.side[k])) L.side[k] = []; });
@@ -66,7 +69,7 @@
     const moving = cats.filter((c) => T.under(c, from));
     const conflict = moving.map((c) => T.move(c, from, to)).find((next) => cats.includes(next) && !T.under(next, from));
     if (conflict) {
-      PR.toast(PR.t("已经有叫“{name}”的分类", { name: PR.esc(T.label(conflict)) }));
+      PR.toast(PR.t("已经有叫“{name}”的分类", { name: PR.esc(displayName(conflict)) }));
       return L.render();
     }
     if (L.hasFolderUnder?.(from) && !(await L.moveFolderCategories(from, to))) return;
@@ -94,7 +97,7 @@
     if (subCount && n) body = PR.t("里面的 {sub} 个子分类会一起移除；{n} 篇论文不会删，只是不再属于这些分类。", { sub: subCount, n });
     else if (subCount) body = PR.t("里面的 {sub} 个子分类会一起移除，论文不会被删除。", { sub: subCount });
     else if (n) body = PR.t("里面的 {n} 篇论文不会删，只是不再属于这个分类。", { n });
-    if (!(await PR.confirm({ title: PR.t("删除分类“{name}”？", { name: T.label(name) }), body, ok: PR.t("删除"), danger: true, at }))) return;
+    if (!(await PR.confirm({ title: PR.t("删除分类“{name}”？", { name: displayName(name) }), body, ok: PR.t("删除"), danger: true, at }))) return;
     if (L.hasFolderUnder?.(name) && !(await L.moveFolderCategories(name, null))) return;
     L.side.cats = L.cats().filter((c) => !T.under(c, name));
     L.side.pinned = L.side.pinned.filter((k) => !(k.startsWith("c:") && T.under(k.slice(2), name)));

@@ -14,6 +14,8 @@ from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup, Comment, Tag
 
+from ..app.languages import resolve
+from ..app.i18n import tr
 from ..pdf import sources
 from .cover import image_tags
 
@@ -43,7 +45,7 @@ def browser_path():
 def render(url: str) -> str:
     browser = browser_path()
     if not browser:
-        raise ValueError('这个网页需要 JavaScript 加载正文。请安装 Chrome 或 Edge 后重新导入。')
+        raise ValueError(tr('这个网页需要 JavaScript 加载正文。请安装 Chrome 或 Edge 后重新导入。'))
     # Separate ephemeral profile: never read cookies or change an existing browser session.
     with tempfile.TemporaryDirectory(prefix='easyread-web-') as profile:
         try:
@@ -52,16 +54,16 @@ def render(url: str) -> str:
                                      '--dump-dom', '--timeout=25000', '--virtual-time-budget=12000', url],
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=45)
         except subprocess.TimeoutExpired:
-            raise ValueError('网页加载超时，请稍后重试。') from None
+            raise ValueError(tr('网页加载超时，请稍后重试。')) from None
     if result.returncode or len(result.stdout) > MAX_HTML:
-        raise ValueError('无法获取网页正文，或网页过大。')
+        raise ValueError(tr('无法获取网页正文，或网页过大。'))
     return result.stdout.decode('utf-8', 'replace')
 
 
 def _read_page(url):
     data, ctype, final = sources._get(url, 'text/html,application/xhtml+xml', 30, MAX_HTML)
     if 'html' not in ctype.lower() and not data.lstrip().lower().startswith((b'<!doctype html', b'<html')):
-        raise ValueError('这个链接不是 HTML 网页。')
+        raise ValueError(tr('这个链接不是 HTML 网页。'))
     return BeautifulSoup(data, 'html.parser'), final
 
 
@@ -119,18 +121,18 @@ def _body_scope(soup):
 
 def fetch(url: str, *, interactive=False):
     if urlparse(url).scheme not in ('http', 'https'):
-        raise ValueError('博客导入只支持 HTTP / HTTPS 链接。')
+        raise ValueError(tr('博客导入只支持 HTTP / HTTPS 链接。'))
     if interactive and urlparse(url).scheme != 'https':
-        raise ValueError('交互网页需要公开的 HTTPS 链接。')
+        raise ValueError(tr('交互网页需要公开的 HTTPS 链接。'))
     soup, original = _read_page(url)
     final = original
     target = _space_frame(soup, original)
     if target:
         soup, final = _read_page(target)
         if _space_slug(final) != _space_slug(target):
-            raise ValueError('无法识别 Hugging Face Space 的正文地址。')
+            raise ValueError(tr('无法识别 Hugging Face Space 的正文地址。'))
     if interactive and urlparse(final).scheme != 'https':
-        raise ValueError('交互网页需要公开的 HTTPS 链接。')
+        raise ValueError(tr('交互网页需要公开的 HTTPS 链接。'))
     if not _has_body_text(_body_scope(soup)) and soup.find('script'):
         soup = BeautifulSoup(render(final), 'html.parser')
     has_controls = soup.select_one('article input[type="range"], main input[type="range"], canvas, [role="slider"], d-figure input, article select') is not None
@@ -203,10 +205,10 @@ def freeze(soup, url, *, assets=None):
     if not soup.head:
         soup.html.insert(0, soup.new_tag('head'))
     if not soup.body:
-        raise ValueError('网页没有正文。')
+        raise ValueError(tr('网页没有正文。'))
     scope = _body_scope(soup)
     if not _has_body_text(scope):
-        raise ValueError('没有找到足够的博客正文；网页可能需要登录或无法在浏览器中加载。')
+        raise ValueError(tr('没有找到足够的博客正文；网页可能需要登录或无法在浏览器中加载。'))
     title_tag = soup.find('meta', property='og:title') or soup.find('meta', attrs={'name': 'twitter:title'})
     title = title_tag.get('content', '') if title_tag else ''
     title = title or (soup.title.get_text() if soup.title else urlparse(url).hostname)
@@ -274,6 +276,7 @@ def freeze(soup, url, *, assets=None):
             el.string.replace_with(assets.css(str(el.string), base_url))
         if el.name == 'a' and not el.get('href', '').startswith('#'):
             el['target'], el['rel'] = '_blank', 'noopener noreferrer'
+    document_lang = resolve(soup.html.get("lang"))
     blocks, groups = [], {}
     for node in list(scope.descendants):
         ancestors = list(node.parents)
@@ -295,6 +298,10 @@ def freeze(soup, url, *, assets=None):
             bid = f'web-{len(blocks) + 1:04d}'
             block = {'id': bid, 'type': 'heading' if re.fullmatch('h[1-6]', parent.name or '') else 'para',
                      'en': '', 'web_runs': [], 'page': 1}
+            owner = parent if parent.has_attr("lang") else parent.find_parent(lang=True)
+            lang = resolve(owner.get("lang")) if owner else ""
+            if lang and lang != document_lang:
+                block["source_lang"] = lang
             if block['type'] == 'heading':
                 block['level'] = min(2, int(parent.name[1]))
             blocks.append(block)
@@ -314,6 +321,8 @@ def freeze(soup, url, *, assets=None):
             page, size = page + 1, 0
         block['page'] = page
         size += len(block.get('en', ''))
+    if document_lang:
+        meta["source_lang"] = document_lang
     meta.update(page_count=page, pages=[{'n': n} for n in range(1, page + 1)])
     csp = soup.new_tag('meta', attrs={'http-equiv': 'Content-Security-Policy', 'content': CSP})
     soup.head.insert(0, csp)

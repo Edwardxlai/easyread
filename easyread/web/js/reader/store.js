@@ -157,11 +157,24 @@
   }
 
   /* ---------- 载入 ---------- */
+  function applyItemMetadata() {
+    const meta = S.paper.meta;
+    S.rawSourceLanguage = meta.source_lang || "";
+    for (const [k,v] of Object.entries(S.item?.meta_override || {})) if (v) meta[k] = v;
+  }
+  PR.saveSourceLanguage = async function (value) {
+    if (mode !== "server") return;
+    const item = await PR.api(base() + "/item", {method:"POST", body:{source_lang:value}});
+    S.item = item;
+    S.paper.meta.source_lang = item.meta_override?.source_lang || S.rawSourceLanguage || "";
+    PR.rerenderKeepingPlace();
+  };
   PR.load = async function () {
     const embedded = document.getElementById("pr-data");
     if (embedded) {
       const d = JSON.parse(embedded.textContent);
       mode = "static";
+      S.pdfChars = d.pdf_chars || {};
       Object.assign(S, { paper: d.paper, web_snapshot: d.web_snapshot || "", discussion: d.discussion || { entries: [] }, layout: d.layout || {}, images: d.images || {}, item: d.item || {}, chat: d.chat || null, demo: d.demo || null });
       serverReader = d.reader || {};
       PR.pid = PR.pid || (S.paper.meta.source_sha256 || "paper").slice(0, 12);
@@ -175,8 +188,7 @@
         figure_provider: d.figure_provider, figure_text_enabled: d.figure_text_enabled === true, figure_images_enabled: d.figure_images_enabled === true });
       serverReader = d.reader || {};
     }
-    const ov = (S.item || {}).meta_override || {};
-    for (const [k, v] of Object.entries(ov)) if (v) S.paper.meta[k] = v;
+    applyItemMetadata();
     outboxKey = "pr-outbox-" + PR.pid + (mode === "static" ? "-static" : "");
     PR.paperKey = PR.pid;
     outbox = PR.ls.get(outboxKey, []);
@@ -215,7 +227,7 @@
       S.versions[name] = d.version;
       if (name === "reader") { serverReader = d.data; rebuildReader(); } else S[name] = d.data || {};
     }
-    if (changed.includes("paper")) { const ov = (S.item || {}).meta_override || {}; for (const [k, val] of Object.entries(ov)) if (val) S.paper.meta[k] = val; }
+    if (changed.includes("paper")) applyItemMetadata();
     PR.emit("remote", changed);
     if (imagesChanged) PR.emit("figure-images-setting");
   }

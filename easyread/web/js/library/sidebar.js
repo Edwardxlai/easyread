@@ -192,6 +192,7 @@
     }
   }
   side.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     const inp = e.target.closest(".side-input");
     if (!inp) return;
     if (e.key === "Enter") { e.preventDefault(); commitInput(inp); }
@@ -209,7 +210,7 @@
   grip.addEventListener("mousedown", (e) => {
     e.preventDefault();
     document.body.classList.add("resizing");
-    const move = (ev) => setW(ev.clientX);
+    const move = (ev) => setW(document.documentElement.dir === "rtl" ? innerWidth - ev.clientX : ev.clientX);
     const up = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); document.body.classList.remove("resizing"); PR.ls.set("easyread-side-w", parseInt(lib.style.getPropertyValue("--side-w"), 10)); };
     document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
   });

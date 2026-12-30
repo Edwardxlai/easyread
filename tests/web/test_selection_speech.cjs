@@ -7,9 +7,9 @@ const { test } = require('node:test');
 const english = { name: 'Local English', lang: 'en-US', localService: true };
 const british = { name: 'Local British English', lang: 'en-GB', localService: true };
 const remote = { name: 'Cloud English', lang: 'en-US', localService: false, default: true };
-function player(voices = [remote, english], supported = true, text = 'attend to', prefs = {}) {
-  const nodes = Object.fromEntries(['speak', 'slow', 'stop', 'speech-status', 'accent', 'voice'].map(k => [k, {
-    disabled: k !== 'accent', hidden: k === 'stop', replaceChildren(...children) { this.children = children; },
+function player(voices = [remote, english], supported = true, text = 'attend to', prefs = {}, hint = '') {
+  const nodes = Object.fromEntries(['speak', 'slow', 'stop', 'speech-status', 'accent', 'voice', 'language'].map(k => [k, {
+    disabled: !['accent','language'].includes(k), hidden: k === 'stop', replaceChildren(...children) { this.children = children; },
   }]));
   const events = {}, windowEvents = {}, said = [];
   let cancelCount = 0;
@@ -24,8 +24,11 @@ function player(voices = [remote, english], supported = true, text = 'attend to'
     SpeechSynthesisUtterance: function(text) { this.text = text; },
     addEventListener: (name, fn) => { windowEvents[name] = fn; }, removeEventListener: name => { delete windowEvents[name]; },
   };
+  PR.catalog = require('../../easyread/web/languages.json');
+  PR.TARGETS = Object.entries(PR.catalog.languages).map(([id,[name]])=>[id,name]);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../easyread/web/js/common/languages.js'), 'utf8'), {window});
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../easyread/web/js/reader/selection-speech.js'), 'utf8'), { window });
-  const api = PR.selectionSpeech({ querySelector: selector => nodes[selector.slice(9, -1)] }, text);
+  const api = PR.selectionSpeech({ querySelector: selector => nodes[selector.slice(9, -1)] }, text, hint);
   return { api, nodes, said, synth, events, windowEvents, prefs, cancels: () => cancelCount,
     voices: value => { voices = value; events.voiceschanged(); } };
 }
@@ -221,4 +224,56 @@ test('the real popover releases speech on replacement and outside click', () => 
   assert.equal(second.cancels(), 1);
   PR.hidePopover();
   assert.equal(second.cancels(), 1);
+});
+
+test('Arabic pronunciation uses a local regional voice, and never English or a remote voice', () => {
+  const local = {name:'Arabic', lang:'ar_SA', localService:true};
+  const p = player([english, {...local, lang:'ar-EG', localService:false}, local], true, 'النص الأصلي');
+  assert.equal(p.nodes.accent.hidden, true);
+  p.nodes.speak.onclick();
+  assert.equal(p.said[0].voice, local);
+  p.voices([english, {...local, localService:false}]);
+  assert.equal(p.nodes.speak.disabled, true);
+  p.nodes.speak.onclick();
+  assert.equal(p.said.length, 1);
+});
+test('Explicit hints disambiguate shared scripts and regional voices', () => {
+  for (const [text, hint, lang] of [['Le modèle','fr','fr-FR'],['این کتاب','fa','fa-IR'],['本研究','ja','ja-JP'],
+    ['ספר','he','he-IL'],['مقالہ','ur','ur-PK'],['學術','zh-Hant','zh-TW'],['Estudo','pt-BR','pt-BR']]) {
+    const local = {name:lang, lang, localService:true};
+    const p = player([english, local], true, text, {}, hint);
+    p.nodes.slow.onclick();
+    assert.equal(p.said[0].voice, local);
+  }
+});
+
+test('a reader can disambiguate Latin text, without starting speech or losing the selection',()=>{
+  const it = {name:'Italiano',lang:'it-IT',localService:true};
+  const p = player([english,it],true,'studio');
+  assert.equal(p.nodes.language.value,'en');
+  p.nodes.speak.onclick();
+  p.nodes.language.value='it'; p.nodes.language.onchange();
+  assert.equal(p.nodes.accent.hidden,true);
+  assert.equal(p.cancels(),1);
+  assert.equal(p.said.length,1);
+  p.nodes.speak.onclick();
+  assert.equal(p.said[1].voice,it);
+  assert.equal(p.said[1].text,'studio');
+  p.api.dispose();
+  assert.equal(p.nodes.language.onchange,null);
+});
+test('local English outside the US and UK is available without silently changing a saved accent',()=>{
+  const indian={name:'India',lang:'en-IN',localService:true};
+  const p=player([indian,remote]);
+  assert.equal(p.nodes.accent.value,'auto');
+  p.nodes.slow.onclick();
+  assert.equal(p.said[0].voice,indian);
+  const q=player([indian,remote],true,'word',{'easyread-speech-accent':'en-US'});
+  assert.equal(q.nodes.speak.disabled,true);
+});
+test('voices for different writing systems remain separate',()=>{
+  for (const [hint,text,wrong] of [['pa-Arab','کتاب','pa-IN'],['pa','ਕਿਤਾਬ','pa-PK'],['sr-Latn','članak','sr-RS'],['zh-Hant','論文','zh-CN']]) {
+    const p=player([{name:wrong,lang:wrong,localService:true}],true,text,{},hint);
+    assert.equal(p.nodes.speak.disabled,true,hint);
+  }
 });

@@ -17,6 +17,12 @@ function windowZoom(window, percent) {
   return Math.round(wc.getZoomFactor() * 100);
 }
 
+function tabShortcut(input) {
+  if (input.alt || input.isComposing || !(input.control || input.meta)) return "";
+  if (input.key === "Tab") return "Tab";
+  return /^[wW]$/.test(input.key) || (input.code === "KeyW" && /[^\x00-\x7f]/.test(input.key)) ? "w" : "";
+}
+
 function bindShortcuts(window) {
   window.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
@@ -27,13 +33,14 @@ function bindShortcuts(window) {
       windowZoom(window, percent);
       return;
     }
-    if (!['Tab', 'w', 'W'].includes(input.key)) return;
+    const shortcut = tabShortcut(input);
+    if (!shortcut) return;
     event.preventDefault();
-    const key = JSON.stringify({ key: input.key, ctrlKey: true, shiftKey: input.shift });
+    const key = JSON.stringify({ key: shortcut, ctrlKey: true, shiftKey: input.shift });
     window.webContents.executeJavaScript(
       `window.easyreadTabs?.keyboard({...${key}, preventDefault(){}, stopImmediatePropagation(){}})`
     ).catch(() => {});
   });
 }
 
-module.exports = { shellUrl, openPaper, bindShortcuts, windowZoom };
+module.exports = { shellUrl, openPaper, bindShortcuts, windowZoom, tabShortcut };

@@ -48,7 +48,8 @@ module.exports = function selectionOverlay({WebContentsView, ipcMain, getWindow}
     const zoom = win.webContents.getZoomFactor();
     view.webContents.setZoomFactor(zoom);
     view.setBounds(Object.fromEntries(Object.entries(next.rect).map(([key,value]) => [key,Math.round(value*zoom)])));
-    view.webContents.send("easyread:toolbar-paint", {html:next.html, theme:next.theme, token:next.token});
+    const {html, theme, token, lang, dir} = next;
+    view.webContents.send("easyread:toolbar-paint", {html, theme, token, lang, dir});
     view.setVisible(true);
   }
   ipcMain.on("easyread:toolbar-pick", (event, token, index) => {

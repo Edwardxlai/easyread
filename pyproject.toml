@@ -9,6 +9,7 @@ keywords = ["paper", "translation", "reader", "arxiv", "llm", "论文翻译"]
 dependencies = [
   "pypdfium2>=5.15.2",
   "pdfplumber>=0.11",
+  "pdfminer.six>=20231228",
   "pillow>=10",
   "pypdf>=4",
   "beautifulsoup4>=4.12",

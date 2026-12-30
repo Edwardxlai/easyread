@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 from difflib import Match, SequenceMatcher
 from functools import lru_cache
 from statistics import median
 
-from ..library.block_text import compact_text
+from ..library.block_text import compact_text as _norm
 
 
 def layout_lines(source: str, chars: list, figure_boxes=(), has_table=False):
@@ -19,7 +18,7 @@ def layout_lines(source: str, chars: list, figure_boxes=(), has_table=False):
     """
     stream, indices = [], []
     for i, char in enumerate(chars):
-        key = compact_text(char[0])
+        key = _norm(char[0])
         stream.append(key)
         indices.extend([i] * len(key))
     stream = "".join(stream)
@@ -28,7 +27,7 @@ def layout_lines(source: str, chars: list, figure_boxes=(), has_table=False):
     wrapped_rows = []
     for line in source.splitlines(keepends=True):
         gaps, top, height, left, width = [], 0, 0, 0, 0
-        key = compact_text(line)
+        key = _norm(line)
         at = stream.find(key, cursor) if key else -1
         if at >= 0:
             glyphs = [chars[indices[i]] for i in range(at, at + len(key))]
@@ -70,10 +69,6 @@ def layout_lines(source: str, chars: list, figure_boxes=(), has_table=False):
 
 def column_boundaries(source: str, chars: list) -> set[int]:
     return layout_lines(source, chars)[1]
-
-
-def _norm(text):
-    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKC", text).lower())
 
 
 def _bounds(boxes):

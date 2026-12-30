@@ -14,7 +14,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ..app import languages
 from ..app.i18n import tr
+from ..library.block_text import source_texts
+from ..translate.langs import already_translated
 from ..library.store import Workspace
 from .epub_math import render_equation
 
@@ -347,6 +350,26 @@ ol.refs li.plain {
 .paper-note-chapter p {
   margin: 0.7em 0;
 }
+
+[dir="rtl"] body, [dir="rtl"] .zh, .en[dir="rtl"], .en-only[dir="rtl"] {
+  font-family: "Noto Naskh Arabic", "Noto Serif Hebrew", "Times New Roman", serif;
+  line-height: 1.9;
+  text-align: start;
+}
+.en[dir="rtl"] {
+  border: none;
+  padding-left: 0;
+  padding-right: .75em;
+  border-right: 2px solid #d8dee4;
+}
+[dir="rtl"] .en[dir="ltr"], [dir="rtl"] .title-en[dir="ltr"] { text-align: left; }
+.en-title[dir="rtl"], .title-en[dir="rtl"] { text-align: right; font-style: normal; }
+[dir="rtl"] ul, [dir="rtl"] ol { padding-right: 1.6em; padding-left: 0; }
+[dir="rtl"] .sec-num, [dir="rtl"] .ref-label { margin-left: .4em; margin-right: 0; }
+code, pre, .sec-num, .ref-label, .math-display, .math-tex, .math-block, .math-tag, table.data-table {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
 """
 
 
@@ -401,19 +424,19 @@ def _plain_text(text: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+def _source_lang(meta: dict, blocks: list[dict]) -> str:
+    if explicit := languages.resolve(meta.get("source_lang")):
+        return languages.html_tag(explicit)
+    sample = [str(meta.get("title_en") or "")]
+    sample.extend(str(part or "")[:250] for block in blocks[:15] for part in source_texts(block))
+    return languages.html_tag(languages.script_hint(" ".join(sample)) or "und")
+
+
 def _detect_lang(meta: dict, blocks: list[dict]) -> str:
-    target = str(meta.get("target") or "").strip()
-    if target:
-        low = target.lower()
-        if low in ("zh", "zh-cn", "zh-hans"):
-            return "zh-CN"
-        if low in ("zh-hant", "zh-tw", "zh-hk"):
-            return "zh-TW"
-        return target
-    for b in blocks:
-        if b.get("zh") or b.get("caption_zh"):
-            return "zh-CN"
-    return "en"
+    if not already_translated({"meta": meta, "blocks": blocks}):
+        return _source_lang(meta, blocks)
+    target = languages.resolve(meta.get("target")) or "zh"
+    return "zh-TW" if target == "zh-Hant" else languages.html_tag(target)
 
 
 def _load_annotations(ws: Workspace) -> tuple[dict, list[dict], str]:
@@ -481,7 +504,14 @@ class _EpubBuilder:
         self.meta = {**(self.paper.get("meta") or {}), **(self.item.get("meta_override") or {})}
         self.blocks: list[dict] = [b for b in (self.paper.get("blocks") or []) if isinstance(b, dict)]
         self.references: list[dict] = [r for r in (self.paper.get("references") or []) if isinstance(r, dict)]
-        self.book_lang = lang or _detect_lang(self.meta, self.blocks)
+        self.book_lang = languages.html_tag(languages.resolve(lang)) or _detect_lang(self.meta, self.blocks)
+        self.direction = languages.direction(self.book_lang)
+        original = _source_lang(self.meta, self.blocks)
+        self.source_attrs = self._language_attrs(original)
+        self.block_languages = {
+            str(b.get("id")): self._language_attrs(languages.html_tag(code))
+            for b in self.blocks if (code := languages.resolve(b.get("source_lang")))
+        }
 
         self.assets: dict[str | tuple[str, bool], _Asset] = {}
         self.equations: dict[tuple[str, bool], str] = {}
@@ -935,14 +965,19 @@ class _EpubBuilder:
 
         return "\n".join(parts)
 
+    @staticmethod
+    def _language_attrs(code: str) -> str:
+        return f'xml:lang="{code}" lang="{code}" dir="{languages.direction(code)}"'
+
     def _bilingual_html(self, key: str, zh_raw: str, en_raw: str, current_file: str, matched_ids: set[str], *, wrap_p: bool = False) -> str:
+        source_attrs = self.block_languages.get(key.split("#", 1)[0], self.source_attrs)
         zh_text, is_en_only = self._text_for(key, zh_raw, en_raw)
         if is_en_only:
             rendered = self._inline_md(zh_text, current_file)
             rendered, m_en = self._apply_highlights(rendered, self._highlights_for(key, "en") + self._highlights_for(key, "zh"))
             matched_ids.update(m_en)
             tag = "p" if wrap_p else "div"
-            return f'<{tag} class="en-only" xml:lang="en">{rendered}</{tag}>'
+            return f'<{tag} class="en-only" {source_attrs}>{rendered}</{tag}>'
 
         parts: list[str] = []
         if zh_text:
@@ -956,7 +991,7 @@ class _EpubBuilder:
             en_html, m_en = self._apply_highlights(en_html, self._highlights_for(key, "en"))
             matched_ids.update(m_en)
             tag = "p" if wrap_p else "div"
-            parts.append(f'<{tag} class="en" xml:lang="en">{en_html}</{tag}>')
+            parts.append(f'<{tag} class="en" {source_attrs}>{en_html}</{tag}>')
         return "\n".join(parts)
 
     def _render_table(self, b: dict, current_file: str, matched_ids: set[str]) -> str:
@@ -1000,14 +1035,14 @@ class _EpubBuilder:
         thead_html = ""
         if head:
             tr_list = [
-                "<tr>" + "".join(f"<th{_cell_style(ci)}>{_render_cell(c, ci)}</th>" for ci, c in enumerate(r)) + "</tr>"
+                "<tr>" + "".join(f"<th dir=\"auto\"{_cell_style(ci)}>{_render_cell(c, ci)}</th>" for ci, c in enumerate(r)) + "</tr>"
                 for r in head
             ]
             thead_html = "<thead>" + "".join(tr_list) + "</thead>"
         tbody_html = ""
         if rows:
             tr_list = [
-                "<tr>" + "".join(f"<td{_cell_style(ci)}>{_render_cell(c, ci)}</td>" for ci, c in enumerate(r)) + "</tr>"
+                "<tr>" + "".join(f"<td dir=\"auto\"{_cell_style(ci)}>{_render_cell(c, ci)}</td>" for ci, c in enumerate(r)) + "</tr>"
                 for r in rows
             ]
             tbody_html = "<tbody>" + "".join(tr_list) + "</tbody>"
@@ -1051,9 +1086,9 @@ class _EpubBuilder:
         zh = str(b.get("zh") or "").strip()
         en = str(b.get("en") or "").strip()
         if not zh and en:
-            heading = f'<h2 xml:lang="en">{_esc(en)}</h2>'
+            heading = f'<h2 {self.source_attrs}>{_esc(en)}</h2>'
         else:
-            heading = f'<h2>{_esc(zh or tr("参考文献"))}' + (f'<span class="en-title" xml:lang="en">{_esc(en or "References")}</span>' if en or not zh else "") + "</h2>"
+            heading = f'<h2>{_esc(zh or tr("参考文献"))}' + (f'<span class="en-title" {self.source_attrs}>{_esc(en or "References")}</span>' if en or not zh else "") + "</h2>"
         items: list[str] = []
         for r in self.references:
             rid = _safe_xml_id(str(r.get("id") or ""), "r")
@@ -1063,7 +1098,7 @@ class _EpubBuilder:
             text = _URL_RE.sub(r'<a href="\1">\1</a>', text)
             cls = "" if show_label else ' class="plain"'
             lbl = f'<span class="ref-label">[{_esc(label)}]</span>' if show_label else ""
-            items.append(f'<li id="ref-{rid}"{cls}>{lbl}{text}</li>')
+            items.append(f'<li id="ref-{rid}"{cls} dir="auto">{lbl}{text}</li>')
         return heading + '<ol class="refs">' + "".join(items) + "</ol>"
 
     def _render_block(self, b: dict, current_file: str) -> str:
@@ -1087,8 +1122,9 @@ class _EpubBuilder:
             num_html = f'<span class="sec-num">{_esc(b["num"])}</span>' if b.get("num") else ""
             zh_html = self._inline_md(zh_text, current_file)
             en_raw = str(b.get("en") or "").strip()
-            en_sub = f'<span class="en-title" xml:lang="en">{self._inline_md(en_raw, current_file)}</span>' if (not is_en_only and en_raw and en_raw != zh_text.strip()) else ""
-            lang_attr = ' xml:lang="en"' if is_en_only else ""
+            attrs = self.block_languages.get(bid, self.source_attrs)
+            en_sub = f'<span class="en-title" {attrs}>{self._inline_md(en_raw, current_file)}</span>' if (not is_en_only and en_raw and en_raw != zh_text.strip()) else ""
+            lang_attr = f' {attrs}' if is_en_only else ""
             inner = f"<h{level}{lang_attr}>{num_html}{zh_html}{en_sub}</h{level}>"
 
         elif btype == "para":
@@ -1100,7 +1136,7 @@ class _EpubBuilder:
                     parts.append(f"<pre><code>{_esc(zh_text)}</code></pre>")
                 en_raw = str(b.get("en") or "")
                 if not is_en_only and en_raw and en_raw.strip() != zh_text.strip():
-                    parts.append(f'<pre class="en" xml:lang="en"><code>{_esc(en_raw)}</code></pre>')
+                    parts.append(f'<pre class="en" {self.source_attrs}><code>{_esc(en_raw)}</code></pre>')
                 inner = "\n".join(parts)
             else:
                 body = self._bilingual_html(bid, str(b.get("zh") or ""), str(b.get("en") or ""), current_file, matched_ids, wrap_p=True)
@@ -1157,12 +1193,13 @@ class _EpubBuilder:
 
         parts = ['<header class="paper-head" id="b-head">']
         if kicker_parts:
-            parts.append(f'<div class="kicker">{_esc(" · ".join(kicker_parts))}</div>')
-        parts.append(f"<h1>{self._inline_md(main_title, current_file)}</h1>")
+            parts.append(f'<div class="kicker" dir="auto">{_esc(" · ".join(kicker_parts))}</div>')
+        title_attrs = f" {self.source_attrs}" if title_en and not title_zh else ""
+        parts.append(f"<h1{title_attrs}>{self._inline_md(main_title, current_file)}</h1>")
         if title_zh and title_en and title_zh != title_en:
-            parts.append(f'<p class="title-en" xml:lang="en">{self._inline_md(title_en, current_file)}</p>')
+            parts.append(f'<p class="title-en" {self.source_attrs}>{self._inline_md(title_en, current_file)}</p>')
         if by_parts:
-            parts.append(f'<p class="byline">{_esc(" · ".join(by_parts))}</p>')
+            parts.append(f'<p class="byline" dir="auto">{_esc(" · ".join(by_parts))}</p>')
         parts.append("</header>")
 
         head_notes = self._render_notes_aside("head", current_file, set())
@@ -1252,7 +1289,7 @@ class _EpubBuilder:
         doc = (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<!DOCTYPE html>\n'
-            f'<html xmlns="{_XHTML_NS}" xmlns:epub="{_EPUB_NS}" xml:lang="{_esc(self.book_lang)}" lang="{_esc(self.book_lang)}">\n'
+            f'<html xmlns="{_XHTML_NS}" xmlns:epub="{_EPUB_NS}" xml:lang="{_esc(self.book_lang)}" lang="{_esc(self.book_lang)}" dir="{self.direction}">\n'
             "<head>\n"
             '  <meta charset="UTF-8"/>\n'
             f"  <title>{_esc(title)}</title>\n"
@@ -1354,6 +1391,7 @@ class _EpubBuilder:
 
         spine_lines = [f'    <itemref idref="{_esc(ch.manifest_id)}"/>' for ch in chapters]
 
+        progression = ' page-progression-direction="rtl"' if self.direction == "rtl" else ""
         opf = (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">\n'
@@ -1363,7 +1401,7 @@ class _EpubBuilder:
             "  <manifest>\n"
             + "\n".join(manifest_lines) + "\n"
             "  </manifest>\n"
-            '  <spine toc="ncx">\n'
+            f'  <spine toc="ncx"{progression}>\n'
             + "\n".join(spine_lines) + "\n"
             "  </spine>\n"
             "</package>\n"

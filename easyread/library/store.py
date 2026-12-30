@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ..app import languages
 from .fs_retry import retry_write
 from .glossary import valid_entries
 
@@ -276,6 +277,9 @@ class Workspace:
 
     def patch_item(self, fields: dict) -> dict:
         allowed = {"tags", "status", "starred", "rating", "last_opened", "meta_override", "archived", "ai_indexed"}
+        source = fields.get("source_lang", "")
+        if "source_lang" in fields and source != "" and not languages.resolve(source):
+            raise ValueError("Invalid source_lang")
         if "ai_indexed" in fields and type(fields["ai_indexed"]) is not bool:
             raise ValueError("ai_indexed must be boolean")
         category = fields.get("add_category")
@@ -287,6 +291,15 @@ class Workspace:
             for k, v in fields.items():
                 if k in allowed:
                     item[k] = v
+            if "source_lang" in fields:
+                # The reader can correct one language without replacing title/DOI edits
+                # or writing to the translation engine's paper.json.
+                overrides = dict(item.get("meta_override") or {})
+                if source:
+                    overrides["source_lang"] = languages.resolve(source)
+                else:
+                    overrides.pop("source_lang", None)
+                item["meta_override"] = overrides
             if category and category not in item.get("tags", []):
                 item["tags"] = [*item.get("tags", []), category]
             item["updated"] = now_iso()

@@ -18,4 +18,4 @@ def source_texts(block: dict) -> list[str]:
 
 def compact_text(text: str) -> str:
     """Fold typography, case and spacing for source-to-glyph/text matching."""
-    return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum())
+    return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum() and c != "\u0640")

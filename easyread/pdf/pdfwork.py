@@ -7,12 +7,15 @@ from __future__ import annotations
 import json
 import re
 import threading
-import unicodedata
+import tempfile
 from contextlib import closing, contextmanager
 from functools import lru_cache
 from pathlib import Path
 from statistics import median
 
+from ..library.block_text import compact_text as _norm
+from .marked_text import restore_marked, tagged_pages
+from .rtl_text import restore_rtl
 from ..translate import float_order
 from .caption_extent import column as _column, overlap_x as _overlap_x, page_locs as _page_locs
 from .caption_extent import extend_captioned as _extend_captioned
@@ -25,6 +28,7 @@ from ..library.block_text import MARKDOWN_LINK, source_texts
 # Keep native handles and their cleanup inside the same process-wide lock.
 _PDFIUM_LOCK = threading.RLock()
 _LAYOUT_LOCK = threading.RLock()
+_VARIANT_PUBLISH_LOCK = threading.Lock()
 
 
 @contextmanager
@@ -57,43 +61,78 @@ def render_pages(pdf: Path, out_dir: Path, scale: float = 2.4, quality: int = 84
     return pages
 
 
+def read_page_text(page, tp, *, selectable: bool = False, limit: int | None = None,
+                   tagged=None, page_index: int = 0) -> tuple[str, list]:
+    """Read a page under open_pdf's lock for import, selection or a chat attachment.
+
+    A tiled PDF can reference an entire source document on every page. Keep
+    only visible glyphs. For a capped attachment, never allocate the full
+    bounded text of an oversized page. Reconstruct its prefix from glyphs just
+    as selection does, retaining generated spaces between visible words.
+    """
+    from pypdfium2 import raw
+
+    count = tp.count_chars()
+    by_glyph = selectable or (limit is not None and count > limit)
+    text = None if by_glyph else tp.get_text_bounded()
+    bounds, rotation = page.get_bbox(), page.get_rotation()
+    chars, indices = [], []
+    visible = False
+    for index in range(count if limit is None else min(limit, count)):
+        # PDFium character indices differ from Python string offsets for
+        # generated line breaks, unmapped characters and non-BMP code points.
+        code = raw.FPDFText_GetUnicode(tp, index)
+        if 0xD800 <= code <= 0xDBFF and index + 1 < count:
+            low = raw.FPDFText_GetUnicode(tp, index + 1)
+            if 0xDC00 <= low <= 0xDFFF:
+                code = 0x10000 + ((code - 0xD800) << 10) + low - 0xDC00
+        if not code or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+            continue
+        char = chr(code)
+        box = _char_box(tp.get_charbox(index, loose=True), bounds, rotation)
+        if by_glyph and char.isspace():
+            if not visible:
+                continue
+            box = box or [0, 0, 0, 0]
+        else:
+            visible = box is not None
+            if not visible:
+                continue
+        chars.append([char, *box])
+        indices.append(index)
+    # Keep physical line breaks through both repairs. Adjacent RTL words on
+    # separate lines can have entirely different glyph orders.
+    recovered = None
+    if (tagged and not rotation and (limit is None or count <= limit)
+            and (text is None or "".join(text.split()) == "".join(g[0] for g in chars if not g[0].isspace()))):
+        recovered = tagged.recover(page_index, page, tp, indices, chars)
+    if recovered:
+        chars, text = recovered, None
+    else:
+        text = restore_marked(text, chars, tp, indices, rotation)
+        text = restore_rtl(text, chars, rotation)
+    if selectable:
+        for row in chars:
+            if row[0].isspace():
+                row[1:] = [0, 0, 0, 0]
+    if text is None:
+        text = "".join(g[0] for g in chars)
+    return text, chars
+
+
 def extract_text(pdf: Path, out_dir: Path) -> int:
     """每页一份 .txt（给 agent 读）和 .chars.json（给定位用，坐标按页宽高归一化）。"""
-    from pypdfium2 import raw as pdfium_c
-
     out_dir.mkdir(parents=True, exist_ok=True)
-    with open_pdf(pdf) as doc:
+    with open_pdf(pdf) as doc, tagged_pages(doc, pdf) as tagged:
         for i in range(len(doc)):
             with closing(doc[i]) as page, closing(page.get_textpage()) as tp:
-                # A tiled PDF can reference the entire source document on every
-                # page. Unbounded text includes the off-page content; pdfplumber
-                # also builds and retains a full Python layout for every tile.
-                # Use one native text page for both outputs and close it eagerly.
-                text = tp.get_text_bounded()
-                bounds, rotation = page.get_bbox(), page.get_rotation()
-                chars = []
-                count = tp.count_chars()
-                for index in range(count):
-                    box = _char_box(tp.get_charbox(index, loose=True), bounds, rotation)
-                    if box is None:
-                        continue
-                    # Indexing get_text_range() is unsafe: its string indices can
-                    # differ from PDFium's character indices (generated newlines,
-                    # unmapped glyphs, and non-BMP Unicode characters).
-                    code = pdfium_c.FPDFText_GetUnicode(tp, index)
-                    if 0xD800 <= code <= 0xDBFF and index + 1 < count:
-                        low = pdfium_c.FPDFText_GetUnicode(tp, index + 1)
-                        if 0xDC00 <= low <= 0xDFFF:
-                            code = 0x10000 + ((code - 0xD800) << 10) + low - 0xDC00
-                    if not code or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
-                        continue
-                    char = chr(code)
-                    if char in "\r\n":
-                        continue
-                    chars.append([char, *box])
-                (out_dir / f"page-{i + 1:03d}.txt").write_text(text, encoding="utf-8")
+                text, chars = read_page_text(page, tp, tagged=tagged, page_index=i)
+                chars = [g for g in chars if g[0] not in "\r\n"]
+                # Avoid a second Windows line break conversion on PDFium CRLF.
+                (out_dir / f"page-{i + 1:03d}.txt").write_text(text, encoding="utf-8", newline="")
                 (out_dir / f"page-{i + 1:03d}.chars.json").write_text(json.dumps(chars, ensure_ascii=False), encoding="utf-8")
         return len(doc)
+
 
 
 def _char_box(box, bounds, rotation: int) -> list[float] | None:
@@ -130,12 +169,7 @@ def crop(root: Path, page: int, box: list[float], out_name: str, scale: float = 
 # ---------- 定位：译文段落 -> 原页区域 ----------
 
 _MATH = re.compile(r"\$[^$]*\$")
-_ALNUM = re.compile(r"[a-z0-9]")
-LOCATE_VERSION = "11"  # Recompute crops for figures made of numbered lines of PDF text.
-
-
-def _norm(s: str) -> str:
-    return "".join(_ALNUM.findall(unicodedata.normalize("NFKC", s).lower()))
+LOCATE_VERSION = "12"  # Include non-Latin source glyphs in page anchors.
 
 
 def _page_stream(extract_dir: Path, n: int):
@@ -345,13 +379,32 @@ def page_variant(root: Path, rel: str, width: int) -> Path | None:
     if not src.is_relative_to((root / "pages").resolve()) or not src.is_file():
         return None
     out = root / "pages" / f"w{width}" / src.name
-    if not out.exists():
+    if not out.is_file() or not out.stat().st_size:
         from PIL import Image
         out.parent.mkdir(exist_ok=True)
         with Image.open(src) as im:
             if im.width <= width:
                 return src
-            im.resize((width, round(im.height * width / im.width)), Image.LANCZOS).save(out, "WEBP", quality=80, method=4)
+            # Background warming and an immediate request from the PDF panel
+            # can overlap. Publish only a complete WebP, never an empty file.
+            with tempfile.NamedTemporaryFile(dir=out.parent, suffix=".part", delete=False) as tmp:
+                temporary = Path(tmp.name)
+            try:
+                with im.resize((width, round(im.height * width / im.width)), Image.LANCZOS) as resized:
+                    resized.save(temporary, "WEBP", quality=80, method=4)
+                # Concurrent resizes may finish at the same time. On Windows
+                # replacing a winner already opened by the HTTP reader fails.
+                # Serialize only the short check/publish, never the image work.
+                with _VARIANT_PUBLISH_LOCK:
+                    if not out.is_file() or not out.stat().st_size:
+                        try:
+                            temporary.replace(out)
+                        except PermissionError:
+                            # A second process or a file filter can still hold
+                            # the path. A cache miss must not hide the PDF page.
+                            return out if out.is_file() and out.stat().st_size else src
+            finally:
+                temporary.unlink(missing_ok=True)
     return out
 
 

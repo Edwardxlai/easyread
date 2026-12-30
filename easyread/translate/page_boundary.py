@@ -93,7 +93,7 @@ def _after_printed_blocks(source: str, blocks: list[dict], captions=False):
                 printed = "Appendix " + printed
         elif captions and kind in ("figure", "table") and block.get("caption_en"):
             printed = _comparison_text(block)
-            if not printed.rstrip().endswith((".", "!", "?", "。")):
+            if not printed.rstrip().endswith(sentences.STOPS):
                 continue  # A clipped caption can match a line in the middle of a sentence.
             label = r"(?:Fig(?:ure)?\.?)" if kind == "figure" else "Table"
             marker = rf"^{label}\s+{re.escape(str(number))}(?:[.:](?!\w)|\s)+"
@@ -128,11 +128,11 @@ def _opening(source: str, start=0, end=None, boundaries=frozenset(), listed=Fals
             continue
         if listed:
             line = re.sub(r"^(?:[A-Za-z]|\d{1,3}|[IVXLCDM]+)[.)]\s+(?=\S)", "", line)
-        if lines and lines[-1].rstrip('"”’)]').endswith((".", "!", "?")):
+        if lines and lines[-1].rstrip('"”’)]').endswith(sentences.STOPS):
             break
         if not line[0].isalpha() or re.match(r"(?:Fig(?:ure)?\.?|Table|Algorithm)\s+(?:\d|[IVXLCDM]+\b)", line, re.I):
             break
-        if len(line.split()) < 5 and not line.endswith((".", "!", "?", ":", ",", "-")) and not short_tail:
+        if len(line.split()) < 5 and not line.endswith((*sentences.STOPS, ":", ",", "،", "-")) and not short_tail:
             break
         lines.append(line)
         length += len(line)
@@ -143,7 +143,7 @@ def _opening(source: str, start=0, end=None, boundaries=frozenset(), listed=Fals
     for end in [*sentences.split_en(text), len(text)]:
         phrase = text[start:end].strip()
         start = end
-        if (phrase.rstrip('"”’)]').endswith((".", "!", "?")) and (len(phrase.split()) >= 5 or short_tail)
+        if (phrase.rstrip('"”’)]').endswith(sentences.STOPS) and (len(phrase.split()) >= 5 or short_tail)
                 and len(phrase) <= 600 and not re.search(r"[\[\]{}=$\\|]", phrase)):
             yield phrase
 
@@ -190,7 +190,7 @@ def _until_next_block(source, phrase, blocks, boundaries):
     begin = 0
     for cut in [*sentences.split_en(gap), len(gap)]:
         sentence = gap[begin:cut].strip()
-        if not (sentence and sentence[0].isupper() and sentence.rstrip('"”’)]').endswith((".", "!", "?"))
+        if not (sentence and sentences.sentence_start(sentence[0]) and sentence.rstrip('"”’)]').endswith(sentences.STOPS)
                 and 2 <= len(sentence.split()) and len(sentence) <= 600):
             return
         yield sentence
@@ -263,7 +263,7 @@ def findings(ws, batch, blocks, references=(), *, only_page=None, paper=None, ow
         # pages ending in bibliography entries, figures or tables are ambiguous.
         last = next((b for b in reversed(previous) if b.get("role") in (None, "", "abstract")), {})
         tail = printed_left[-24:]
-        standalone = after_heading or (left_src.endswith((".", "!", "?")) and opening_src[:1].isupper())
+        standalone = after_heading or (left_src.endswith(sentences.STOPS) and sentences.sentence_start(opening_src[:1]))
         if not after_heading:
             if previous:
                 if last.get("type") != "para" or len(tail) < 12 or tail not in _compact(_comparison_text(last)):
@@ -272,7 +272,7 @@ def findings(ws, batch, blocks, references=(), *, only_page=None, paper=None, ow
                 continue
         listed = any(b.get("type") == "list" for b in by_page[page])
         short_tail = bool(previous and not standalone and opening_src[:1].islower()
-                          and not left_src.rstrip().endswith((".", "!", "?", ":")))
+                          and not left_src.rstrip().endswith((*sentences.STOPS, ":")))
         phrases = {s: standalone or i > 0 for i, s in enumerate(_opening(
             right_src, len(right_src) - len(opening_src), boundaries=boundaries, listed=listed, short_tail=short_tail))}
         if ownership and phrases and not standalone:

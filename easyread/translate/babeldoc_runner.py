@@ -27,7 +27,7 @@ class EasyReadTranslator(BaseTranslator):
     name = "easyread"
 
     def __init__(self, cfg: dict, cwd: Path, target: str):
-        super().__init__("en", target, ignore_cache=False)
+        super().__init__(cfg.get("source_lang") or "auto", target, ignore_cache=False)
         self.cfg = engines.for_translation(cfg)
         self.cwd = cwd
         engine = cfg["engine"]
@@ -35,7 +35,9 @@ class EasyReadTranslator(BaseTranslator):
         self.errors: list[str] = []
         self.add_cache_impact_parameters("engine", engine)
         self.add_cache_impact_parameters("model", self.model)
-        self.add_cache_impact_parameters("adapter_version", 1)
+        self.add_cache_impact_parameters("adapter_version", 2)
+        self.add_cache_impact_parameters("source_lang", self.lang_in)
+        self.add_cache_impact_parameters("target_lang", target)
         if engine == "codex":
             # This route uses the user's ChatGPT login, with no API fallback.
             for name in ("OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"):
@@ -58,7 +60,7 @@ class EasyReadTranslator(BaseTranslator):
 
     def do_translate(self, text, rate_limit_params=None):
         return self.do_llm_translate(
-            f"Translate the following text from {self.lang_in} to {self.lang_out}. "
+            f"Translate the following text from {self.lang_in if self.lang_in != 'auto' else 'its original language'} to {self.lang_out}. "
             "Return only the translation, preserving all formatting placeholders.\n\n" + text,
             rate_limit_params,
         )
@@ -77,7 +79,7 @@ async def main():
         translator = EasyReadTranslator(cfg, Path(temporary), args.target)
         layout = DocLayoutModel.load_onnx()
         settings = TranslationConfig(
-            translator=translator, input_file=Path(args.input), lang_in="en", lang_out=args.target,
+            translator=translator, input_file=Path(args.input), lang_in=translator.lang_in, lang_out=args.target,
             doc_layout_model=layout, output_dir=Path(args.output), pages=args.pages,
             only_include_translated_page=bool(args.pages),
             no_dual=args.mono_only,

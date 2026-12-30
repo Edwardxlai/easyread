@@ -100,6 +100,6 @@
   PR.finishPaperChunks = () => active?.finish();
   window.addEventListener("beforeprint", PR.finishPaperChunks);
   window.addEventListener("keydown", e => {
-    if (e.key === "End" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a")) PR.finishPaperChunks();
+    if (e.key === "End" || ((e.ctrlKey || e.metaKey) && !e.altKey && (PR.layoutKey?.(e) || e.key.toLowerCase()) === "a")) PR.finishPaperChunks();
   }, true);
 })(window.PR);

@@ -19,22 +19,35 @@ window.PR = window.PR || {};
     return e;
   };
 
-  /* 译文语言的名字跟着界面语言写：中文界面“日语”，英文界面“Japanese” */
-  PR.TARGETS = [["zh", PR.t("简体中文")], ["zh-Hant", PR.t("繁体中文")], ["en", PR.t("英语")], ["ja", PR.t("日语")], ["ko", PR.t("韩语")], ["es", PR.t("西班牙语")], ["fr", PR.t("法语")], ["de", PR.t("德语")], ["it", PR.t("意大利语")]];
-  // 按钮上（“翻译成中文”）简体照旧叫中文，只在选语言的下拉里分简繁
-  PR.targetName = (code) => code === "zh" || !code ? PR.t("中文") : (PR.TARGETS.find(([k]) => k === code) || PR.TARGETS[0])[1];
+  // The same tag works in the model prompt, saved metadata, import UI and offline reader.
+  const targets = PR.catalog?.languages || {zh: [PR.t("简体中文")], en: [PR.t("英语")]};
+  const display = typeof Intl.DisplayNames === "function" && PR.lang
+    ? new Intl.DisplayNames([PR.lang], {type: "language", fallback: "none"}) : null;
+  const languageName = code => {
+    const [native, english] = targets[code];
+    if (code === "zh") return PR.t("简体中文");
+    if (code === "zh-Hant") return PR.t("繁体中文");
+    if (code === "en") return PR.t("英语");
+    if (code === "pt" && PR.lang === "en") return "Portuguese";
+    return display?.of(code) || english || native;
+  };
+  PR.TARGETS = Object.keys(targets).map(code => [code, languageName(code)])
+    .sort((a, b) => a[1].localeCompare(b[1], PR.lang));
+  PR.targetName = code => !code || code === "zh" ? PR.t("中文")
+    : PR.TARGETS.find(([id]) => id === code)?.[1] || PR.t("中文");
 
   /* 论文标题哪个当主标题：译文语言和界面语言一样时用译文标题（中文界面看中文译文），
      繁体也算中文；否则用英文原标题，译文标题放第二行。short 是侧栏用的短标题。
      译成英文时原标题可能是别的语言，不标 lang；原文本来就是英文、标题照抄的，第二行不重复 */
   PR.titles = function (i) {
-    const tr = i.title_zh || "", en = i.title_en || "", lang = i.target || "zh";
+    const tr = i.title_zh || "", en = i.title_en || "", lang = Object.hasOwn(targets, i.target) ? i.target : "zh";
+    const source = PR.sourceLanguage?.(i, en) || "";
     if (i.display_title) {
       const sub = tr && PR.lang.split("-")[0] === lang.split("-")[0] ? tr : en;
-      return { main: i.display_title, short: i.display_title, sub: sub === i.display_title ? "" : sub, subLang: sub === tr ? lang : "" };
+      return { main: i.display_title, short: i.display_title, sub: sub === i.display_title ? "" : sub, subLang: sub === tr ? lang : source, mainLang: "" };
     }
-    if (tr && (PR.lang.split("-")[0] === lang.split("-")[0] || !en)) return { main: tr, sub: tr === en ? "" : en, subLang: lang === "en" ? "" : "en", short: i.short_zh || tr.split(/[：:]/)[0] };
-    return { main: en || PR.t("（未命名）"), sub: tr, subLang: lang, short: en.split(/:\s/)[0] || PR.t("（未命名）") };
+    if (tr && (PR.lang.split("-")[0] === lang.split("-")[0] || !en)) return { main: tr, sub: tr === en ? "" : en, subLang: source, mainLang: lang, short: i.short_zh || tr.split(/[：:]/)[0] };
+    return { main: en || PR.t("（未命名）"), sub: tr === en ? "" : tr, subLang: lang, mainLang: source, short: en.split(/:\s/)[0] || PR.t("（未命名）") };
   };
 
   PR.esc = (s) => String(s == null ? "" : s)
@@ -61,6 +74,7 @@ window.PR = window.PR || {};
     if (!iso) return "";
     const d = new Date(iso);
     if (isNaN(d)) return "";
+    if (PR.locale && !PR.lang.startsWith("zh")) return d.toLocaleString(PR.locale, {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"});
     const pad = (n) => String(n).padStart(2, "0");
     return PR.t("{m}月{d}日 {time}", { m: d.getMonth() + 1, d: d.getDate(), time: pad(d.getHours()) + ":" + pad(d.getMinutes()) });
   };
@@ -68,10 +82,14 @@ window.PR = window.PR || {};
     if (!iso) return "";
     const s = (Date.now() - new Date(iso)) / 1000;
     if (s < 60) return PR.t("刚刚");
+    if (s < 86400 * 30 && PR.locale && Intl.RelativeTimeFormat) {
+      const [scale, unit] = s < 3600 ? [60, "minute"] : s < 86400 ? [3600, "hour"] : [86400, "day"];
+      return new Intl.RelativeTimeFormat(PR.locale).format(-Math.floor(s / scale), unit);
+    }
     if (s < 3600) return PR.t("{n} 分钟前", { n: Math.floor(s / 60) });
     if (s < 86400) return PR.t("{n} 小时前", { n: Math.floor(s / 3600) });
     if (s < 86400 * 30) return PR.t("{n} 天前", { n: Math.floor(s / 86400) });
-    return new Date(iso).toLocaleDateString({ en: "en-US", "zh-Hant": "zh-TW", ko: "ko-KR" }[PR.lang] || "zh-CN");
+    return new Date(iso).toLocaleDateString(PR.locale || PR.lang);
   };
 
   PR.uid = (p) => (p || "n") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -150,7 +168,8 @@ window.PR = window.PR || {};
     star: "M10 3l2.1 4.4 4.8.6-3.5 3.3.9 4.7L10 13.7 5.7 16l.9-4.7L3.1 8l4.8-.6z",
     note: "M4 4.5h12v8.5H9l-3.5 3v-3H4z",
     edit: "M13 3.5l3.5 3.5L7.5 16 3.5 16.5 4 12.5z",
-    en: "M8.5 5h-5v10h5M3.5 10h4.5M12 9v6M12 11c.6-1.3 1.5-2 2.7-2 1.1 0 1.8.8 1.8 2.1V15",
+    en: "M3 4h5.5l1.5 2 1.5-2H17v12h-5.5L10 17l-1.5-1H3zM10 6v11",
+    translate: "M2 5h10M7 2v3M4 8c1.5 2.5 3.5 4 5.5 5M10 5c-1 5-5 8-7 9M10 17l4-10 4 10M11.5 14h5",
     page: "M5 2.5h6.5L15 6v11.5H5zM11 2.5V6h4",
     redo: "M15.5 8.5A6 6 0 1 0 16 12M16 4v4.5h-4.5",
     copy: "M7 7h9v9H7zM4 13V4h9",
@@ -222,12 +241,23 @@ window.PR = window.PR || {};
 
   /* 通用下拉菜单（支持单层及 items 子菜单悬停 / 点击侧向展开）：items = [{label, icon, kbd, fn, items} | "-"] */
   let subTimer = null;
-  function menuListHtml(items) {
+  function menuListHtml(items, menuId) {
+    const notices = new Map();
     return '<div class="menu-list">' + items.map((it, i) => {
       if (it === "-") return "<hr>";
       const hasSub = Array.isArray(it.items) && it.items.length > 0;
       const kbd = hasSub ? "›" : (it.kbd || "");
-      return '<button type="button" data-i="' + i + '"' +
+      // One visible description can apply to several adjacent actions.
+      const note = it.notice;
+      let before = "";
+      if (note && !notices.has(note)) {
+        const id = menuId + "-note-" + i;
+        notices.set(note, id);
+        before = '<p class="menu-notice" id="' + id + '" lang="' + PR.esc(note.lang) +
+          '" dir="' + PR.esc(note.dir) + '">' + PR.esc(note.text) + "</p>";
+      }
+      return before + '<button type="button" data-i="' + i + '"' +
+        (note ? ' aria-describedby="' + notices.get(note) + '"' : "") +
         (it.danger ? ' class="danger"' : "") +
         (it.disabled ? " disabled" : "") +
         (hasSub ? ' aria-haspopup="menu" aria-expanded="false"' : "") + ">" +
@@ -253,7 +283,7 @@ window.PR = window.PR || {};
     });
     btn.classList.add("kb-on");
     btn.setAttribute("aria-expanded", "true");
-    sm.innerHTML = menuListHtml(subItems);
+    sm.innerHTML = menuListHtml(subItems, sm.id);
     sm.onclick = (e) => {
       const b = e.target.closest("[data-i]");
       if (!b || b.disabled) return;
@@ -277,7 +307,7 @@ window.PR = window.PR || {};
     let m = PR.$("#ctxmenu");
     if (!m) { m = PR.el("div", { id: "ctxmenu", class: "menu" }); document.body.appendChild(m); }
     closeSubmenu(m);
-    m.innerHTML = menuListHtml(items);
+    m.innerHTML = menuListHtml(items, m.id);
     m.onmouseover = (e) => {
       const b = e.target.closest("[data-i]");
       if (!b || !m.contains(b)) return;
@@ -322,6 +352,7 @@ window.PR = window.PR || {};
   };
   document.addEventListener("mousedown", (e) => { if (!e.target.closest("#ctxmenu, #ctxsubmenu")) PR.closeMenu(); });
   document.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "Escape" && PR.$("#ctxmenu.open")) { e.preventDefault(); PR.closeMenu(); }
   });
 })(window.PR);

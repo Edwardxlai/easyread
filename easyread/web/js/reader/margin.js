@@ -39,8 +39,8 @@
         '<div class="lbl"><span>' + (KIND_LABEL[d.kind] || "AI") + '</span><span class="meta">' + PR.shortTime(d.updated || d.at) + "</span></div>" +
         (d.quote ? '<div class="quote">' + PR.t("「{q}」", { q: PR.md(d.quote, { cite: false, xref: false }) }) + "</div>" : "") +
         (d.title ? '<div class="ttl">' + PR.md(d.title, { xref: false }) + "</div>" : "") +
-        (d.q ? '<div class="q">' + PR.md(d.q) + "</div>" : "") +
-        '<div class="body">' + PR.mdBlocks(d.body) + "</div>" +
+        (d.q ? '<div class="q" dir="auto" data-label="' + PR.esc(PR.t("问题")) + '">' + PR.md(d.q) + "</div>" : "") +
+        '<div class="body" dir="auto">' + PR.mdBlocks(d.body) + "</div>" +
         (PR.store.mode !== "server" ? "" : '<div class="acts">' + (d.reply_to && (S.reader.notes || {})[d.reply_to] && PR.canChat && PR.canChat() ? '<button data-a="regen">' + PR.t("重新回答") + "</button>" : "") +
         '<button data-a="adel">' + PR.t("删除") + "</button></div>") + "</div>";
     }
@@ -53,14 +53,14 @@
     const ask = d.kind !== "highlight" && d.body && PR.canChat && PR.canChat() && PR.feature("chat")
       ? '<button data-a="ask" class="ask"' + (asking ? " disabled" : "") + ">" + (asking ? '<span class="spin"></span> ' + PR.t("正在回答") : PR.icon("sparkle", "sm") + askLabel) + "</button>" : "";
     const body = editing
-      ? '<textarea placeholder="' + (d.kind === "question" ? PR.t("想问什么？可以点“让模型回答”，也可以留给下次和 agent 讨论") : PR.t("写下你的理解、疑问或联想…（支持 $公式$、**粗体**）")) + '">' + PR.esc(d.body || "") + "</textarea>" +
+      ? '<textarea dir="auto" placeholder="' + (d.kind === "question" ? PR.t("想问什么？可以点“让模型回答”，也可以留给下次和 agent 讨论") : PR.t("写下你的理解、疑问或联想…（支持 $公式$、**粗体**）")) + '">' + PR.esc(d.body || "") + "</textarea>" +
         '<div class="kinds"><button data-k="note" class="' + (d.kind !== "question" ? "on" : "") + '">' + PR.t("笔记") + '</button><button data-k="question" class="' + (d.kind === "question" ? "on" : "") + '">' + PR.t("问题") + "</button>" +
         colorDots(d) + '<span class="hint">' + PR.t("自动保存 · Esc 收起") + '</span></div><div class="acts"><button data-note-media="add">' + PR.t("关联图表") + '</button></div>'
-      : '<div class="body">' + PR.mdBlocks(d.body) + "</div>" + (ask ? '<div class="ask-row">' + ask + "</div>" : "") +
+      : '<div class="body" dir="auto">' + PR.mdBlocks(d.body) + "</div>" + (ask ? '<div class="ask-row">' + ask + "</div>" : "") +
         '<div class="acts"><button data-a="edit">' + PR.t("编辑") + '</button><button data-note-media="add">' + PR.t("关联图表") + '</button><button data-a="kind">' + (d.kind === "question" ? PR.t("改成笔记") : PR.t("改成问题")) + '</button><button data-a="del">' + PR.t("删除") + "</button></div>";
     return '<div class="card mine' + (editing ? " editing" : "") + (d.color ? " c-" + d.color : "") + '" data-note="' + PR.esc(d.id) + '" data-anchor="' + PR.esc(item.anchor) + '">' +
       '<div class="lbl"><span>' + lbl + '</span><span class="meta">' + PR.shortTime(d.updated || d.created) + "</span></div>" +
-      (d.quote ? '<div class="quote' + lost + '"' + (d.side === "en" ? ' lang="en"' : "") + ">" + (d.side === "en" ? '<span class="side-tag">' + PR.t("原文") + "</span>" : "") +
+      (d.quote ? '<div class="quote' + lost + '" dir="auto">' + (d.side === "en" ? '<span class="side-tag">' + PR.t("原文") + "</span>" : "") +
         PR.t("「{q}」", { q: PR.md(d.quote, { cite: false, xref: false }) }) + "</div>" : "") + body + PR.noteMedia.html(d, editingId !== undefined ? "panel" : "margin") + "</div>";
   }
   PR.cardHtml = cardHtml;
@@ -218,6 +218,7 @@
     if (e.target.matches("#margin .card textarea, .inline-notes .card textarea")) { PR.autosize(e.target); PR.autosaveNote(); PR.layoutMargin(); }
   });
   document.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.target.matches("#margin .card textarea, .inline-notes .card textarea") && (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey)))) {
       e.preventDefault(); PR.autosaveNote.flush(); PR.closeNoteEditor();
     }

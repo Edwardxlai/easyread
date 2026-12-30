@@ -43,14 +43,15 @@
     if (id !== lastBlock) {
       lastBlock = id;
       const h = PR.blockById[PR.currentHeading()];
-      PR.$(".bar-section").textContent = h ? (h.num ? h.num + " " : "") + PR.plain(PR.textFor(h.id) || h.zh) : "";
+      const heading = h ? (h.num ? h.num + " " : "") + PR.plain(PR.textFor(h.id) || h.zh) : "";
+      PR.$(".bar-section").textContent = heading === PR.$(".bar-title").textContent ? "" : heading;
     }
     PR.saveProgress();
   }, 120);
 
   /* ---------- 快捷键 ---------- */
   document.addEventListener("keydown", (e) => {
-    if (e.target.closest("textarea, input, [contenteditable]") || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.defaultPrevented || e.target.closest("textarea, input, select, [contenteditable]") || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (PR.keysOn) {
       // An active IME can report "Process" outside editors. Resolve physical
@@ -76,7 +77,10 @@
       PR.$("#selbar").classList.remove("open");
       return;
     }
-    const act = PR.keyAction(k);  // 键位可在“说明 → 快捷键”里改
+    if (e.isComposing) return;
+    // An explicit binding in the user's own alphabet takes precedence.
+    const mapped = PR.layoutKey?.(e);
+    const act = PR.keyAction(k) || (mapped && mapped !== k && PR.keyAction(mapped));
     if (act && PR.runAction(act)) e.preventDefault();
   });
 
@@ -201,12 +205,18 @@
       // The per-visit citation position takes precedence over ordinary progress.
     } else if (hashId && document.getElementById(hashId)) {
       // 打开带 #段落 的链接：先跳过去，等字体、公式排好后再对一次中，免得排版变动把它挤偏
-      const id = hashId;
-      setTimeout(() => PR.jumpTo(id, { noBack: true, instant: true }), 200);
+      const id = hashId, initial = location.hash;
+      const align = noFlash => {
+        // A search or new jump during layout takes precedence over the link.
+        if (location.hash === initial && !document.querySelector("#readerFind:not([hidden])")) {
+          PR.jumpTo(id, { noBack: true, instant: true, noFlash });
+        }
+      };
+      setTimeout(() => align(false), 200);
       Promise.all([document.fonts ? document.fonts.ready : null, new Promise((r) => setTimeout(r, 900))])
-        .then(() => PR.jumpTo(id, { noBack: true, instant: true, noFlash: true }));
+        .then(() => align(true));
     } else if (!PR.restoreProgress()) {
-      if (!paperNoteRequested && !PR.ls.get("easyread-hint-seen", false) && m.source_type !== "web") {
+      if (!paperNoteRequested && S.paper.blocks?.length && !PR.ls.get("easyread-hint-seen", false) && m.source_type !== "web") {
         PR.ls.set("easyread-hint-seen", true);
         const touch = matchMedia("(pointer: coarse)").matches;  // 手机上没有右键和键盘
         const tip = S.demo ? PR.t("在线演示：点段落、选中文字试试划线和笔记；顶栏“问 AI”里有一段真实的 AI 对话。")

@@ -27,7 +27,7 @@ def fill_engine(calls: list, skip: set = frozenset()):
     """补译文：把要译的键都译成“中文 键”，skip 里的键故意漏掉。"""
     def run(cfg, prompt, cwd, images=None, cancel=None, meter=None):
         assert "这次只翻译第" in prompt
-        items = json.loads(prompt.split("要翻译的内容（键 → 英文）：\n", 1)[1])
+        items = json.loads(prompt.split("要翻译的内容（键 → 原文）：\n", 1)[1])
         calls.append(sorted(items))
         zh = {k: ([["模型", "准确率"]] if k.endswith("#head") else "中文 " + k) for k in items if k not in skip}
         return json.dumps({"zh": zh})

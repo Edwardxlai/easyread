@@ -5,7 +5,8 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const SRC = fs.readFileSync(path.join(__dirname, "..", "..", "easyread", "web", "js", "common", "lang-toggle.js"), "utf8");
-const CODES = ["zh", "zh-Hant", "en", "ko"];
+const catalog = require("../../easyread/web/languages.json");
+const CODES = catalog.ui;
 
 const langButton = (lang, { protocol = "http:" } = {}) => {
   const posted = [];
@@ -14,7 +15,8 @@ const langButton = (lang, { protocol = "http:" } = {}) => {
   const menu = { items: null, open: false, closed: 0, rows: [] };
   const list = { dataset: {}, querySelectorAll: () => menu.rows };
   const PR = {
-    lang, t: (s) => s, esc: (s) => s, toast() {}, icon: (name) => "<svg " + name + ">",
+    applyLanguageChanges: commit => commit(),
+    lang, uiLanguages: CODES.map(code => [code, catalog.languages[code][0]]), t: (s) => s, esc: (s) => s, toast() {}, icon: (name) => "<svg " + name + ">",
     $: (sel) => (sel === "#langBtn" ? btn : sel === "#ctxmenu .menu-list" ? list : menu.open ? list : null),
     menu(anchor, items) {
       assert.equal(anchor, btn);
@@ -45,8 +47,8 @@ test("点开列出全部界面语言，名字用各自的写法，当前这一�
   for (const lang of CODES) {
     const { btn, menu, list } = langButton(lang);
     btn.onclick();
-    assert.deepEqual(menu.items.map((it) => it.label), ["简体中文", "繁體中文", "English", "한국어"], lang);
-    assert.deepEqual(menu.rows.map((row) => row.lang), ["zh-Hans", "zh-Hant", "en", "ko"], lang);
+    assert.deepEqual(menu.items.map((it) => it.label), CODES.map(code => catalog.languages[code][0]), lang);
+    assert.deepEqual(menu.rows.map((row) => row.lang), CODES.map(code => code === "zh" ? "zh-Hans" : code), lang);
     assert.deepEqual(menu.items.map((it) => it.kbd), CODES.map((code) => (code === lang ? "✓" : "")), lang);
     assert.deepEqual(menu.rows.map((row) => row["aria-current"]), CODES.map((code) => (code === lang ? "true" : undefined)), lang);
     assert.equal(list.dataset.owner, "lang", lang);

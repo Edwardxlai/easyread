@@ -1,0 +1,288 @@
+/* Interface direction and article direction are independent. Preserve physical
+   coordinates of the PDF, resize handles and the user's left/right dock setting. */
+html:not(:lang(zh), :lang(ko)) {
+  --ui: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+}
+html:lang(ja) { --ui: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; }
+html[dir=rtl] { --ui: "Segoe UI", "Noto Sans Arabic", "Noto Sans Hebrew", Tahoma, system-ui, sans-serif; }
+html[data-target]:not([data-target^=zh], [data-target=ja], [data-target=ko], [data-target=yue]) {
+  --serif-zh: "Source Serif 4", Charter, Georgia, "Noto Serif", "Times New Roman", serif;
+  --sans-zh: "Source Sans 3", "Segoe UI", "Noto Sans", Arial, sans-serif;
+}
+html:is([data-target=ar], [data-target=fa], [data-target=ur], [data-target=ps], [data-target=ug], [data-target=sd], [data-target=ckb], [data-target=pa-Arab]) {
+  --serif-zh: "Noto Naskh Arabic", Amiri, "Geeza Pro", "Times New Roman", serif;
+  --sans-zh: "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+}
+html[data-target=he], html[data-target=yi] { --serif-zh: "Noto Serif Hebrew", "Times New Roman", serif; }
+
+/* User-supplied category names, titles and URLs may contain no spaces. */
+.confirm :is(.cf-title, .cf-body) { overflow-wrap: anywhere; }
+.confirm .cf-acts { flex-wrap: wrap; }
+.confirm .cf-acts .btn { max-width: 100%; white-space: normal; min-height: 28px; height: auto; overflow-wrap: anywhere; }
+
+/* A book can change writing systems between paragraphs. Prefer local CJK
+   glyph forms for that passage even if the rest of the page is Chinese. */
+#paper [lang=ja] {
+  --passage-serif: "Noto Serif JP", "Noto Serif CJK JP", "Source Han Serif JP", "Hiragino Mincho ProN", "Yu Mincho", "MS Mincho", serif;
+  --passage-sans: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+}
+#paper :is([lang=zh-Hant],[lang=yue]) {
+  --passage-serif: "Noto Serif TC", "Noto Serif CJK TC", "Source Han Serif TC", "Songti TC", PMingLiU, "Microsoft JhengHei", serif;
+  --passage-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
+}
+#paper [lang=ko] {
+  --passage-serif: "Noto Serif KR", AppleMyungjo, Batang, "Malgun Gothic", serif;
+  --passage-sans: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+/* Keep tone marks and vowels together, including decomposed clusters.
+   A mixed Latin/CJK fallback can place the acute past the vowel. */
+#paper [lang]:is(:lang(vi),:lang(yo),:lang(ig)) {
+  --passage-serif: "Noto Serif", Cambria, "Times New Roman", serif;
+  --passage-sans: "Noto Sans", "Segoe UI", Arial, sans-serif;
+}
+/* Adjust only the small Tibetan glyphs in the Windows fallback. Keep
+   reader size, line-height, any local font choice and other scripts intact. */
+@font-face {
+  font-family: "EasyRead Himalaya";
+  src: local("Microsoft Himalaya");
+  size-adjust: 128%;
+  unicode-range: U+0F00-0FFF;
+}
+#paper [lang=bo] {
+  --passage-serif: "Noto Serif Tibetan", "Kailasa", "EasyRead Himalaya", "Microsoft Himalaya", serif;
+  --passage-sans: "Noto Sans Tibetan", "Noto Serif Tibetan", "Kailasa", "EasyRead Himalaya", "Microsoft Himalaya", sans-serif;
+}
+:is(.reading-guide,.reading-guide-button,.language-picker,.menu-guide) [lang=bo], .guide-caption[lang=bo] {
+  font-family: "Noto Serif Tibetan", "Kailasa", "EasyRead Himalaya", "Microsoft Himalaya", var(--ui);
+}
+.guide-caption[lang=bo], .reading-guide [lang=bo] { font-size: max(16px, 1em); line-height: 2; }
+#paper [lang]:is(:lang(ar),:lang(fa),:lang(ps),:lang(ckb),:lang(ug),:lang(sd)) {
+  --passage-serif: "Noto Naskh Arabic", Amiri, "Geeza Pro", "Times New Roman", serif;
+  --passage-sans: "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+}
+#paper :is([lang=ur],[lang=pa-Arab]) {
+  --passage-serif: "Noto Nastaliq Urdu", "Noto Naskh Arabic", "Urdu Typesetting", "Segoe UI", serif;
+  --passage-sans: "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+}
+#paper :is(.zh,.en,.title-en,.paper-head h1)[lang]:is(:lang(ja),:lang(zh-Hant),:lang(yue),:lang(ko),:lang(bo),:lang(vi),:lang(yo),:lang(ig),
+    :lang(ar),:lang(fa),:lang(ps),:lang(ckb),:lang(ug),:lang(sd),:lang(ur),:lang(pa-Arab)) {
+  font-family: var(--reader-local,) var(--passage-serif);
+  font-style: normal;
+}
+body.font-sans #paper :is(.zh,.en,.title-en,.paper-head h1)[lang]:is(:lang(ja),:lang(zh-Hant),:lang(yue),:lang(ko),:lang(bo),:lang(vi),:lang(yo),:lang(ig),
+    :lang(ar),:lang(fa),:lang(ps),:lang(ckb),:lang(ug),:lang(sd),:lang(ur),:lang(pa-Arab)) {
+  font-family: var(--passage-sans);
+}
+
+/* A title or sentence may start with Latin initials, a page number or mathematics.
+   The language tag sets the base direction; symbols keep their own inline order. */
+#stage, #readerDock.columns, .pdf-page, .pdf-text-layer, .page-canvas, .math-row, .tbl-wrap table.tbl,
+:is(pre, code, kbd, .katex, .katex-display, .math-tag, .pgmark, .blk-heading .num, .cite, .fn-ref) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+#paper :is(.zh, .en) .snt { unicode-bidi: isolate; }
+#paper :is(.zh, .en, .paper-head h1, .title-en, .refs li, .caption, .byline, .kicker),
+:is(.row .t1, .row .t2, .title-sub, .title-main, .bar-title, .bar-section) {
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+#paper :is(.zh:not(:lang(zh),:lang(ja),:lang(yue)), .en, .en-main, .blk-heading .zh, .figure-translation .zh),
+body.original-first #paper .blk-heading .heading-original { text-align: start; text-justify: auto; }
+#paper :is(.zh, .en):not(:lang(zh), :lang(ja), :lang(ko)) { letter-spacing: normal; hyphens: auto; }
+#paper :is(.zh, .en, .paper-head h1, .title-en, .caption, .num)[dir=rtl] {
+  font-style: normal;
+  letter-spacing: normal;
+  hyphens: none;
+  text-align: start;
+  line-height: max(1.65, var(--lh));
+}
+#paper .num { margin: 0; margin-inline-end: .7em; }
+#paper .blk-heading :dir(rtl) .num { margin: 0 0 0 .7em; }
+#paper .abstract { border: 0; border-inline-start: 1px solid var(--rule-2); padding: 0; padding-inline-start: 1.1em; }
+#paper .blk-list :is(ol, ul) { padding: 0; padding-inline-start: 1.6em; }
+#paper .blk-list li { padding: 0; padding-inline-start: .2em; }
+body:not(.original-first) #paper .en:not(.heading-original, .figure-media),
+body.original-first #paper :is(.blk-para, .blk-list, .caption, .figure-translation) .paired-translation {
+  border: 0;
+  padding-inline: .9em 0;
+  border-inline-start: 2px solid var(--rule);
+}
+:is(.external-link, .xref, .side-tag, .footnote-label, .bar-section) { unicode-bidi: isolate; }
+#paper :is(pre, code, .katex, .num, .math-row, .cite) { letter-spacing: normal; hyphens: none; }
+:is(textarea, input[type=search], .ProseMirror p, .ProseMirror li, .ProseMirror :is(h1,h2,h3,h4),
+.cm .bubble, .cm .body :is(p, li, h1,h2,h3,h4), .ch-thread .tt, .card .body p, .card .quote,
+.inline-note p, .toc-title, .bar-title, .bar-section, .st-result, .ch-chips, .side .srow.paper .t) {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+:is(.st-result, .st-quote, .card .body, .cm, .ProseMirror) { overflow-wrap: anywhere; }
+input:is([type=password], [type=url], [type=email], [data-k$=base_url], [data-k$=api_key], [data-k$=model],
+         [data-af=base_url], [data-af=model], [data-af=key], [data-ci-ref], [name=doi]),
+:is([data-meta=doi], [data-meta=url], [data-meta=year]),
+:is(.logview, .pdf-export-path) { direction: ltr; text-align: left; unicode-bidi: isolate; }
+html[dir=rtl] :is(#margin, .dock-group, .card, .inline-notes, .inline-note, .editor-bar) { direction: rtl; }
+html[dir=rtl] :is(.topbar, .dialog, .menu-list, .side, .drawer-tabs, .side-panel, .lib-ai-dialog, #viewTitle) :is(button, a),
+html[dir=rtl] :is(.side .srow, .side button, .menu-list button, .toc-item) { text-align: start; letter-spacing: normal; }
+html[dir=rtl] :is(.side h3, .card .lbl, .paper-head .kicker) { letter-spacing: normal; }
+html[dir=rtl] .menu-list .kbd, html[dir=rtl] .side button .n { margin: 0; margin-inline-start: auto; }
+html[dir=rtl] .topbar .search { margin-left: 0; margin-inline-start: min(2vw, 28px); }
+html[dir=rtl] .side { border-right: 0; border-inline-end: 1px solid var(--rule); }
+html[dir=rtl] .lib.has-detail .detail { border-left: 0; border-inline-start: 1px solid var(--rule); }
+html[dir=rtl] .side-grip { left: auto; inset-inline-start: calc(var(--side-w, 248px) - 3px); }
+/* Keep the two lines of a library entry together, regardless of script. */
+.row .t1 { direction: inherit; }
+.row .t1 > span:not(.star) { unicode-bidi: plaintext; }
+html[dir=ltr] :is(.row .t1, .row .t2, .detail .title-main, .detail .title-sub) { text-align: left; }
+html[dir=rtl] :is(.row .t1, .row .t2, .detail .title-main, .detail .title-sub) { text-align: right; }
+html[dir=rtl] .row + .row::before { right: 78px; left: 10px; }
+html[dir=rtl] .brand-back svg.i, html[dir=rtl] #citationBack svg.i { transform: scaleX(-1); }
+html[dir=rtl] .brand, html[dir=rtl] .lang-btn span { direction: ltr; unicode-bidi: isolate; }
+html[dir=rtl] .view-seg [data-view=both] { border-radius: 0 7px 7px 0; padding-inline: 11px 7px; }
+html[dir=rtl] .view-seg .order-caret { border-radius: 7px 0 0 7px; }
+html[dir=rtl] .view-seg .order-caret::before { left: auto; right: 0; }
+html[dir=rtl] .cm.ai .body { padding-left: 0; padding-inline-start: 29px; }
+html[dir=rtl] .cm.ai .body :is(ul,ol) { padding: 0; padding-inline-start: 1.4em; }
+html[dir=rtl] .cm.user .bubble { border-radius: 14px 14px 14px 4px; }
+
+/* Allow translated labels to take a second line; don't hide controls on a phone. */
+#ctxmenu:has([data-owner=lang]) { max-width: calc(100vw - 16px); }
+.menu-list:has(.menu-notice) { width: min(310px, calc(100vw - 20px)); }
+.menu-list .menu-notice {
+  margin: 4px 6px 6px; padding: 7px 9px; border-inline-start: 2px solid var(--accent);
+  background: var(--accent-soft); color: var(--ink-2); font-size: 12.5px; line-height: 1.55;
+  white-space: normal; overflow-wrap: anywhere; text-align: start;
+}
+.menu-list:has(.menu-notice) button {
+  height: auto; min-height: 32px; padding-block: 6px; white-space: normal; overflow-wrap: anywhere; text-align: start;
+}
+.menu-list[data-owner=lang] { max-height: min(65dvh, 490px); min-width: min(216px, calc(100vw - 16px)); overscroll-behavior: contain; }
+.menu-list[data-owner=lang] button { min-height: 35px; height: auto; padding-block: 5px; gap: 12px; }
+.menu-list[data-owner=lang] button[hidden] { display: none; }
+.menu-list[data-owner=lang] p { margin: 5px 9px; }
+#ctxmenu .ui-language-search { display: block; box-sizing: border-box; width: calc(100% - 16px); margin: 8px 8px 3px; }
+.menu-list[data-owner=lang] button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.menu-list[data-owner=lang] button .kbd { margin: 0; margin-inline-start: auto; }
+.menu-list[data-owner=lang] button.menu-guide { display: grid; gap: 3px; white-space: normal; text-align: start; overflow-wrap: anywhere; max-width: min(245px, 85vw); line-height: 1.6; }
+.menu-list[data-owner=lang] .menu-guide small { color: var(--ink-3); }
+.language-field, .language-head { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.language-field .input { flex: 1; min-width: 0; text-overflow: ellipsis; }
+.field > label[for=targetSel] { display: block; color: var(--ink-3); font-size: 12.5px; margin-bottom: 5px; }
+.language-search { flex: none; color: var(--accent); }
+.source-language > label, .kv > label { color: var(--ink-3); overflow-wrap: anywhere; }
+.source-language .language-field { width: 100%; }
+.imp-source .language-field { flex: 1 1 12em; max-width: 100%; }
+.imp-source .input { height: 30px; font-size: .8125rem; padding-block: 3px; }
+#settings.menu .web-view-narrow { display: none !important; }
+@media (max-width: 1120px) {
+  #bar > #webLayoutToggle { display: none; }
+  #settings.menu .web-view-narrow { display: grid !important; }
+  #settings .web-view-narrow .seg { max-width: 100%; }
+}
+.source-language .input, .kv .language-field .input { min-width: 0; height: 30px; font-size: 13px; padding-block: 3px; }
+.kv:has(.language-field) { grid-template-columns: minmax(58px, 29%) minmax(0, 1fr); align-items: center; }
+.kv > span { min-width: 0; overflow-wrap: anywhere; }
+#impTarget[hidden] + .language-search { display: none; }
+#impTarget:not([hidden]) { min-width: 8em; max-width: calc(100% - 50px); width: auto; flex: 1 1 10em; text-overflow: ellipsis; }
+.language-picker { background: var(--surface); color: var(--ink); width: min(388px, 94vw); padding: 16px; border: 1px solid var(--rule); border-radius: 14px; box-shadow: var(--shadow-lg); }
+.language-picker::backdrop { background: rgb(20 18 15 / 28%); }
+.language-picker .picker-tip { font-size: 14px; line-height: 1.65; margin: 0 0 10px; text-align: start; overflow-wrap: anywhere; }
+.language-head { justify-content: space-between; margin-block-end: 10px; }
+.language-picker #language-results { margin-block-start: 10px; max-height: min(50dvh, 380px); overflow: auto; overscroll-behavior: contain; }
+.language-picker [role=option] { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; font-size: 14px; line-height: 1.5; border-radius: 7px; cursor: pointer; }
+.language-picker small { color: var(--ink-3); font-size: .9em; }
+.language-picker [role=option]:hover, .language-picker [role=option].active { background: var(--accent-soft); }
+.language-picker [aria-selected=true] { color: var(--accent); font-weight: 600; }
+.actions .reading-guide-button { margin-inline-end: auto; }
+.reading-guide-button { font-size: 13px; min-width: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.reading-guide-button > span { display: inline-grid; place-items: center; width: 1.35em; height: 1.35em; line-height: 1; border: 1px solid currentColor; border-radius: 50%; }
+.guide-caption { display: block; flex: 1 0 100%; line-height: 1.75; font-size: 13px; letter-spacing: normal; white-space: normal; overflow-wrap: anywhere; pointer-events: none; }
+#selbar > button:has(.guide-caption), button:has(> .guide-caption) {
+  flex-wrap: wrap; height: auto; min-height: 30px; max-width: 100%;
+  row-gap: 0; white-space: normal; padding-block: 4px; justify-content: center;
+}
+#selbar > button:has(.guide-caption) { max-width: min(48vw, 16em); }
+.trash-row, #trashDlg .actions { flex-wrap: wrap; }
+#trashDlg .btn {
+  height: auto; min-height: 30px; min-width: 0; max-width: 100%;
+  white-space: normal; overflow-wrap: anywhere; padding-block: 5px; line-height: 1.55;
+}
+.trash-row .trash-t { flex-basis: 10em; }
+.trash-row:has(.guide-caption) .trash-t { flex-basis: 100%; }
+.trash-row .btn:has(.guide-caption) { flex: 1 1 6em; }
+@media (max-width: 580px) {
+  .trash-row .trash-t { flex-basis: 100%; }
+  .trash-row .btn { flex: 1 1 6em; }
+}
+#chatTemplateDialog [data-view] > span:has(.guide-caption) { white-space: normal; overflow-wrap: anywhere; }
+#settings.menu .row:has(.reading-guide-button) { display: block; }
+.reading-guide[open] { display: flex; flex-direction: column; width: min(470px, 94vw); max-height: min(740px, 92dvh); }
+.reading-guide .language-field { flex: none; }
+.reading-guide .language-field select { width: 100%; }
+.guide-tips { margin-block-start: 12px; overflow: auto; overscroll-behavior: contain; min-height: 0; }
+.guide-tips section { padding-block: 10px; padding-inline-end: 6px; }
+.guide-tips section + section { border-block-start: 1px solid var(--rule); }
+.guide-tips strong { font-size: 13px; color: var(--ink-2); }
+.guide-menu summary { font-size: 14px; color: var(--accent); font-weight: 600; cursor: pointer; padding-block: 4px; line-height: 1.7; overflow-wrap: anywhere; }
+.guide-menu dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; gap: 0 10px; margin: 6px 0; }
+.guide-menu :is(dt,dd) { font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; margin: 0; padding-block: 5px; border-block-end: 1px solid var(--rule); }
+.guide-menu dd bdi { display: block; text-align: start; }
+.guide-tips p { color: var(--ink); margin: 4px 0 0; text-align: start; font-size: 16px; line-height: 1.9; letter-spacing: normal; overflow-wrap: anywhere; }
+.guide-tips kbd { display: inline-block; font: 0.9em/1.5 system-ui, sans-serif; padding-inline: 4px; border: 1px solid var(--rule); border-radius: 4px; unicode-bidi: isolate; }
+:is(.grid2,.grid3,.settings-sec) > * { min-width: 0; }
+:is(.grid2,.grid3,.settings-sec) select.input { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+:is(.dialog .actions, .detail .actions, .imp-opts .seg, .list-head, .drawer-tabs, .st-speech) { flex-wrap: wrap; }
+:is(.imp-opts .seg, .list-head, .dialog .actions, .drawer-tabs) button { max-width: 100%; height: auto; min-height: 28px; line-height: 1.4; white-space: normal; }
+#settings.menu .row > span { white-space: normal; overflow-wrap: anywhere; }
+#toast { width: max-content; max-width: min(92vw, 42rem); overflow-wrap: anywhere; }
+#toast button { flex-shrink: 0; max-width: 45%; white-space: normal; }
+/* Long first-use hints must not intercept the note and chat controls. Keep
+   an actionable notice in the remaining reading area on either dock side. */
+body.side-open #toast.open:not(:has(button, a, input)) { pointer-events: none; }
+@media (min-width: 761px) {
+  body.side-open #toast {
+    left: calc((100vw - var(--reader-reserved)) / 2);
+    max-width: min(42rem, 100vw - var(--reader-reserved) - 32px);
+  }
+  body.side-open.dock-left #toast { left: calc((100vw + var(--reader-reserved)) / 2); }
+}
+#settings.menu .seg button { height: auto; min-height: 26px; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
+@media (max-width: 1100px) {
+  html[dir=rtl] .lib.has-detail .detail { right: auto; left: 0; }
+}
+/* The library's radius and font controls can wrap, so the toolbar reports
+   its height to the content and side panel via --bar-h. Avoid a resize loop. */
+.topbar:has(#importBtn) { height: auto; min-height: 50px; padding-block: 7px; }
+:is(.set-head, .set-tabs) { flex-wrap: wrap; min-width: 0; row-gap: 0; }
+.set-tabs button { line-height: 1.4; height: auto; min-height: 38px; white-space: normal; }
+:is(#blockbar, #selbar) { max-width: calc(100vw - 16px); flex-wrap: wrap; max-height: 43dvh; overflow-y: auto; }
+/* dir=auto switches to RTL for a typed Arabic title. The sample identifier
+   starts with digits and slashes, so explicitly keep the empty field LTR. */
+#arxivRef { text-align: start; }
+#arxivRef:placeholder-shown { direction: ltr; unicode-bidi: isolate; }
+html[dir=rtl] #arxivRef:placeholder-shown { text-align: right; }
+html[dir=rtl] :is(.find-count, .progress-value, .type-value) { direction: ltr; unicode-bidi: isolate; }
+@media (max-width: 760px) {
+  .topbar:has(#importBtn) { gap: 5px; padding-inline: 10px; }
+  .set-head .set-tabs { overflow: visible; max-width: 100%; }
+  .set-tabs button { flex: 1 1 auto; min-height: 34px; height: auto; font-size: 13px; padding: 4px 6px; }
+  html[dir=rtl] .side.side-open { left: auto; right: 0; }
+  #blockbar button, #selbar > button { padding-inline: 6px; white-space: normal; }
+
+  #paper :is(.en, .zh, .blk-heading :is(h2,h3)) { text-align: start; }
+  #settings .order-line, #settings .order-line .seg { flex-wrap: wrap; }
+  #settings.menu .seg button { padding-inline: 6px; }
+  #settings.menu .order-line > span { white-space: normal; }
+  .dialog, .dialog.wide { padding-inline: clamp(12px, 4vw, 24px); }
+  .list-head { padding-inline: 14px; gap: 6px; }
+  .list-head h1 { font-size: 1.05rem; }
+  .imp-opts { gap: 6px; }
+  #afterSeg, #scopeSeg { max-width: 100%; }
+  #afterSeg button, #scopeSeg button { flex: 1 1 auto; padding-inline: 7px; }
+}
+@media (max-width: 520px) {
+  .topbar:has(#importBtn) .search { order: 5; flex: 1 1 100%; margin-inline: 0; }
+  .topbar:has(#importBtn) .brand span { display: none; }
+  .topbar:has(#importBtn) .btn { padding-inline: 7px; }
+  .topbar:has(#importBtn) .grow { display: block; }
+}

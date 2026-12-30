@@ -10,11 +10,13 @@ import math
 import re
 from pathlib import Path
 
+from .page_scope import REFERENCE_HEADING
+
 AUTO_MAX = 4      # “自动”最多同时几段（手动最多 8 段）
 LANE_BATCHES = 2  # “自动”时每段大约几批：段数 = 总批数 / 2 向上取整（每批 2 页时每段 4 页），最多 AUTO_MAX
 
 _NOISE = re.compile(r"^\s*(\d{1,4}|[ivxl]{1,5}|(?i:page \d+.*|arxiv:.*))\s*$")  # i18n-ok 页码、arXiv 水印这类
-_HEADING = re.compile(r"^\s*((\d+(\.\d+)*\.?|[A-Z]\.?)\s+[A-Z][a-z]|\[\d+\]\s|(?i:appendix|references|abstract|acknowledg)\b)")  # i18n-ok 章节标题、新的参考文献条目
+_HEADING = re.compile(r"^\s*((\d+(\.\d+)*\.?|[A-Z]\.?)\s+(?:[A-Z][a-z]|[^\x00-\x7f\W\d_])|\[\d+\]\s|(?i:appendix|references|abstract|acknowledg)\b)")  # i18n-ok 章节标题、新的参考文献条目
 
 
 def workers(setting, n_batches: int) -> int:
@@ -28,13 +30,20 @@ def workers(setting, n_batches: int) -> int:
     return max(1, min(AUTO_MAX, math.ceil(n_batches / LANE_BATCHES)))
 
 
-_WORD = re.compile(r"[A-Za-z]{2,}")
-_CAPTION = re.compile(r"^\s*(Table|Figure|Fig\.|Algorithm)\s*\d", re.I)  # i18n-ok
+_WORD = re.compile(r"[^\W\d_]{2,}")
+_CAPTION = re.compile(r"^\s*(Table|Figure|Fig\.|Algorithm|الجدول|جدول|الشكل|شكل|图|表|圖|図|그림|표)\s*\d", re.I)  # i18n-ok
 _FOOTNOTE = re.compile(r"^\s*([¹²³⁴⁵⁶⁷⁸⁹*†‡]|\d{1,2}\s*(https?|www\.)|\d{1,2}[A-Z][a-z])|https?://")
 
 
 def _body(line: str) -> bool:
-    return len(_WORD.findall(line)) >= 4 and not _FOOTNOTE.search(line)
+    if _FOOTNOTE.search(line):
+        return False
+    # A line of Chinese, Thai or Japanese may contain no spaces at all.
+    return len(_WORD.findall(line)) >= 4 or sum(c.isalpha() and not c.isascii() for c in line) >= 12
+
+
+def _heading(line: str) -> bool:
+    return len(line) < 80 and bool(_HEADING.match(line) or REFERENCE_HEADING.match(line))
 
 
 def _lines(root: Path, n: int) -> list[str]:
@@ -52,15 +61,15 @@ def seam_cost(root: Path, prev: int, nxt: int) -> float:
         return 0.0  # 中间隔着没要译的页，本来就接不上
     # 只看正文行：脚注、网址、表格里的数字、图表题注都不算（脚注末尾的句号骗不了人，页首先排的表格也不算开头）
     tail = [s for s in _lines(root, prev) if _body(s)]
-    head = [s for s in _lines(root, nxt) if (_HEADING.match(s) and len(s) < 80) or (_body(s) and not _CAPTION.match(s))]
+    head = [s for s in _lines(root, nxt) if _heading(s) or (_body(s) and not _CAPTION.match(s))]
     if not tail or not head:
         return 2.0
     first, last = head[0], tail[-1]
-    if first[:1].islower() or last.endswith(("-", ",")):
+    if first[:1].islower() or last.endswith(("-", ",", "،", "，", "、")):  # i18n-ok
         return 3.0
-    if _HEADING.match(first) and len(first) < 80:
+    if _heading(first):
         return 0.0
-    return 1.0 if last.endswith((".", "?", "!", ":")) else 2.0
+    return 1.0 if last.rstrip("”’»」』）)]").endswith(tuple(".?!:؟۔。？！：।॥።")) else 2.0  # i18n-ok
 
 
 def plan(pages: list[int], size: int, k: int, root: Path) -> list[list[int]]:

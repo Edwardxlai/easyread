@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 from easyread.engines import engines
-from easyread.translate import page_boundary, page_check, translate
+from easyread.translate import page_boundary, page_check, page_scope, translate
 from tests.translate.test_translate import make_ws
 
 PAGE2 = ("Install the filter cartridge before turning on the water supply. Rotate the housing clockwise until it locks, "
@@ -26,6 +26,83 @@ class MissingPagesTest(unittest.TestCase):
 
     def test_page_with_text_but_no_blocks_is_missing(self):
         self.assertEqual(page_check.missing_pages(self.ws, [1, 2], {"blocks": [block(1)]}), [2])
+
+    def test_missing_and_continued_pages_in_non_latin_scripts(self):
+        for sentence in ("يبدأ المؤقّت عندما يفتح القارئ الصفحة الثانية. ",
+                         "אנחנו חוזרים אל העמוד הראשון של הספר. ",
+                         "请先阅读这一整段正文，然后看下一个例子。", "पाठक दूसरी बार वही पृष्ठ पढ़ता है। "):
+            text = sentence * 8
+            (self.ws.root / "extract" / "page-002.txt").write_text(text,encoding="utf-8")
+            self.assertEqual(page_check.missing_pages(self.ws,[1,2],{"blocks":[block(1)]}),[2])
+            self.assertEqual(page_check.missing_pages(self.ws,[1,2],{"blocks":[block(1,text)]}),[])
+            self.assertEqual(page_check.stale_done(self.ws,{"blocks":[block(1)], "translation":{"done_pages":[1,2]}}),[2])
+
+    def test_multiline_original_is_not_requested_twice_or_replaced_by_translation(self):
+        text = "يبدأ المؤقّت عندما يفتح القارئ الصفحة الثانية. ويتوقّف عندما يعثر القارئ على الجملة نفسها مجددًا. " * 3
+        (self.ws.root / "extract/page-002.txt").write_text(text, encoding="utf-8")
+        wrapped = text.replace(" ", "\n")
+        present = {"blocks": [block(1, "previous\n" + wrapped)], "translation": {"done_pages": [1, 2]}}
+        self.assertEqual(page_check.missing_pages(self.ws, [1, 2], present), [])
+        self.assertEqual(page_check.stale_done(self.ws, present), [])
+        present["blocks"] = [dict(block(1), zh=text)]
+        self.assertEqual(page_check.missing_pages(self.ws, [1, 2], present), [2])
+
+    def test_correct_only_a_unique_whole_page_and_an_attested_title(self):
+        title = "كيف تعود إلى موضعك في الصفحة؟"
+        first = self.ws.root / "extract/page-001.txt"
+        first.write_text(title + "\n" + "الصفحة الأولى. " * 20, encoding="utf-8")
+        self.ws.update("paper", lambda p: p["meta"].update(title_en=title))
+        data = {"meta": {"title_en": "Finding your place on the page"},
+                "blocks": [block(1), dict(block(1, PAGE2.replace(" ", "\n")), id="p1-2")]}
+        page_check.anchor_source(self.ws, [1, 2], data)
+        self.assertEqual(data["meta"]["title_en"], title)
+        self.assertEqual([b["page"] for b in data["blocks"]], [1, 2])
+        data["blocks"][1]["page"] = 1
+        first.write_text(PAGE2, encoding="utf-8")
+        page_check.anchor_source(self.ws, [1, 2], data)
+        self.assertEqual(data["blocks"][1]["page"], 1)
+        first.write_text("First", encoding="utf-8")
+        data["blocks"][1]["en"] = "from page one. " + PAGE2
+        page_check.anchor_source(self.ws, [1, 2], data)
+        self.assertEqual(data["blocks"][1]["page"], 1)
+
+    def test_discard_only_an_attested_model_echo_not_genuine_repetition(self):
+        first = self.ws.root / "extract/page-001.txt"
+        tail = "يبدأ المؤقّت عندما يفتح القارئ الصفحة الثانية. ويتوقّف عندما يعثر القارئ على الجملة نفسها مجددًا."
+        intro = "الوقت والموضع\n"
+        first.write_text(intro + tail, encoding="utf-8")
+        full = dict(block(1, intro + tail), zh="时间与位置\n计时开始。")
+        echo = dict(block(1, tail), zh="计时开始。", id="p1-2")
+        data = {"blocks": [full, echo, block(2, PAGE2)]}
+        page_check.anchor_source(self.ws, [1], data)
+        self.assertEqual(data["blocks"], [full])
+        # The provider can also mislabel the next page as the current one,
+        # and vary a single word in its second translation of the same tail.
+        translated = "نقرأ النص مرة أخرى ونقارن بين الجملتين ونعود إلى الموضع الذي بدأنا عنده. " * 2
+        whole = dict(full, zh="عنوان\n" + translated)
+        again = dict(echo, zh=translated.replace("الجملتين", "النصين", 1))
+        data = {"blocks": [whole, again, dict(block(1, PAGE2), id="p1-3")]}
+        page_check.anchor_source(self.ws, [1], data)
+        self.assertEqual(data["blocks"], [whole])
+        for different in (dict(echo, zh="单独的译文"), dict(echo, role="footnote")):
+            data = {"blocks": [full, different]}
+            page_check.anchor_source(self.ws, [1], data)
+            self.assertEqual(data["blocks"], [full, different])
+        first.write_text(intro + tail + "\n" + tail, encoding="utf-8")
+        repeated = dict(full, en=intro + tail + "\n" + tail)
+        data = {"blocks": [repeated, echo]}
+        page_check.anchor_source(self.ws, [1], data)
+        self.assertEqual(data["blocks"], [repeated, echo])
+
+    def test_reference_heading_must_be_a_whole_line(self):
+        path = self.ws.root / "extract" / "page-002.txt"
+        for title in ["٢. قائمة المراجع","المصادر والمراجع","מקורות","संदर्भ सूची","Références bibliographiques",
+                      "Literaturverzeichnis","参考文献","參考文獻","참고 문헌","Библиография","Kaynakça","Tài liệu tham khảo"]:
+            with self.subTest(title=title):
+                path.write_text("Body\n"+title+"\n[1] Smith",encoding="utf-8")
+                self.assertEqual(page_scope.references_page(self.ws),2)
+                path.write_text("Body\n"+title+" 22\n[1] Smith",encoding="utf-8")
+                self.assertIsNone(page_scope.references_page(self.ws))
 
     def test_continuation_or_wrong_page_number_is_not_missing(self):
         # 上一页那段接着写到这页，或者模型把块标成了第 1 页：原文在块里能找到

@@ -1,7 +1,15 @@
 const path = require('node:path');
+const { tabShortcut } = require('./desktop-tabs.cjs');
 const archive = require('./interactive-archive.cjs');
 const { createHash } = require('node:crypto');
 const { webUrl, isolateSession } = require('./interactive-network.cjs');
+const catalog = require('../easyread/web/languages.json');
+
+function textLanguage(paper) {
+  const id = paper.meta?.target || "zh";
+  if (typeof id !== "string" || !Object.hasOwn(catalog.languages, id)) return null;
+  return {lang: id === "zh" ? "zh-CN" : id, dir: catalog.rtl.includes(id) ? "rtl" : "ltr"};
+}
 
 function translations(paper) {
   const pairs = [];
@@ -108,7 +116,7 @@ function register({ app, ipcMain, WebContentsView, session, trustedWindow, backe
     if (!entry.ready || !entry.contents || entry.contents.isDestroyed()) return;
     const current = webUrl(entry.contents.getURL());
     if (!current || current.origin !== entry.url.origin || current.pathname !== entry.url.pathname) return;
-    entry.contents.send('easyread:interactive-text', entry.pairs, entry.supplemental, entry.runs);
+    entry.contents.send('easyread:interactive-text', entry.pairs, entry.supplemental, entry.runs, entry.language);
     entry.contents.send('easyread:interactive-language', entry.translated);
   }
 
@@ -122,6 +130,7 @@ function register({ app, ipcMain, WebContentsView, session, trustedWindow, backe
         const result = await backendJson(`${entry.api}/part/paper`);
         entry.pairs = translations(result.data || {});
         entry.runs = selectionRuns(result.data || {});
+        entry.language = textLanguage(result.data || {});
         entry.supplemental = Object.keys(result.data?.web_visible?.[result.data?.meta?.target || 'zh'] || {});
         entry.paperVersion = result.version;
         apply(entry);
@@ -156,6 +165,7 @@ function register({ app, ipcMain, WebContentsView, session, trustedWindow, backe
       entry.url = url;
       entry.pairs = translations(paper);
       entry.runs = selectionRuns(paper);
+      entry.language = textLanguage(paper);
       entry.supplemental = Object.keys(paper.web_visible?.[paper.meta?.target || 'zh'] || {});
       entry.paperVersion = version;
       // 按站点来源隔离浏览器缓存，重启后仍可复用。
@@ -185,7 +195,7 @@ function register({ app, ipcMain, WebContentsView, session, trustedWindow, backe
         guestSessions.set(url.origin, guest);
       }
       if (!guest.getPreloadScripts().some(s => s.filePath === path.join(__dirname,'interactive-labels.cjs'))) {
-        for (const file of ['interactive-canvas.cjs','interactive-labels.cjs']) guest.registerPreloadScript({type:'frame',filePath:path.join(__dirname,file)});
+        for (const file of ['interactive-canvas.cjs','interactive-language.cjs','interactive-labels.cjs']) guest.registerPreloadScript({type:'frame',filePath:path.join(__dirname,file)});
       }
       const view = new WebContentsView({ webPreferences: { session: guest, contextIsolation: true,
         nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'interactive-page.js') } });
@@ -264,9 +274,10 @@ function register({ app, ipcMain, WebContentsView, session, trustedWindow, backe
             return;
           }
         }
-        if (!(input.control || input.meta) || !['Tab', 'w', 'W'].includes(input.key)) return;
+        const key = tabShortcut(input);
+        if (!key) return;
         event.preventDefault();
-        window.webContents.send('easyread:interactive-shortcut', { key: input.key, ctrlKey: true, shiftKey: input.shift });
+        window.webContents.send('easyread:interactive-shortcut', { key, ctrlKey: true, shiftKey: input.shift });
       });
       entry.timer = setInterval(() => { if (entry.visible) void refresh(entry); }, 2300);
       void refresh(entry);
@@ -343,4 +354,4 @@ function register({ app, ipcMain, WebContentsView, session, trustedWindow, backe
   });
 }
 
-module.exports = { register, translations, fitBounds };
+module.exports = { register, translations, fitBounds, textLanguage };

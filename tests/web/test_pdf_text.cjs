@@ -85,6 +85,20 @@ test("character coordinates retain a line break between separate PDF text lines"
   assert.equal(r.root.firstChild.firstChild.children.map(node => node.textContent).join(""), "A\nB");
 });
 
+test("Arabic descenders, elevated vowels and Persian joiners are not new lines", async () => {
+  const r = reader({ chars: [
+    ["ف", .5,.070,.51,.079], ["ي", .49,.077,.5,.085], [" ",0,0,0,0],
+    ["ق", .47,.070,.48,.079], ["َ", .47,.068,.48,.069], ["ر",.46,.075,.47,.083],
+    [" ",0,0,0,0], ["ی",.44,.077,.45,.083], ["\u200c",0,0,0,0], ["خ",.42,.071,.43,.079],
+  ] });
+  await r.visible(true);
+  const children = r.root.firstChild.firstChild.children;
+  assert.equal(children.map(node=>node.textContent).join(""), "في قَر ی\u200cخ");
+  assert.equal(children[3].textContent,"قَ");
+  assert.equal(children[7].textContent,"\u200c");
+  assert.equal(children[7].tag,"text");
+});
+
 test("synthetic zero-width PDF spaces and newlines remain text without creating extra line breaks", async () => {
   const r = reader({ chars: [
     ["Hello", .1, .1, .3, .2], [" ", 0, 0, 0, 0],

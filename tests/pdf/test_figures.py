@@ -141,7 +141,12 @@ class FigureTest(unittest.TestCase):
         b = self.figure()
         b["caption_zh"] = "done"
         self.assertEqual(prompts_en.todo([b]), {"fig1#image": "Accuracy"})
-        self.assertIn("image_zh", prompts.rules("ja"))
+        self.assertIn("image_zh", prompts.rules("zh"))
+        self.assertIn("image_ja", prompts.rules("ja"))
+        from easyread.translate import model_fields
+        translated = model_fields.decode({"blocks": [dict(b, image_ja="精度")]}, "ja")
+        self.assertEqual(translated["blocks"][0]["image_zh"], "精度")
+        self.assertFalse(prompts_en.todo(translated["blocks"]))
 
     def auto_figure(self):
         ws = Workspace(self.root)

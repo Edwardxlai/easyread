@@ -36,6 +36,17 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(segments.plan([1, 2, 3, 4], 2, 1, self.ws.root), [[1, 2, 3, 4]])
         self.assertEqual(segments.plan([], 2, 4, self.ws.root), [])
 
+    def test_bidi_and_no_space_paragraph_boundaries(self):
+        for line, tail in [("هل تتغيّر القِراءة على الشاشة", "؟"),
+                           ("बच्चे अपनी किताब फिर से पढ़ते हैं", "।"),
+                           ("读者在第二页又找到了同一句话", "。")]:
+            write_pages(self.ws,{1:line+tail, 2:line+tail})
+            self.assertEqual(segments.seam_cost(self.ws.root,1,2),1)
+        write_pages(self.ws,{1:"في نهاية هذا القسم،",2:"هذه الجملة تتابع السطر السابق."})
+        self.assertEqual(segments.seam_cost(self.ws.root,1,2),3)
+        write_pages(self.ws,{1:"هنا ينتهي هذا القسم.",2:"المراجع"})
+        self.assertEqual(segments.seam_cost(self.ws.root,1,2),0)
+
     def test_slowest_lane_not_longer_than_needed(self):
         pages = list(range(1, 15))  # 7 批，4 段时最慢一段 2 批
         plan = segments.plan(pages, 2, 4, self.ws.root)

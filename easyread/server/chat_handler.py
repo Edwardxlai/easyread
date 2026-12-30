@@ -9,6 +9,7 @@ from ..app import config
 from ..app.i18n import tr
 from ..app.log import log
 from ..engines import engines, usage
+from ..translate import langs
 
 def handle(self, ws, body: dict):
     """流式回答：一行一个 JSON，{"t": 片段} … 最后 {"done": true, "id": …} 或 {"error": …}。"""
@@ -41,7 +42,7 @@ def handle(self, ws, body: dict):
     if template:
         user["answer_style_name"] = template["name"]
     past = (thread or {}).get("messages", [])
-    convo = [{"role": x["role"], "content": x["content"]} for x in past] + [{"role": "user", "content": text}]
+    convo = past + [{"role": "user", "content": text, "documents": user["documents"]}]
     scope = body.get("library_scope")
     if scope is not None:
         user["library_scope"] = scope
@@ -86,11 +87,11 @@ def handle(self, ws, body: dict):
                 sources = found["sources"]
                 missing = found["missing"]
                 send({"sources": sources, "missing": missing})
-                evidence = library_search.evidence_prompt(found)
+                language = langs.reply_code(ws.load("paper").get("meta"))
+                evidence = library_search.evidence_prompt(found, reader_language=language)
             prompt_text = chat.prompt(ws, convo, user["anchor"], user["quote"], ecfg["engine"], refs,
                                       answer_style=style, context_scope=body.get("context_scope", "paper"), evidence=evidence,
                                       custom_prompt=template["prompt"] if template else "")
-            prompt_text += documents.context((past + [user])[-chat.HISTORY:])
             if scope is not None and not sources and not (refs or attachments or user["documents"]):
                 pieces.append(tr("没有找到相关段落"))
                 send({"t": pieces[-1]})

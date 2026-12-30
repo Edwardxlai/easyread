@@ -22,11 +22,11 @@
       const item = choices.get(resolve(st.answerStyle));
       const button = '<button class="ch-pill ch-style' + (item.id === "standard" ? "" : " on") + '" data-c="style" data-style="' +
         PR.esc(item.id) + '"' + (st.streaming ? " disabled" : "") + ' aria-expanded="' + st.styleOpen + '" title="' +
-        PR.esc(PR.t("回答模板")) + '"><span>' + PR.esc(item.name) + '</span>' + PR.icon("chevron", "sm") + '</button>';
+        PR.esc(PR.t("回答模板")) + '"><span dir="auto">' + PR.esc(item.name) + '</span>' + PR.icon("chevron", "sm") + '</button>';
       if (!st.styleOpen) return button;
       return button + '<div class="ch-menu ch-style-menu">' + [...choices.values()].map(({ id, name }) => {
         const on = id === item.id;
-        return '<button data-c="style-pick" aria-pressed="' + on + '" data-s="' + PR.esc(id) + '"><span>' +
+        return '<button data-c="style-pick" aria-pressed="' + on + '" data-s="' + PR.esc(id) + '"><span dir="auto">' +
           PR.esc(name) + '</span>' + (on ? PR.icon("check", "sm") : "") + '</button>';
       }).join("") + '<hr><button data-c="manage-templates">' + PR.t("模板管理") + '</button></div>';
     },
@@ -46,12 +46,16 @@
         if (t.id === resolve(activeStyle)) status.push(PR.t("当前使用"));
         if (t.id === resolve(defaultStyle)) status.push(PR.t("新对话默认"));
         return '<li><button type="button" ' + (builtin ? "data-view" : "data-edit") + '="' + PR.esc(t.id) + '">' +
-          '<span>' + PR.esc(t.name) + '</span><small>' + status.join(" · ") + "</small>" + PR.icon("back", "sm") + "</button></li>";
+          '<span dir="auto">' + PR.esc(t.name) + '</span><small>' + status.join(" · ") + "</small>" + PR.icon("back", "sm") + "</button></li>";
       }
 
       function showList() {
         title.textContent = PR.t("模板管理");
         find("[data-builtins]").innerHTML = builtins.map(([key]) => row(choices.get(key), true)).join("");
+        PR.guideCaptions?.(dialog, [
+          ["[data-view=standard] > span", "target", 11], ["[data-view=ste100] > span", "target", 12],
+          ["[data-view=xray] > span", "target", 13],
+        ]);
         custom.innerHTML = [...choices.values()].filter(t => t.id.startsWith("custom-")).map(t => row(t, false)).join("");
         detail.hidden = back.hidden = true;
         form.hidden = true; overview.hidden = false; error.hidden = true;

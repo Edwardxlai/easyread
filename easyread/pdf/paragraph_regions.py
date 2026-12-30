@@ -7,12 +7,10 @@ intervening graphics free, even when PDF extraction interleaves the columns.
 from __future__ import annotations
 
 import re
-import unicodedata
 from difflib import SequenceMatcher
 
 
-def _norm(text: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKC", text).lower())
+from ..library.block_text import compact_text as _norm
 
 
 def matched_body_words(words: list[dict], paragraphs: list[str]) -> list[dict]:

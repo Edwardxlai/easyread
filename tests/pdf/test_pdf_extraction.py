@@ -54,6 +54,25 @@ endcmap CMapName currentdict /CMap defineresource pop end end''')
 
 
 class TextExtractionTest(unittest.TestCase):
+    def test_chat_attachment_does_not_include_hidden_pages_or_break_unicode(self):
+        from easyread.chat import documents
+        with tempfile.TemporaryDirectory() as d:
+            source = Path(d) / "tiled.pdf"
+            make_pdf(source, unicode_text=True)
+            text, partial = documents._pdf_text(source.read_bytes())
+            self.assertFalse(partial)
+            first, second = text.split("[2] ")
+            self.assertIn("FIRST PAGE UNIQUE", first)
+            self.assertNotIn("SECOND", first)
+            self.assertIn("😀", first)
+            self.assertIn("SECOND PAGE UNIQUE", second)
+            self.assertNotIn("FIRST", second)
+            with patch.object(documents, "MAX_CHARS", 14):
+                excerpt, partial = documents._pdf_text(source.read_bytes())
+                self.assertTrue(partial)
+                self.assertLessEqual(len(excerpt), 14)
+                self.assertNotIn("SECOND", excerpt)
+
     def test_shared_long_form_is_not_extracted_on_every_tile(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

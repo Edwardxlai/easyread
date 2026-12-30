@@ -12,6 +12,7 @@ from easyread.app import cli
 from easyread.library.library import Library
 from easyread.server.server import Handler
 from easyread.library.store import write_json_atomic
+from easyread.translate import langs
 from easyread.weblog import snapshot
 
 
@@ -26,6 +27,30 @@ class ImportRetryTest(unittest.TestCase):
         writer.write(self.pdf)
         self.lib = Library(self.root / "lib")
         self.ws, _ = self.lib.create_from_pdf(self.pdf.read_bytes(), self.pdf.name)
+
+    def test_explicit_language_is_available_before_initial_preparation_only(self):
+        handler = object.__new__(Handler)
+        languages_at_enqueue = []
+        def queued(ws, **_):
+            languages_at_enqueue.append(langs.source_code(ws, ws.load("paper")["meta"]))
+        handler.app = types.SimpleNamespace(jobs=types.SimpleNamespace(enqueue=queued))
+        handler._json = lambda code, obj: obj
+        handler._import_result(self.ws, True, False, "all", source_lang="pa-Arab")
+        self.assertEqual(languages_at_enqueue, ["pa-Arab"])
+        self.assertEqual(self.ws.load("item")["meta_override"]["source_lang"], "pa-Arab")
+        self.assertFalse(self.ws.load("paper")["meta"].get("source_lang"))
+        self.ws.patch_item({"source_lang": "sd"})
+        handler._import_result(self.ws, False, True, "all", source_lang="ar")
+        self.assertEqual(self.ws.load("item")["meta_override"]["source_lang"], "sd")
+        self.assertEqual(langs.source_code(self.ws, {}, {"source_lang": "ug"}), "ug")
+
+    def test_import_language_is_bounded_and_automatic_by_default(self):
+        self.assertEqual(langs.import_source(None), "")
+        self.assertEqual(langs.import_source(""), "")
+        self.assertEqual(langs.import_source("pa-PK"), "pa-Arab")
+        for bad in ("unlisted", True, 12, [], {}):
+            with self.assertRaises(ValueError):
+                langs.import_source(bad)
 
     def test_reimport_after_cli_prepare_failure_retries(self):
         args = argparse.Namespace(source=str(self.pdf), no_translate=True)

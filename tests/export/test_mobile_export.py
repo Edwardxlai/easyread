@@ -4,8 +4,9 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from easyread.export.build import build
+from easyread.export.build import _reading_view, build
 from easyread.library.store import Workspace, write_json_atomic
 
 
@@ -28,6 +29,21 @@ class MobileExportTest(unittest.TestCase):
     def data(self, page: Path) -> dict:
         html = page.read_text(encoding="utf-8")
         return html, json.loads(re.search(r'<script id="pr-data" type="application/json">(.*?)</script>', html, re.S).group(1))
+
+    def test_offline_view_exports_an_enum_without_other_preferences(self):
+        for settings, target in [
+            ({"mode": "bi", "biOrder": "original"}, "both-original"),
+            ({"mode": "bi", "biOrder": "invalid-value"}, "both-translation"),
+            ({"mode": "zh", "lead": "original"}, "original"),
+            ({"mode": "zh", "lead": "translation"}, "translation"),
+        ]:
+            with patch("easyread.export.build.prefs.load", return_value={
+                "reader": {**settings, "font": "private-test-font"}, "library": {"query": "private-query"}
+            }):
+                html = _reading_view()
+                self.assertIn(f'<meta name="easyread-reading-view" content="{target}">', html)
+                for private in ("private-test-font", "private-query", "invalid-value"):
+                    self.assertNotIn(private, html)
 
     def test_mobile_drops_translated_pages_keeps_notes(self):
         html, d = self.data(build(self.ws, mobile=True))

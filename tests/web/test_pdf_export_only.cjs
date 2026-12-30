@@ -59,19 +59,36 @@ test("PDF-only button opens a picker and starts only the translated PDF with the
   assert.equal(p.requests[1].url, "/api/p/paper/babeldoc");
   assert.equal(p.requests[1].options.body.model, "chosen-model");
   assert.equal(p.requests[1].options.body.output_dir, "/chosen-output");
+  assert.equal(p.requests[1].options.body.target, "ja");
   assert.equal(p.node("#fileInput").dataset.pdfOnly, undefined);
 });
 
 test("PDF-only uses an entered link without starting reader translation", async () => {
   const p = setup();
+  p.node("#impSource").value = "sd";
   p.node("#arxivRef").value = "https://example.org/paper.pdf";
   p.node("#importDlg").clickChild("#impPdfOnly"); await p.flush();
   assert.equal(p.node("#fileInput").clicks, 0);
   assert.equal(p.requests[0].url, "/api/import-url");
+  assert.equal(p.requests[0].options.body.source_lang, "sd");
   assert.equal(p.requests[0].options.body.translate, false);
   assert.equal(p.requests[0].options.body.read, false);
   assert.equal(p.requests[1].url, "/api/p/paper/babeldoc");
   assert.equal(p.node("#impPdfOnly").disabled, false);
+});
+
+test("the source language belongs to this import and cannot leak to a later upload", async () => {
+  const p = setup();
+  p.PR.lib.engine = "none";
+  p.node("#impSource").value = "pa-Arab";
+  p.node("#impPdfExport").checked = false;
+  p.selectFile(); await p.flush();
+  const first = new URL(p.requests[0].url, "http://localhost");
+  assert.equal(first.searchParams.get("source_lang"), "pa-Arab");
+  assert.equal(p.node("#importDlg").classList.contains("open"), false);
+  p.selectFile(); await p.flush();
+  const next = new URL(p.requests[1].url, "http://localhost");
+  assert.equal(next.searchParams.has("source_lang"), false);
 });
 
 test("cancelling the missing output folder leaves the import untouched", async () => {

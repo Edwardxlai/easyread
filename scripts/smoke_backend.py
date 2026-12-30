@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -37,6 +38,23 @@ def probe_pdf() -> bytes:
     return bytes(data)
 
 
+def check_languages(web: Path, url: str, post) -> None:
+    """Catch missing PyInstaller data files, including silent language fallbacks."""
+    catalog = json.loads((web / "languages.json").read_text(encoding="utf-8"))
+    for code in catalog["ui"]:
+        post("/api/prefs", {"ui": {"lang": code}})
+        with urllib.request.urlopen(url, timeout=10) as response:
+            page = response.read().decode("utf-8")
+        tag = "zh-CN" if code == "zh" else code
+        direction = "rtl" if code in catalog["rtl"] else "ltr"
+        assert f'<html lang="{tag}" dir="{direction}"' in page, code
+        if code != "zh":
+            labels = json.loads((web / "i18n" / f"{code}.json").read_text(encoding="utf-8"))
+            inline = re.search(r'<script id="pr-i18n" type="application/json">(.*?)</script>', page, re.S)
+            assert inline and json.loads(inline[1]) == labels, code
+    print(f'PASS: {len(catalog["ui"])} packaged UI languages and directions')
+
+
 def main():
     root = Path(__file__).resolve().parents[1]
     exe = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "build" / "backend" / ("easyread-backend.exe" if os.name == "nt" else "easyread-backend")
@@ -45,6 +63,7 @@ def main():
         pdf = home / "probe.pdf"
         pdf.write_bytes(probe_pdf())
         env = dict(os.environ, EASYREAD_HOME=str(home), EASYREAD_LIBRARY=str(home / "library"), PYTHONUTF8="1")
+        env.pop("EASYREAD_LANG", None)
         (home / "config.json").write_text(json.dumps({"engine": "none"}), encoding="utf-8")
         imported = subprocess.run([str(exe), "import", str(pdf), "--no-translate"], env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
         if imported.returncode:
@@ -62,7 +81,6 @@ def main():
         with output.open("w", encoding="utf-8") as log:
             proc = subprocess.Popen([str(exe), "serve", "--port", "0"], env=env, stdout=log, stderr=log)
             try:
-                import re
                 url = None
                 for _ in range(100):
                     if proc.poll() is not None:
@@ -87,10 +105,26 @@ def main():
                         assert data[:4] == b"RIFF" and data[8:12] == b"WEBP", data[:80]
                     if width < 1468:  # the 612 pt source was rendered at 2.4x
                         assert (ws / "pages" / f"w{width}" / "page-001.webp").is_file(), "resizing did not run"
+                with urllib.request.urlopen(f"{url}/api/library", timeout=10) as response:
+                    token = json.load(response)["token"]
+
+                def post(path, data):
+                    request = urllib.request.Request(url + path, json.dumps(data).encode(),
+                                                     {"X-Token": token, "Content-Type": "application/json"})
+                    with urllib.request.urlopen(request, timeout=10) as response:
+                        return json.load(response)
+
+                check_languages(root / "easyread" / "web", url, post)
+                # Use the same shutdown path as Electron. Allow file handles
+                # and the library marker to close before deleting the profile.
+                stopped = post("/api/shutdown", {})
+                status = proc.wait(timeout=12)
+                assert stopped["ok"] and status == 0, status
             finally:
-                if os.name == "nt":  # onefile 在 Windows 上是两层进程，只杀外层的话里层还占着 easyread.log，临时目录删不掉
+                if proc.poll() is None and os.name == "nt":
                     subprocess.run(["taskkill", "/pid", str(proc.pid), "/t", "/f"], capture_output=True)
-                proc.terminate()
+                if proc.poll() is None:
+                    proc.terminate()
                 try:
                     proc.wait(timeout=10)
                 except subprocess.TimeoutExpired:

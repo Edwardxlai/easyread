@@ -10,6 +10,7 @@ import os
 from threading import RLock
 from pathlib import Path
 
+from . import i18n, languages
 from ..chat.chat_models import DEFAULT_CHAT
 from ..engines.presets import PRESET_GROUPS, PRESETS  # noqa: F401
 from ..library.store import read_json, write_json_atomic
@@ -28,7 +29,8 @@ DEFAULTS = {
     "port": 8765,
     "engine": "claude",          # claude | codex | codebuddy | grok | agy | cursor（本机 CLI 无头）| openai（任意 OpenAI 兼容接口）| none
     "auto_translate": True,      # 导入后自动开始翻译
-    "target": os.environ.get("EASYREAD_TARGET") or "zh",  # 译文语言，见 langs.py；环境变量只改默认值，设置里选的仍然优先
+    "target": languages.resolve(os.environ.get("EASYREAD_TARGET")) or languages.resolve(
+        os.environ.get("EASYREAD_LANG") or i18n.system_locale()) or "en",
     "translation_instructions": "",
     "translation_prompt": None,
     "translate_figure_text": True,
@@ -79,12 +81,17 @@ def _saved() -> dict:
         raw["concurrency"] = 0
     elif raw.get("concurrency_v") != 2 and isinstance(raw.get("concurrency"), int) and raw["concurrency"] > 4:
         raw["concurrency"] = 4  # 以前的 6 是“同时 6 批”，现在是“同时 6 段”：升级时不替老用户开到 4 段以上
+    # Before system-language defaults, a config without a target meant Chinese.
+    # Keep that choice when saving an unrelated preference, too.
+    if "target" not in raw and CONFIG_PATH.is_file():
+        raw["target"] = languages.resolve(os.environ.get("EASYREAD_TARGET")) or "zh"
     raw["concurrency_v"] = 2
     return raw
 
 
 def load() -> dict:
     cfg = _merge(DEFAULTS, _saved())
+    cfg["target"] = languages.resolve(cfg.get("target")) or "zh"
     lib = os.environ.get("EASYREAD_LIBRARY") or os.environ.get("COREAD_LIBRARY")
     if lib:  # 测试或多库时临时指定文献库
         cfg["library_dir"] = lib

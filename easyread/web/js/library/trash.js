@@ -20,11 +20,17 @@
       (items.length ? '<div class="trash-list">' + rows + "</div>" : '<p class="hint">' + PR.t("回收站是空的。") + "</p>") +
       '<div class="actions">' + (items.length ? '<button class="btn danger" data-tr="empty">' + PR.t("清空回收站") + "</button>" : "") +
       '<span class="grow"></span><button class="btn" data-tr="close">' + PR.t("关闭") + "</button></div>";
+    PR.guideCaptions?.(dlg(), [["[data-tr=empty]", "share", 11], ["[data-tr=close]", "source", 8]]);
+    for (const row of dlg().querySelectorAll(".trash-row")) {
+      PR.guideCaptions?.(row, [["[data-tr=restore]", "share", 7], ["[data-tr=purge]", "share", 10]]);
+    }
   }
 
   async function act(action, name, at) {
-    if (action === "purge" && !(await PR.confirm({ title: PR.t("彻底删除这篇？"), body: PR.t("论文、译文、笔记都会删掉，不能恢复。"), ok: PR.t("彻底删除"), danger: true, at }))) return;
-    if (action === "empty" && !(await PR.confirm({ title: PR.t("清空回收站？"), body: PR.t("{n} 篇论文会被彻底删除，不能恢复。", { n: items.length }), ok: PR.t("清空"), danger: true, at }))) return;
+    const guideCaptions = [[".cf-body", "share", 12], ["[data-cf=no]", "share", 8],
+      ["[data-cf=ok]", "share", action === "empty" ? 11 : 10]];
+    if (action === "purge" && !(await PR.confirm({ title: PR.t("彻底删除这篇？"), body: PR.t("论文、译文、笔记都会删掉，不能恢复。"), ok: PR.t("彻底删除"), danger: true, at, guideCaptions }))) return;
+    if (action === "empty" && !(await PR.confirm({ title: PR.t("清空回收站？"), body: PR.t("{n} 篇论文会被彻底删除，不能恢复。", { n: items.length }), ok: PR.t("清空"), danger: true, at, guideCaptions }))) return;
     try {
       await PR.api("/api/trash", { method: "POST", body: { action, name } });
     } catch (e) { return PR.toast(PR.esc(e.message)); }

@@ -11,7 +11,9 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from easyread.chat import answer_styles, chat, chat_store
+from easyread.app import i18n, languages
+from easyread.chat import answer_styles, chat, chat_store, library_search, mark_requests, notehelp, prompt_text
+from easyread.translate import prompts
 from easyread.server.server import Handler
 from easyread.library.store import Workspace, write_json_atomic
 
@@ -40,6 +42,178 @@ class AnswerStyleTest(unittest.TestCase):
             self.assertIn("引用", selected)
             self.assertNotIn("A final limitation.", selected)
             self.assertIn("A final limitation.", chat.prompt(self.ws, messages, None, "", "openai", answer_style=style))
+
+    def test_all_builtin_answer_styles_follow_the_paper_across_ui_languages(self):
+        messages = [{"role": "user", "content": "Explain this equation"}]
+        for target, ui in (("ar", "en"), ("en", "ar"), ("zh-Hant", "fr"), ("id", "ja")):
+            meta = {"target": target, "title_en": "Test"}
+            self.ws.update("paper", lambda paper: paper.update(meta=meta))
+            with patch("easyread.app.i18n.lang", return_value=ui):
+                for style in answer_styles.VALUES:
+                    with self.subTest(target=target, ui=ui, style=style):
+                        preview = answer_styles.builtin_prompt(style, meta)
+                        self.assertNotEqual(preview, answer_styles.builtin_prompt(style, {}))
+                        for evidence in (None, "Related papers"):
+                            sent = chat.prompt(self.ws, messages, "b", "", "openai",
+                                               answer_style=style, evidence=evidence)
+                            self.assertIn(preview, sent)
+                            self.assertIn("Explain this equation", sent)
+
+    def test_custom_style_is_not_translated_or_replaced(self):
+        custom = "أجب باللغة الفرنسية. Keep the heading Résultats."
+        with patch.object(i18n, "lang", return_value="ar"):
+            sent = chat.prompt(self.ws, [], None, "", "openai", custom_prompt=custom)
+            self.assertIn(custom, sent)
+            self.assertNotIn(answer_styles.reply_instruction("ar"), sent)
+
+    def test_every_target_in_arabic_and_english_template_previews(self):
+        for ui in ("ar", "en"):
+            with patch.object(i18n, "lang", return_value=ui):
+                for code, (native, _, _) in languages.LANGUAGES.items():
+                    with self.subTest(ui=ui, code=code):
+                        self.assertIn(native, answer_styles.reply_instruction(code))
+                        for style in answer_styles.VALUES:
+                            preview = answer_styles.builtin_prompt(style, {"target": code})
+                            self.assertIn(native, preview)
+                            self.assertNotIn("{language}", preview)
+                            self.assertTrue(preview.startswith("أجب" if ui == "ar" else "Answer"))
+
+    def test_every_ui_has_its_own_complete_template_set(self):
+        for ui in languages.UI:
+            with self.subTest(ui=ui), patch.object(i18n, "lang", return_value=ui):
+                if ui != "zh":
+                    translated = answer_styles._TEMPLATES[ui]
+                    self.assertEqual(set(translated), {"language", *answer_styles.VALUES})
+                    self.assertEqual(translated["language"].count("{language}"), 1)
+                    if ui != "en":
+                        for field in translated:
+                            self.assertNotEqual(translated[field], answer_styles._TEMPLATES["en"][field])
+                previews = [answer_styles.builtin_prompt(style, {"target": "ar"}) for style in answer_styles.VALUES]
+                self.assertEqual(len(set(previews)), 3)
+                self.assertIn("ASD-STE100", previews[1])
+                for text in previews:
+                    self.assertIn("العربية", text)
+                    self.assertNotIn("{language}", text)
+
+    def test_target_language_instruction_follows_the_evidence_and_attachments(self):
+        self.ws.update("paper", lambda p: p.update(meta={"target": "ar", "title_en": "Trials"},
+            blocks=[{"id": "p1", "page": 1, "type": "para", "en": "Keep {language} and 24.",
+                     "zh": "شارك 24 قارئًا."}]))
+        docs = [{"name": "notes.txt", "text": "An example in English.", "truncated": True}]
+        query = [{"role": "user", "content": "How many?", "documents": docs}]
+        evidence = {"sources": [{"title": "Trial 2", "text": "24 readers"}], "missing": []}
+        scoped = library_search.evidence_prompt(evidence, reader_language="ar")
+        self.assertIn("المقتطفات", scoped)
+        self.assertNotIn("question's language", library_search.evidence_prompt(evidence, reader_language="ja"))
+        self.assertNotIn("question's language", scoped)
+        self.assertIn("question's language", library_search.evidence_prompt(evidence))
+        with patch.object(i18n, "lang", return_value="ar"):
+            for style in answer_styles.VALUES:
+                for sources in (None, scoped):
+                    sent = chat.prompt(self.ws, query, "p1", "24", "openai",
+                                       answer_style=style, evidence=sources)
+                    self.assertIn("Keep {language} and 24.", sent)
+                    self.assertIn("notes.txt (مقتطف)", sent)
+                    self.assertIn("An example in English.", sent)
+                    self.assertIn("How many?", sent)
+                    self.assertNotRegex(sent, r"[\u4e00-\u9fff]")
+                    self.assertTrue(sent.endswith(answer_styles.reply_instruction("ar")))
+            for mode in ("draft", "review", "revise"):
+                candidate = notehelp.prompt(self.ws, mode, "تفاصيل 24", "openai")
+                self.assertIn("تفاصيل 24", candidate)
+                self.assertNotRegex(candidate, r"[\u4e00-\u9fff]")
+                if mode == "revise":
+                    self.assertTrue(candidate.endswith("الملاحظة بعد التصحيح:"))
+                    self.assertIn("Keep {language} and 24.", candidate)
+                    self.assertNotIn("شارك 24 قارئًا.", candidate)
+                else:
+                    self.assertTrue(candidate.endswith(answer_styles.reply_instruction("ar")))
+            answer = prompts.answer(self.ws, {"anchor": "p1", "body": "كم شخصًا؟", "quote": "24"})
+            self.assertIn("كم شخصًا؟", answer)
+            self.assertTrue(answer.endswith(answer_styles.reply_instruction("ar")))
+
+    def test_local_numerals_are_explained_without_replacing_the_source(self):
+        arabic = "شارك ٤٨ قارئًا. الوقت ٠٩:١٥. النسبة ١٢٫٥٪."
+        self.ws.update("paper", lambda p: p.update(meta={"target": "en"},
+            blocks=[{"id": "a", "type": "para", "en": arabic}]))
+        note = notehelp.prompt(self.ws, "revise", "90 readers", "openai")
+        sent = chat.prompt(self.ws, [{"role": "user", "content": "At what time?"}], None, "", "openai")
+        for text in (note, sent):
+            self.assertIn(arabic, text)
+            self.assertIn("٤٨ = 48", text)
+            self.assertIn("٠٩:١٥ = 09:15", text)
+            self.assertIn("١٢٫٥ = 12٫5", text)
+        self.assertEqual(prompt_text.number_hint("Text 100 in 09:15", "ar"), "")
+        self.assertIn("३२ = 32", prompt_text.number_hint("पाठ ३२", "en"))
+        self.assertLessEqual(prompt_text.number_hint(" ".join(f"١{i}" for i in range(1000)), "ar").count("="), 24)
+
+    def test_the_prompt_does_not_treat_old_answers_or_link_examples_as_source_material(self):
+        self.ws.update("paper", lambda p: p.update(meta={"target": "ar"},
+            blocks=[{"id": "a", "type": "para", "en": "شارك ٤٨ قارئًا."}]))
+        turns = [{"role": "user", "content": "Participants?"},
+                 {"role": "assistant", "content": "Perhaps ٩١"},
+                 {"role": "user", "content": "Check the number."}]
+        sent = chat.prompt(self.ws, turns, None, "", "openai")
+        self.assertIn("Perhaps ٩١", sent)
+        self.assertIn("٤٨ = 48", sent)
+        self.assertNotIn("٩١ = 91", sent)
+        self.assertNotIn("#tab:3", sent)
+        self.assertNotIn("Jimenez-2024", sent)
+        self.assertIn("#tab:N", sent)
+
+    def test_one_heading_per_pen_and_no_repeat_of_deleted_or_unrelated_notes(self):
+        notes = {f"r{i}": {"anchor": "a", "color": "pink", "quote": f"red-{i}"} for i in range(3)}
+        notes["other"] = {"anchor": "a", "color": "blue", "quote": "blue-1"}
+        write_json_atomic(self.ws.root / "reader.json", {"notes": notes})
+        with patch.object(i18n, "lang", return_value="ar"):
+            sent = chat.prompt(self.ws, [{"role": "user", "content": "اربط ملاحظاتي بالأحمر"}],
+                               None, "", "openai")
+            self.assertEqual(sent.count("【أحمر】"), 1)
+            self.assertIn("red-2", sent)
+            self.assertNotIn("blue-1", sent)
+
+    def test_every_localized_pen_suggestion_attaches_only_its_actual_quote_and_body(self):
+        notes = {pen: {"anchor": "a", "color": pen, "quote": "excerpt-" + pen, "body": "entry-" + pen}
+                 for pen in chat.COLOR_NAMES}
+        notes["deleted"] = {"anchor": "a", "color": "pink", "quote": "removed", "body": "deleted-note", "deleted": True}
+        notes["uncolored"] = {"anchor": "b", "body": "uncolored-note"}
+        write_json_atomic(self.ws.root / "reader.json", {"notes": notes})
+        self.ws.update("paper", lambda paper: paper["meta"].update(target="ar"))
+        for ui in languages.UI:
+            with patch.object(i18n, "lang", return_value=ui):
+                for wanted, label in chat.COLOR_NAMES.items():
+                    with self.subTest(ui=ui, pen=wanted):
+                        ask = i18n.tr(mark_requests.SINGLE, color=i18n.tr(label))
+                        sent = chat.prompt(self.ws, [{"role": "user", "content": ask}], None, "", "openai")
+                        for pen in chat.COLOR_NAMES:
+                            self.assertEqual(("excerpt-" + pen) in sent, pen == wanted)
+                            self.assertEqual(("entry-" + pen) in sent, pen == wanted)
+                        self.assertNotIn("uncolored-note", sent)
+                        self.assertNotIn("deleted-note", sent)
+
+    def test_arabic_highlight_questions_attach_only_requested_marks(self):
+        write_json_atomic(self.ws.root / "reader.json", {"notes": {
+            "red": {"anchor": "a", "color": "pink", "quote": "أحمر", "body": "private-red"},
+            "blue": {"anchor": "b", "color": "blue", "quote": "أزرق", "body": "private-blue"},
+            "deleted": {"anchor": "b", "color": "pink", "quote": "removed", "body": "private-deleted-1", "deleted": True},
+            "uncolored": {"anchor": "b", "body": "private-without-color-1"},
+        }})
+        self.ws.update("paper", lambda paper: paper["meta"].update(target="ar"))
+        with patch("easyread.app.i18n.lang", return_value="en"):
+            for style in answer_styles.VALUES:
+                for question, red, blue in (
+                    ("هل تظهر هنا خطوط حمراء؟", False, False),
+                    ("اشرح المقاطع التي ظللتها بالأحمر", True, False),
+                    ("اربط المقاطع التي ميّزتها بلون أزرق", False, True),
+                    ("Compare my red and blue highlights", True, True),
+                ):
+                    with self.subTest(style=style, question=question):
+                        sent = chat.prompt(self.ws, [{"role": "user", "content": question}],
+                                           None, "", "openai", answer_style=style)
+                        self.assertEqual("private-red" in sent, red)
+                        self.assertEqual("private-blue" in sent, blue)
+                        self.assertNotIn("private-without-color-1", sent)
+                        self.assertNotIn("private-deleted-1", sent)
 
     def test_prompt_switches_language_without_losing_source_or_history(self):
         messages = [{"role": "assistant", "content": "Previous answer in English."}, {"role": "user", "content": "总结论文"}]

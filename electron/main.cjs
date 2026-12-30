@@ -31,8 +31,8 @@ function appDataDir() {
 app.setPath("userData", path.join(appDataDir(), "EasyRead"));
 startup.mark(app, "electron-entry");
 
-// 桌面版自己的几句报错跟系统语言走（界面语言由后端决定，见 easyread/app/i18n.py）
-const isZh = () => app.getLocale().toLowerCase().startsWith("zh");
+const uiLanguage = require("./languages.cjs");
+const t = (key, values) => uiLanguage.text(uiLanguage.localeFor(app), key, values);
 let backend;
 let mainWindow;
 let backendReady;
@@ -54,7 +54,7 @@ function backendCommand() {
   if (app.isPackaged) {
     const executable = packagedBackend();
     if (!fs.existsSync(executable)) {
-      throw new Error(isZh() ? `找不到打包后的 EasyRead 后端：${executable}` : `Bundled EasyRead backend not found: ${executable}`);
+      throw new Error(t("找不到打包后的 EasyRead 后端：{path}", {path:executable}));
     }
     return { command: executable, args: ["serve", "--port", "0"], cwd: os.homedir() };
   }
@@ -75,11 +75,11 @@ function startBackend() {
   if (backendReady) return backendReady;
   backendReady = (async () => {
   const launch = backendCommand();
-  const env = { ...process.env, PYTHONUTF8: "1", EASYREAD_SYSTEM_LANG: app.getLocale() };  // 后端按它决定界面语言
+  const env = { ...process.env, PYTHONUTF8: "1", EASYREAD_SYSTEM_LANG: process.env.EASYREAD_SYSTEM_LANG || app.getLocale() };  // 后端按它决定界面语言
   startup.mark(app, "shell-path-start");
   const shellPath = await startup.loginShellPath(process.platform);
   startup.mark(app, "shell-path-ready");
-  if (quitting) throw new Error(isZh() ? "启动已取消" : "Startup cancelled");
+  if (quitting) throw new Error(t("启动已取消"));
   const home = await dataDir.prepare(app, line => startup.mark(app, line));
   if (home) env.EASYREAD_HOME = home;
   if (shellPath) {
@@ -100,7 +100,7 @@ function startBackend() {
       fn(value);
     };
     const timer = setTimeout(() => {
-      finish(reject, new Error((isZh() ? "EasyRead 后端启动超时。" : "EasyRead backend timed out while starting. ") + output.slice(-500)));
+      finish(reject, new Error(t("EasyRead 后端启动超时。") + " " + output.slice(-500)));
       stopBackend();
     }, 30000);
 
@@ -121,7 +121,7 @@ function startBackend() {
     });
     backend.once("error", (error) => finish(reject, error));
     backend.once("exit", (code, signal) => {
-      if (!settled) finish(reject, new Error((isZh() ? `EasyRead 后端退出（code=${code}, signal=${signal}）。` : `EasyRead backend exited (code=${code}, signal=${signal}). `) + output.slice(-500)));
+      if (!settled) finish(reject, new Error((t("EasyRead 后端退出（code={code}, signal={signal}）。", {code,signal}) + " ") + output.slice(-500)));
       backend = undefined;
       backendReady = undefined;
       backendUrl = undefined;
@@ -149,7 +149,7 @@ function backendJson(endpoint, token) {
         } catch (error) { reject(error); }
       });
     });
-    req.setTimeout(8000, () => req.destroy(new Error(isZh() ? "后端关闭超时，请稍后重试" : "Backend shutdown timed out. Try again later.")));
+    req.setTimeout(8000, () => req.destroy(new Error(t("后端关闭超时，请稍后重试"))));
     req.on("error", reject);
     req.end(token ? "{}" : undefined);
   });
@@ -163,7 +163,7 @@ async function stopBackendGracefully() {
   // 后端清掉占用标记、关闭 HTTP 服务后才启动新进程。
   if (backend !== child) return;
   await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { child.removeListener("exit", exited); reject(new Error(isZh() ? "后端尚未退出，请稍后重试" : "The backend has not exited yet. Try again later.")); }, 8000);
+    const timer = setTimeout(() => { child.removeListener("exit", exited); reject(new Error(t("后端尚未退出，请稍后重试"))); }, 8000);
     function exited() { clearTimeout(timer); resolve(); }
     child.once("exit", exited);
   });
@@ -291,8 +291,8 @@ async function createWindow() {
     try {
       if (repeated) {
         const { response } = await dialog.showMessageBox(window, {
-          type: "warning", message: isZh() ? "阅读窗口再次退出" : "The reader stopped again",
-          buttons: isZh() ? ["回到文献库", "重新打开标签页"] : ["Open library", "Restore tabs"],
+          type: "warning", message: t("阅读窗口再次退出"),
+          buttons: [t("回到文献库"), t("重新打开标签页")],
           defaultId: 0, cancelId: 0,
         });
         if (response === 0) target = desktopTabs.shellUrl(backendUrl);
@@ -333,7 +333,7 @@ async function createWindow() {
   });
   mainWindow.on("closed", () => { mainWindow = undefined; });
   try {
-    await openingWindow.loadURL(startup.loadingUrl(isZh()));
+    await openingWindow.loadURL(startup.loadingUrl(uiLanguage.localeFor(app)));
     if (mainWindow !== openingWindow || quitting) return;
     if (state.maximized) openingWindow.maximize();
     openingWindow.show();
@@ -347,7 +347,7 @@ async function createWindow() {
   } catch (error) {
     if (mainWindow !== openingWindow || quitting) return;
     startup.mark(app, "startup-failed");
-    dialog.showErrorBox(isZh() ? "EasyRead 启动失败" : "EasyRead failed to start", error.message);
+    dialog.showErrorBox(t("EasyRead 启动失败"), error.message);
     app.quit();
   } finally {
     windowOpening = false;

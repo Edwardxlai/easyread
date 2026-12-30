@@ -17,7 +17,7 @@ class InstructionsTest(unittest.TestCase):
         self.addCleanup(language.stop)
 
     def test_editor_and_translation_share_localized_defaults_including_old_saved_default(self):
-        for language, wording in (("zh", "忠实"), ("en", "Be faithful"), ("zh-Hant", "忠實"), ("ko", "Be faithful")):
+        for language, wording in (("zh", "忠实"), ("en", "Be faithful"), ("zh-Hant", "忠實"), ("ko", "번역하세요"), ("ar", "ترجم إلى")):
             for target in ("zh", "zh-Hant", "en", "ja"):
                 for saved in (None, prompt_style.DEFAULT):
                     with self.subTest(language=language, target=target, saved=saved is not None), patch.object(i18n, "lang", return_value=language):

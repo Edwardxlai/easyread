@@ -66,6 +66,8 @@ class Library:
             "id": ws.id, "source_type": meta.get("source_type", "pdf"),
             "display_title": meta.get("display_title", ""),
             "title_zh": meta.get("title_zh", ""), "title_en": meta.get("title_en", ""), "short_zh": meta.get("short_zh", ""), "target": meta.get("target", ""),
+            "source_lang": meta.get("source_lang", ""),
+            "detected_source_lang": (paper.get("meta") or {}).get("source_lang", ""),
             "authors": meta.get("authors", ""), "affiliation": meta.get("affiliation", ""),
             "year": meta.get("year") or _year(meta.get("date", "")), "date": meta.get("date", ""),
             "venue": meta.get("venue", ""), "arxiv": meta.get("arxiv", ""), "url": _link(meta), "doi": meta.get("doi", ""),
@@ -299,7 +301,8 @@ def _pdf_title(path: Path) -> str:
     try:
         import pypdf
         t = (pypdf.PdfReader(str(path)).metadata or {}).get("/Title", "") or ""
-        return str(t).strip()
+        title = str(t).strip()
+        return "" if title.lower() == "about:blank" else title
     except Exception:  # noqa: BLE001
         return ""
 

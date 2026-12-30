@@ -10,11 +10,11 @@ import re
 from pathlib import Path
 
 from .segments import _HEADING, _lines
+from .page_scope import REFERENCE_HEADING
 
 HEAD_CHARS = 1800   # 论文开头：标题、作者、摘要
 PREV_CHARS = 5000   # 上一页全文太长时只留后面这些（离本批最近的部分）
 OUTLINE_MAX = 60    # 章节目录最多几条
-_REFS = re.compile(r"^\s*(\d+\.?\s*)?(references|bibliography)\s*$", re.I)  # i18n-ok
 _ENTRY = re.compile(r"[A-Z]\.\s*(,|and\b)|\bet al\.|\(\d{4}\)|\d{4}\.")  # 参考文献条目、正文句子里像作者、年份的写法
 
 
@@ -28,7 +28,7 @@ def outline(root: Path, upto: int) -> list[str]:
     out: list[str] = []
     for n in range(1, upto + 1):
         for s in _lines(root, n):
-            if len(s) < 80 and _REFS.match(s):
+            if len(s) < 80 and REFERENCE_HEADING.match(s):
                 return out[-OUTLINE_MAX:]
             if len(s) < 80 and _HEADING.match(s) and not s.startswith("[") and not _ENTRY.search(s):
                 out.append(f"{s}（第 {n} 页）")

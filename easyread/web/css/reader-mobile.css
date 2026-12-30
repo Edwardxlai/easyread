@@ -1,10 +1,11 @@
-/* 手机版（mobile.js）：顶栏只剩标题和 Aa，正文只剩论文本身 */
-body.mobile-read #bar > :not(.bar-titles):not(.grow):not([data-act="settings"]) { display: none !important; }
+/* 手机版（mobile.js）：顶栏保留标题、搜索和 Aa */
+body.mobile-read #bar > :not(.bar-titles):not(.grow):not([data-act="settings"]):not([data-act="find"]) { display: none !important; }
 body.mobile-read #bar .bar-titles { display: block !important; flex: 1; min-width: 0; overflow: hidden; padding-left: 6px; }
 body.mobile-read #bar .bar-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: none; font-size: 14px; color: var(--ink-2); }
 body.mobile-read #bar .bar-section { display: none; }
 body.mobile-read #bar > .grow { display: none; }
-body.mobile-read #bar [data-act="settings"] { flex: none; }
+body.mobile-read #bar :is([data-act="settings"], [data-act="find"]) { flex: none; }
+body.mobile-read .find-panel input { font-size: 16px; }
 body.mobile-read .paper-head .scope,
 body.mobile-read .pgmark,
 body.mobile-read .edited-dot,
@@ -31,7 +32,6 @@ body.mobile-read #settings .view-row-narrow { display: block !important; padding
 body.mobile-read #settings .view-row-narrow .view-seg { display: flex; width: 100%; box-sizing: border-box; }
 body.mobile-read #settings .view-row-narrow .view-seg > [data-view] { flex: 1; min-width: 0; padding: 0 6px; }
 body.mobile-read #settings .view-row-narrow [data-view="both"] { border-radius: 7px; padding-right: 6px; }
-body.mobile-read #toast button { white-space: nowrap; }
 /* 笔记默认展开；点段落右上角的数字收起（notes-open 在这里当“收起”用） */
 body.mobile-read .blk > .inline-notes { display: block; }
 body.mobile-read .blk.notes-open > .inline-notes { display: none; }

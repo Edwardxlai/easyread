@@ -23,7 +23,7 @@ from ..library.paperdata import add_discussion, fill_zh, merge_blocks, set_block
 from ..library.store import Workspace
 from .page_scope import references_page, scope_pages
 from .translator_checks import journal, save_checks as _save_checks
-from . import batch_repair, instructions, figure_images, footnotes, sentence_repair
+from . import batch_repair, instructions, figure_images, footnotes, model_fields, sentence_repair, target_check
 
 _merge_lock = threading.Lock()  # 并发翻译时，并入 paper.json 和重算原页定位一次只做一个
 
@@ -133,7 +133,7 @@ def _fill_batch(ws: Workspace, cfg: dict, batch: list[int], cancel, say, meter=N
         return
     marked, ends = sentences.mark_items(blocks, items)  # 英文先按句插好 ‖，译文照着插，记句子对齐
     text = engines.run(cfg, instructions.apply(prompts_en.fill(ws, batch, marked), cfg), ws.root, None, cancel, meter)
-    data = engines.parse_json(text)
+    data = model_fields.decode(engines.parse_json(text), cfg.get("target"))
     if not isinstance(data, dict) or not isinstance(data.get("zh"), dict):
         raise engines.EngineError(tr("模型输出的格式不对（缺 zh）"))
     with stage(meter, "validate"):
@@ -147,6 +147,7 @@ def _fill_batch(ws: Workspace, cfg: dict, batch: list[int], cancel, say, meter=N
         except engines.EngineError as e:
             journal(ws, tr("第 {pages} 页修正失败，保留原译：{err}", pages=batch, err=e))
     instructions.filter_figure_text(data, cfg)
+    target_check.blocks(cfg.get("target"), (b for b in blocks if b["id"] in items), data["zh"])
     with merge_lock(meter, _merge_lock):
         _unify_terms(ws, data, batch, {k: v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for k, v in items.items()})
         with stage(meter, "save"):
@@ -185,7 +186,10 @@ def _one_batch(ws: Workspace, cfg: dict, batch: list[int], total_pages: int, can
         failed.mkdir(parents=True, exist_ok=True)
         (failed / f"failed-{batch[0]:03d}-{uuid.uuid4().hex}.txt").write_text(text, encoding="utf-8")
         raise
+    if not read:
+        data = model_fields.decode(data, cfg.get("target"))
     data = _normalize(data, batch, _taken(ws, batch))
+    page_check.anchor_source(ws, batch, data)
     if listing_figures:
         present = {(b["page"], numbered_listings.figure_number(b.get("caption_en")) or str(b.get("num")))
                    for b in data["blocks"] if b["type"] == "figure" and b.get("caption_en")}
@@ -208,6 +212,8 @@ def _one_batch(ws: Workspace, cfg: dict, batch: list[int], total_pages: int, can
                 validate, normalize=lambda result: _normalize(result, batch, _taken(ws, batch)))
         except engines.EngineError as e:
             journal(ws, tr("第 {pages} 页修正失败，保留原译：{err}", pages=batch, err=e))
+    if not read:
+        target_check.blocks(cfg.get("target"), data["blocks"])
     with merge_lock(meter, _merge_lock):
         # 整页都是参考文献时只有 references，没有新块，也算译完；整批都是跨页续文、已经并进上一段时也不用重复输出
         if not data["blocks"] and not data.get("references") and not continuation.covered(ws, batch, read):
@@ -317,10 +323,9 @@ def translate_pages(ws: Workspace, cfg: dict, pages: list[int], cancel, report, 
     bad = netcheck.problem(cfg)
     if bad:
         raise engines.EngineError(bad)
-    if not read and not paper.get("meta", {}).get("target"):  # 第一次翻译时记下译文语言，之后改设置不影响这篇
-        old_zh = any(b.get("zh") or b.get("caption_zh") for b in paper.get("blocks", []))  # 1.3 以前译的都是中文
-        target = "zh" if old_zh else langs.of_paper(paper.get("meta"), cfg)
-        ws.update("paper", lambda p: p.setdefault("meta", {}).setdefault("target", target))
+    if not read:
+        # A saved paper target wins over later changes to the global default and style.
+        cfg = {**cfg, "target": langs.translation_target(ws, cfg)}
     journal(ws, (tr("只读原文（不翻译）") if read else "") + tr("开始：{pages} 页，{batches} 批，引擎 {engine}，并发 {workers}", pages=len(pages), batches=len(batches), engine=engines.engine_name(cfg.get("engine")), workers=workers))
 
     def label(batch):
@@ -332,7 +337,7 @@ def translate_pages(ws: Workspace, cfg: dict, pages: list[int], cancel, report, 
     def say(msg=None):
         with lock:
             active = sorted(state["active"])
-            text = msg or (verb + tr("、").join(label(b) for b in active) if active else verb)
+            text = msg or (verb + " · " + tr("、").join(label(b) for b in active) if active else verb)
             report(state["done"], len(pages), text)
 
     def work(batch):
@@ -480,8 +485,10 @@ def retranslate(ws: Workspace, cfg: dict, key: str, hint: str, cancel) -> None:
     cfg = {**cfg, "target": langs.of_paper(ws.load("paper").get("meta"))}
     prompt = instructions.apply(prompt, cfg)
     data = engines.parse_json(engines.run(engines.for_translation(cfg), prompt, ws.root, None, cancel))
+    data = model_fields.decode(data, cfg["target"])
     zh = (data or {}).get("zh", "").strip() if isinstance(data, dict) else ""
     if not zh:
         raise engines.EngineError(tr("模型没有给出新译文"))
+    target_check.check(cfg["target"], [zh])
     zh, sents = sentences.zh_sents(*en_ends, zh) if en_ends else (sentences.strip(zh), None)
     set_block_text(ws, key, zh, sents)

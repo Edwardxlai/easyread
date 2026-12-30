@@ -18,16 +18,17 @@ from collections.abc import Iterator
 from pathlib import Path
 from uuid import uuid4
 
-from . import answer_styles
+from . import answer_styles, documents, prompt_text
+from .mark_requests import COLOR_NAMES, wants_marks
 from ..engines import engines, netcheck, openai_api, usage
 from ..engines import chat_tools
 from ..app.i18n import tr
 from ..app.log import log
+from ..translate import langs
 from ..translate.prompts import _block_text, _glossary_items
 from ..library.store import Workspace
 
 HISTORY = 12  # 带上最近几轮对话
-COLOR_NAMES = {"yellow": "黄", "green": "绿", "blue": "蓝", "pink": "红"}  # i18n-ok
 MARKS_BUDGET = 9000  # 标记部分最多带多少字
 PAPER_BUDGET = 30000  # 各种问答方式都带上正文，长论文各段取节选，保留后面的结果和结论
 
@@ -43,30 +44,33 @@ def _source_text(block: dict) -> str:
     return text
 
 
-def _context(ws: Workspace, anchor: str | None, quote: str, refs: list[dict] | None = None) -> str:
-    paper = ws.load("paper")
-    meta = paper.get("meta", {})
+def _context(ws: Workspace, anchor: str | None, quote: str, refs: list[dict] | None = None,
+             *, paper: dict | None = None) -> str:
+    if paper is None:
+        paper = ws.load("paper")
+    meta = paper.get("meta") or {}
+    labels = prompt_text.for_reply(langs.reply_code(meta))
     blocks = paper.get("blocks", [])
-    lines = [f"论文：《{meta.get('title_zh') or ''}》{meta.get('title_en') or ''}，{meta.get('authors', '')[:200]}。"]  # i18n-ok
+    lines = [labels.paper.format(meta.get("title_zh") or "", meta.get("title_en") or "", meta.get("authors", "")[:200])]
     abstract = next((_block_text(b) for b in blocks if b.get("role") == "abstract"), "")
     if abstract:
-        lines.append("摘要：" + abstract[:1500])  # i18n-ok
+        lines.append(labels.abstract + abstract[:1500])
     idx = next((i for i, b in enumerate(blocks) if b.get("id") == anchor), None)
     if idx is not None:
         h = next((b for b in reversed(blocks[:idx + 1]) if b.get("type") == "heading"), None)
         if h:
-            lines.append(f"读者正在读的章节：{h.get('num', '')} {h.get('zh') or h.get('en', '')}")  # i18n-ok
+            lines.append(labels.section + f"{h.get('num', '')} {h.get('zh') or h.get('en', '')}")
         selected = {anchor, *(r.get("anchor") for r in refs or [])}
         near = [b for b in blocks[max(0, idx - 3): idx + 3] if b.get("id") not in selected]
         if near:
-            lines.append("附近的段落：\n" + "\n\n".join(f"[{b['id']}] {_block_text(b)[:1200]}" for b in near))  # i18n-ok
+            lines.append(labels.near + "\n" + "\n\n".join(f"[{b['id']}] {_block_text(b)[:1200]}" for b in near))
         focus = blocks[idx]
         source, translation = _source_text(focus), _block_text(focus)
-        lines.append(f"读者指着的段落 [{focus['id']}]：\n" + source)  # i18n-ok
+        lines.append(labels.focus.format(focus["id"]) + "\n" + source)
         if translation and translation != source:
-            lines.append("译文：" + translation)  # i18n-ok
+            lines.append(labels.translation + translation)
     if quote:
-        lines.append(f"读者选中的原话：「{quote}」")  # i18n-ok
+        lines.append(labels.selection.format(quote))
     extra = [r for r in (refs or []) if r.get("anchor") != anchor or (r.get("quote") or "") != quote]
     if extra:
         by_id = {b.get("id"): b for b in blocks}
@@ -74,30 +78,32 @@ def _context(ws: Workspace, anchor: str | None, quote: str, refs: list[dict] | N
         for r in extra[:12]:
             b = by_id.get(r.get("anchor")) or {}
             q = (r.get("quote") or "").strip()
-            parts.append(f"[{r.get('anchor')}] " + (f"读者选中：「{q[:800]}」\n  所在段落：" if q else "") + _source_text(b)[:1200])  # i18n-ok
-        lines.append("读者引用了这几处（问题可能是在问它们之间的关系）：\n" + "\n".join(parts))  # i18n-ok
+            prefix = labels.quote.format(q[:800]) + "\n  " + labels.passage if q else ""
+            parts.append(f"[{r.get('anchor')}] " + prefix + _source_text(b)[:1200])
+        lines.append(labels.refs + "\n" + "\n".join(parts))
     gl = _glossary_items(paper)
     if gl:
-        lines.append("术语表：" + "；".join(gl[:80]))  # i18n-ok
+        lines.append(labels.glossary + labels.term_separator.join(gl[:80]))
     return "\n\n".join(lines)
 
 
-def _paper_context(ws: Workspace) -> str:
-    """跨段或全文问题也能读到后面的结果；明确标出未提供的内容。"""
-    paper = ws.load("paper")
-    blocks = paper.get("blocks", [])
+def _paper_context(ws: Workspace, paper: dict | None = None) -> str:
+    """Keep both ends of each long passage and label incomplete evidence."""
+    if paper is None:
+        paper = ws.load("paper")
+    labels = prompt_text.for_reply(langs.reply_code(paper.get("meta")))
     parts = []
-    for b in blocks:
+    for b in paper.get("blocks", []):
         text = _source_text(b)
         if text:
-            page = f"第 {b['page']} 页" if b.get("page") else ""  # i18n-ok
+            page = labels.page.format(b["page"]) if b.get("page") else ""
             parts.append(f"[{b.get('id', '')}] {page}\n{text}")
     if not parts:
-        return "论文正文尚未提供；只能依据摘要、引用和当前段落回答。"  # i18n-ok
+        return labels.empty
     complete = sum(map(len, parts)) + 2 * (len(parts) - 1) <= PAPER_BUDGET
     if not complete:
         limit = max(0, PAPER_BUDGET // len(parts) - 2)
-        marker = "\n…（本段节选）…\n"  # i18n-ok
+        marker = "\n" + labels.omitted + "\n"
         clipped = []
         for part in parts:
             if len(part) > limit:
@@ -105,116 +111,117 @@ def _paper_context(ws: Workspace) -> str:
                 head = (room + 1) // 2
                 tail = room - head
                 part = (part[:head] + marker + (part[-tail:] if tail else "")) if room else part[:limit]
-            clipped.append(part)
+            if part:
+                clipped.append(part)
         parts = clipped
-    label = "当前已导入的正文" if complete else "正文节选（长文超出上下文预算，各段只保留部分内容）"  # i18n-ok
+    label = labels.complete if complete else labels.partial
     total = paper.get("meta", {}).get("page_count")
     done = paper.get("translation", {}).get("done_pages")
     if total and done is not None and len(set(done)) < total:
-        label += f"（只完成整理 {len(set(done))} / {total} 页）"  # i18n-ok
-    return label + "；没有提供的页面和省略部分不能视为已读：\n\n" + "\n\n".join(parts)  # i18n-ok
+        label += labels.prepared.format(len(set(done)), total)
+    return label + labels.missing + "\n\n" + "\n\n".join(parts)
 
 
-def _marks(ws: Workspace, colors: set[str] | None = None) -> str:
-    """读者的全部标记，按颜色分组；每处带上所在段落的译文（含 $TeX$），这样问“红色那些公式”也答得上。"""
-    paper = ws.load("paper")
-    blocks = {b.get("id"): b for b in paper.get("blocks", [])}
-    order = {b.get("id"): i for i, b in enumerate(paper.get("blocks", []))}
+def _pen_index(note: dict) -> int:
+    if not note.get("quote"):
+        return 4
+    return {"pink": 0, "yellow": 1, "green": 2, "blue": 3}.get(note.get("color"), 1)
+
+
+def _marks(ws: Workspace, paper: dict, labels, requested: bool, colors: set[str] | None) -> str:
+    """Use pen IDs to filter before attaching any quote or note body."""
     notes = [n for n in (ws.load("reader").get("notes") or {}).values() if not n.get("deleted")]
     if not notes:
         return ""
-    notes.sort(key=lambda n: order.get(n.get("anchor"), 1e9))
-    kinds = {"highlight": "划线", "note": "笔记", "question": "问题"}  # i18n-ok
-    groups: dict[str, list[str]] = {}
+    if not requested:
+        counts: dict[str, int] = {}
+        for n in notes:
+            pen = labels.pens[_pen_index(n)]
+            counts[pen] = counts.get(pen, 0) + 1
+        return labels.count.format(len(notes), ", ".join(f"{k} {v}" for k, v in counts.items()))
+    if colors:
+        notes = [n for n in notes if n.get("quote") and COLOR_NAMES.get(n.get("color") or "yellow") in colors]
+    if not notes:
+        return ""
+    blocks = {b.get("id"): b for b in paper.get("blocks", [])}
+    order = {k: i for i, k in enumerate(blocks)}
+    notes.sort(key=lambda n: (_pen_index(n), order.get(n.get("anchor"), len(order))))
+    kinds = {"highlight": labels.highlight, "note": labels.note, "question": labels.question}
+    parts = [labels.marks]
     shown: set[str] = set()
+    last_pen = None
+    used = 0
     for n in notes:
-        color = COLOR_NAMES.get(n.get("color") or "yellow", "黄") if n.get("quote") else "无颜色"  # i18n-ok
-        if colors and color not in colors:
-            continue
+        pen = labels.pens[_pen_index(n)]
         b = blocks.get(n.get("anchor")) or {}
-        line = f"- [{n.get('anchor')}] {kinds.get(n.get('kind'), '笔记')}"  # i18n-ok
+        line = f"- [{n.get('anchor')}] {kinds.get(n.get('kind'), labels.note)}"
         if n.get("quote"):
-            line += f"：「{n['quote']}」" + ("（英文原文）" if n.get("side") == "en" else "")  # i18n-ok 发给模型的上下文
+            line += ": " + n["quote"] + (labels.source if n.get("side") == "en" else "")
         if n.get("body"):
-            line += f"；读者写道：{n['body'][:300]}"  # i18n-ok
+            line += " " + labels.comment + n["body"][:300]
         if b and b.get("id") not in shown:
             shown.add(b["id"])
-            line += f"\n  所在段落：{_block_text(b)[:600]}"  # i18n-ok
-        groups.setdefault(color, []).append(line)
-    parts, used = [], 0
-    for color in ["红", "黄", "绿", "蓝", "无颜色"]:  # i18n-ok
-        for line in groups.get(color, []):
-            if used > MARKS_BUDGET:
-                break
-            if not parts or not parts[-1].startswith(f"【{color}"):  # i18n-ok 发给模型的上下文
-                parts.append(f"【{color}色】" if color != "无颜色" else "【没有颜色的笔记和问题】")  # i18n-ok
-            parts.append(line)
-            used += len(line)
-    return ("读者在译文上做的标记（按颜色分组，读者说“红的”“黄色那些”就是指这里；每处附所在段落译文，行内公式是 $TeX$）：\n"  # i18n-ok
-            + "\n".join(parts) + ("\n（标记太多，只列了一部分；Claude Code 可以 Read reader.json 看全部）" if used > MARKS_BUDGET else ""))  # i18n-ok
-
-
-MARK_WORDS = re.compile(r"标[红黄绿蓝记了过的出注]|划线|划过|划的|画线|高亮|涂|颜色|[红黄绿蓝][色的]|笔记|批注|标记|我的问题|highlight", re.I)  # i18n-ok
-
-
-def wants_marks(text: str) -> tuple[bool, set[str] | None]:
-    """问题里提到“标红的”“划线”“我的笔记”这类词，才把读者的标记带上；提到具体颜色就只带那几种。"""
-    if not MARK_WORDS.search(text or ""):
-        return False, None
-    colors = {c for c in "红黄绿蓝" if re.search(c + "[色的]|标" + c, text)}  # i18n-ok
-    return True, (colors | {"无颜色"} if colors and re.search(r"笔记|问题|批注", text) else colors or None)  # i18n-ok
-
-
-def _marks_summary(ws: Workspace) -> str:
-    notes = [n for n in (ws.load("reader").get("notes") or {}).values() if not n.get("deleted")]
-    if not notes:
-        return ""
-    counts: dict[str, int] = {}
-    for n in notes:
-        k = COLOR_NAMES.get(n.get("color") or "yellow", "黄") + "色" if n.get("quote") else "无颜色笔记"  # i18n-ok
-        counts[k] = counts.get(k, 0) + 1
-    return "读者在论文上做过 " + str(len(notes)) + " 处标记（" + "、".join(f"{k} {v}" for k, v in counts.items()) + "），这次问题没提到，就没附上。"  # i18n-ok
+            line += "\n  " + labels.passage + _block_text(b)[:600]
+        if pen != last_pen:
+            parts.append(f"【{pen}】")
+            last_pen = pen
+        parts.append(line[:MARKS_BUDGET - used])
+        used += len(line)
+        if used > MARKS_BUDGET:
+            parts.append(labels.marks_cut)
+            break
+    return "\n".join(parts)
 
 
 def prompt(ws: Workspace, messages: list[dict], anchor: str | None, quote: str, engine: str, refs: list[dict] | None = None,
            answer_style: str = answer_styles.DEFAULT, context_scope: str = "paper", evidence: str | None = None,
            custom_prompt: str = "") -> str:
     answer_style = answer_styles.parse(answer_style)
+    paper = ws.load("paper")
+    meta = paper.get("meta")
+    code = langs.reply_code(meta)
+    labels = prompt_text.for_reply(code)
     history = messages[-HISTORY:]
-    convo = "\n\n".join(("读者" if m["role"] == "user" else "你") + "：" + m["content"] for m in history[:-1])  # i18n-ok
+    convo = "\n\n".join((labels.reader if m["role"] == "user" else labels.assistant) + ": " + m["content"]
+                        for m in history[:-1])
     ask = history[-1]["content"] if history else ""
-    tool = ("需要看全文时，用 Read 工具读当前目录的 paper.json（blocks 里是译文和原文）；读者的全部标记在 reader.json 的 notes 里。\n"  # i18n-ok
-            if engine == "claude" else "")
-    if engine in engines.CLI_ENGINES and engine != "claude":
-        tool = "需要看全文或节选中省略的内容时，可以只读当前目录的 paper.json（blocks 里是译文和原文）；读者的全部标记在 reader.json 的 notes 里。\n"  # i18n-ok
     if custom_prompt:
-        style = "本次按读者设定的回答要求作答：\n" + custom_prompt + "\n\n"  # i18n-ok
+        style = labels.custom + "\n" + custom_prompt
     else:
-        meta = ws.load("paper").get("meta") if answer_style == answer_styles.DEFAULT else None
+        # Match the template preview for every built-in, even across UI switches.
         style = answer_styles.builtin_prompt(answer_style, meta)
+    parts = [labels.intro, style, labels.evidence]
+    sources = []
     if evidence is not None:
-        focus = _context(ws, anchor, quote, refs) if anchor or refs else ""
-        return "\n\n".join(filter(None, (style, evidence, focus, convo, ask)))
-    if context_scope not in ("paper", "selection"):
-        raise ValueError("Invalid paper context scope")
-    want, colors = wants_marks(ask)
-    marks = _marks(ws, colors) if want else _marks_summary(ws)
-    focused = context_scope == "selection" and (anchor or refs)
-    whole = "本轮参考引用段落及相邻内容。其余正文未附入。只依据已提供或已核对的材料回答。" if focused else _paper_context(ws)  # i18n-ok
-    return ("你在陪读者读一篇学术论文，回答他边读边冒出来的问题。\n" + style  # i18n-ok
-            + "区分“论文里写了什么”和“你的补充解释”，论文里没有的内容不要说成是论文说的。"  # i18n-ok
-            "当前段落和选中文字只是提问的重点，不限制可参考的论文范围；跨章节问题应结合已提供的正文，依据不足时明确说明。"  # i18n-ok
-            "行内公式只用 $TeX$，行间公式只用 $$TeX$$。"  # i18n-ok
-            r"不要用 \(\) 或 \[\]，不要把公式放进反引号或代码块。"  # i18n-ok
-            "行间公式的 $$ 单独占一行。公式内部可以换行，但不要在公式中插入空行；多行推导使用 aligned 环境。"  # i18n-ok
-            "保留完整的上下标、括号和单位。提到本文有编号的图、表、公式、章节、附录、算法、代码清单时写成链接，和论文正文一样：[表 3](#tab:3)、[图 2](#fig:2)、式 [(5)](#eq:5)、第 [2.1](#sec:2.1) 节、[附录 C](#sec:C)、[算法 1](#alg:1)、[代码清单 3](#lst:3)；"  # i18n-ok
-            "引用文献也和正文一样：编号式写 [13]，作者-年份式写 [Jimenez 等人（2024）](#cite:Jimenez-2024)，键照论文正文里的写。"  # i18n-ok
-            "其他位置说“第 4 页那段”，不要写 [p4-5] 这类内部编号。只输出回答本身，不要客套，不要重复问题。\n" + tool + "\n"  # i18n-ok
-            + _context(ws, anchor, quote, refs)
-            + ("\n\n" + whole if whole else "")
-            + ("\n\n" + marks if marks else "")
-            + (f"\n\n之前的对话：\n{convo}" if convo else "")  # i18n-ok
-            + f"\n\n读者现在问：{ask}")  # i18n-ok
+        # An explicit library scope only gets the retrieved passages. Do not
+        # append the current paper or the reader's private annotations.
+        sources.append(evidence)
+        if anchor or refs or quote:
+            sources.append(_context(ws, anchor, quote, refs, paper=paper))
+    else:
+        if context_scope not in ("paper", "selection"):
+            raise ValueError("Invalid paper context scope")
+        focused = context_scope == "selection" and (anchor or refs or quote)
+        parts.extend([labels.selected if focused else labels.scope, labels.format, labels.links])
+        if not focused and engine in engines.CLI_ENGINES:
+            parts.append(labels.read)
+        sources.append(_context(ws, anchor, quote, refs, paper=paper))
+        if not focused:
+            sources.append(_paper_context(ws, paper))
+        want, colors = wants_marks(ask, code)
+        sources.append(_marks(ws, paper, labels, want, colors))
+    parts.extend(sources)
+    if convo:
+        parts.append(labels.previous + "\n" + convo)
+    attachments = documents.context(history, language=code)
+    parts.append(attachments)
+    if not custom_prompt:
+        parts.append(prompt_text.number_hint("\n".join([*sources, attachments]), code))
+    parts.append(labels.now + ask)
+    if not custom_prompt:
+        parts.append(labels.once + " " + answer_styles.reply_instruction(code))
+    return "\n\n".join(filter(None, parts))
+
 
 
 # ---------- 流式输出 ----------

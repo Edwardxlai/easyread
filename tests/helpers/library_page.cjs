@@ -73,6 +73,8 @@ function page(url = "http://127.0.0.1:8765/", storage = new Map(), state = null,
     },
   };
   context.katex = require("../../easyread/web/vendor/katex/katex.min.js");
+  PR.catalog = require("../../easyread/web/languages.json");
+  vm.runInNewContext(source("common/languages.js"), context);
   vm.runInNewContext(source("common/markup.js"), context);
   vm.runInNewContext(source("common/library-nav.js"), context);
   const p = { PR, location, history, storage, node, listeners, windowEvents, requests,

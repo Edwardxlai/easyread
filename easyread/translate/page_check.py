@@ -7,17 +7,20 @@
 """
 from __future__ import annotations
 
-import json
 import re
+import unicodedata
 
 from ..library.store import Workspace
+from .page_scope import REFERENCE_HEADING
 
 MIN_LETTERS = 80   # 原页字母少于这个数（空白页、只有页码或一张图）不核对
 PROBE = 30         # 每个探针取多少个字母
 
 
 def _letters(text: str) -> str:
-    return re.sub(r"[^a-z]", "", text.lower())
+    # Missing-page probes should still work on a page without a single Latin
+    # word. Compare normalized letters only, never rewrite the saved source.
+    return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalpha())
 
 
 def _source(ws: Workspace, n: int) -> str:
@@ -33,13 +36,113 @@ def _found(page: str, have: str) -> bool:
     return any(page[i:i + PROBE] in have for i in spots)
 
 
-_REF_HEADING = re.compile(r"^\s*(?:references|bibliography)\s*$", re.I | re.M)
+def _original_letters(blocks: list[dict]) -> str:
+    # JSON escaping turns every line break into the letter n. Probe actual
+    # source text, without keys, translations, and serialized control codes.
+    text = []
+    for block in blocks:
+        for key in ("en", "caption_en", "image_en"):
+            if isinstance(block.get(key), str):
+                text.append(block[key])
+        for item in block.get("items") or []:
+            if isinstance(item, dict) and isinstance(item.get("en"), str):
+                text.append(item["en"])
+    return _letters("".join(text))
+
+
+def _remove_page_echoes(ws: Workspace, batch: list[int], rows: list[dict], checks) -> None:
+    """Small models sometimes return a whole page and then repeat its tail.
+
+    Require exact text in the PDF, and both versions in the preceding paragraph.
+    A genuine repeated passage, a note, a code block or an ambiguous crop stays.
+    """
+    def compact(text):
+        return "".join(text.split()) if isinstance(text, str) else ""
+
+    pages = {}
+
+    def source(n):
+        if n not in pages:
+            pages[n] = compact(_source(ws, n))
+        return pages[n]
+
+    anchored = {c.get("anchor") for c in checks if isinstance(c, dict) and isinstance(c.get("anchor"), str)}
+    def translated_twice(whole, part):
+        if part in whole:
+            return True
+        # One term may be rendered differently on the second pass. Only
+        # accept a long match with both ends present and similar length.
+        if len(part) < 2 * PROBE:
+            return False
+        edge = 20
+        start = whole.find(part[:edge])
+        if start < 0:
+            return False
+        end, margin = start + len(part), len(part) // 10
+        return part[-edge:] in whole[end-edge-margin:end+margin]
+
+    kept, full_pages = [], {}
+    for row in rows:
+        n = row.get("page")
+        original = compact(row.get("en"))
+        if (row.get("type") == "para" and not row.get("role") and len(original) >= MIN_LETTERS
+                and row.get("id") not in anchored):
+            if n in (batch[0] - 1, batch[-1] + 1) and original in source(n):
+                # Neighboring text was supplied only to resolve a continuation.
+                if all(source(p) and original not in source(p) for p in batch):
+                    continue
+            if n in full_pages:
+                full, translated = full_pages[n]
+                if full.count(original) == 1 and translated_twice(translated, compact(row.get("zh"))):
+                    continue
+                # Even with a bad page number, a second copy of the supplied
+                # preview must not become part of an already-complete page.
+                if (n == batch[-1] and original not in full and original in source(n + 1)
+                        and all(original not in source(p) for p in batch)):
+                    continue
+            if n in batch and original == source(n):
+                full_pages[n] = original, compact(row.get("zh"))
+        kept.append(row)
+    rows[:] = kept
+
+
+def anchor_source(ws: Workspace, batch: list[int], data: dict) -> None:
+    """Use an unambiguous PDF match over a model's page number or translated title."""
+    rows = data.get("blocks") or []
+    meta = data.get("meta") or {}
+    if 1 in batch and meta.get("title_en"):
+        original = ws.load("paper").get("meta", {}).get("title_en") or ""
+        known, candidate = _letters(original), _letters(meta["title_en"])
+        if len(known) >= 6 and known != candidate:
+            first = _letters(_source(ws, 1))
+            if known in first and candidate not in first:
+                meta["title_en"] = original
+    if len(rows) > 1:
+        _remove_page_echoes(ws, batch, rows, data.get("checks") or [])
+    if len(batch) < 2:
+        return
+    # A small model may put the entire next page in one paragraph on the
+    # preceding page. Require a full exact match, not a page-spanning excerpt.
+    occupied = {b.get("page") for b in rows}
+    if all(n in occupied for n in batch):
+        return
+    pages = {n: _letters(_source(ws, n)) for n in batch}
+    for block in rows:
+        if block.get("type") != "para":
+            continue
+        text = _letters(block.get("en") or "")
+        if len(text) < MIN_LETTERS:
+            continue
+        matches = [n for n, page in pages.items() if text in page]
+        if len(matches) == 1 and matches[0] not in occupied and pages[matches[0]] == text:
+            block["page"] = matches[0]
+            occupied.add(matches[0])
 
 
 def _bibliography(ws: Workspace, n: int) -> bool:
     """这页有参考文献条目（References 标题之后、或整页都是）：只有一个落在页底的标题不算。"""
     src = _source(ws, n)
-    head = _REF_HEADING.search(src)
+    head = REFERENCE_HEADING.search(src)
     return len(_letters(src[head.end():] if head else src)) >= MIN_LETTERS
 
 
@@ -125,7 +228,7 @@ def missing_pages(ws: Workspace, batch: list[int], data: dict) -> list[int]:
         return []
     if data.get("references") and not refs:
         return []  # 参考文献续页只给 references，没有块，也没法逐页对
-    have = _letters(json.dumps(blocks, ensure_ascii=False))
+    have = _original_letters(blocks)
     out = []
     for n in batch:
         if any(b.get("page") == n for b in blocks) or (refs and n >= min(refs)):
@@ -149,7 +252,7 @@ def stale_done(ws: Workspace, paper: dict) -> list[int]:
         if len(page) < MIN_LETTERS:
             continue
         if have is None:
-            have = _letters(json.dumps(blocks, ensure_ascii=False))
+            have = _original_letters(blocks)
         if not _found(page, have):
             out.append(n)
     return out

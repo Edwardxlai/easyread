@@ -145,6 +145,7 @@ select.input:not([multiple]):not([size]), .input.reading-font {
   background-repeat: no-repeat; background-position: right 12px center;
 }
 select.input:not([multiple]):not([size])::picker-icon { display: none; }
+html[dir=rtl] select.input:not([multiple]):not([size]), html[dir=rtl] .input.reading-font { background-position: left 12px center; }
 @media (forced-colors: active) {
   select.input:not([multiple]):not([size]) { appearance: auto; background-image: none; }
 }

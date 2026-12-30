@@ -14,6 +14,13 @@
   // Only EasyRead's own nodes are styled; the site's layout and assets stay intact.
   const FRAME_STYLE = `
     [data-easyread-run] { display:contents }
+    [data-easyread-line] { display:block; text-align:start; unicode-bidi:isolate; overflow-wrap:anywhere }
+    [data-easyread-line][hidden] { display:none!important }
+    [data-easyread-line] [data-easyread-side] { unicode-bidi:normal }
+    [data-easyread-side] { unicode-bidi:isolate; overflow-wrap:anywhere; text-align:start }
+    [data-easyread-side][dir=rtl] { letter-spacing:normal }
+    [data-easyread-document] :is(code,pre,.katex) { direction:ltr; unicode-bidi:isolate; text-align:start }
+    [data-easyread-editor] textarea { unicode-bidi:plaintext; text-align:start }
     [data-easyread-side][hidden] { display:none!important }
     [data-easyread-document] mark.hl { color:inherit; border:0; border-radius:2px; padding:.06em 0; cursor:pointer; background:#f8e6a1 }
     [data-easyread-document] mark.hl.c-green { background:#c8e3b5 }
@@ -38,7 +45,7 @@
   `;
 
   PR.webRect = function (el) {
-    if (!loaded || el?.ownerDocument !== doc()) return null;
+    if (!loaded || (el?.ownerDocument || el?.startContainer?.ownerDocument) !== doc()) return null;
     const r = el.getBoundingClientRect(), f = frame.getBoundingClientRect();
     return new DOMRect(f.left + r.left, f.top + r.top, r.width, r.height);
   };
@@ -75,9 +82,12 @@
   };
 
   PR.webContentWindow = () => nativeMode && loaded ? frame.contentWindow : null;
-  PR.webSearchGroups = () => !nativeMode || !loaded ? null : (S.paper.blocks || []).flatMap(b =>
-    ["zh", "en"].map(side => ({ roots: rootsFor(b.id, side), block: hosts.get(b.id), domId: "b-" + b.id }))
-      .filter(group => group.block && group.roots.length));
+  PR.webSearchGroups = () => !nativeMode || !loaded ? null : (S.paper.blocks || []).flatMap(b => {
+    const translated = b.zh || b.web_runs?.some(r => r.zh) || PR.editOf(b.id);
+    const sides = !translated ? ["en"] : PR.originalFirst() ? ["en","zh"] : ["zh","en"];
+    return sides.map(side => ({ roots: rootsFor(b.id, side), block: hosts.get(b.id), domId: "b-" + b.id }))
+      .filter(group => group.block && group.roots.length);
+  });
 
   PR.webReadSelection = function () {
     if (!nativeMode) return null;
@@ -111,7 +121,7 @@
         if (!el) continue;
         const zh = d.createElement("span"), en = d.createElement("span");
         zh.dataset.easyreadSide = "zh"; en.dataset.easyreadSide = "en";
-        zh.dataset.key = b.id; en.lang = "en";
+        zh.dataset.key = b.id;
         el.replaceChildren(zh, en);
         runs.set(r.id, { el, zh, en }); elements.push(el);
       }
@@ -123,7 +133,11 @@
         : elements[0].closest("p,li,figcaption,td,th,blockquote");
       if (semantic && elements.every(el => semantic.contains(el))) host = semantic;
       if (!host || host === d.body || host === d.documentElement) host = elements[0].parentElement;
-      if (host && !host.dataset.easyreadBlock) { host.dataset.easyreadBlock = b.id; hosts.set(b.id, host); }
+      if (host && !host.dataset.easyreadBlock) {
+        host.dataset.easyreadBlock = b.id;
+        hosts.set(b.id, host);
+        PR.groupWebRuns(host, elements.map(el => runs.get(el.dataset.easyreadRun)));
+      }
     }
     // Upgrade older saved snapshots as well: figures/code did not originally carry DOM ids.
     const hidden = el => Array.from((function* () { for (let p = el; p; p = p.parentElement) yield p; })()).some(p =>
@@ -149,12 +163,20 @@
       else { dirty = true; return; }
     }
     dirty = false; lastView = view; lastOrder = originalFirst;
-    doc().documentElement.lang = view === "original" ? "en" : (S.paper.meta.target || "zh-CN");
+    const meta = S.paper.meta, target = PR.languageId(meta.target) || "zh";
+    const sourceLang = PR.sourceLanguage(meta, meta.title_en);
+    // Keep the site's physical layout. Set direction only on the reading runs and semantic hosts.
+    doc().documentElement.lang = PR.htmlLang(originalFirst ? sourceLang : target);
     for (const b of S.paper.blocks || []) {
       const source = b.web_runs || [], edited = PR.editOf(b.id);
       const joined = source.map(r => r.zh ?? r.en).join("");
       const override = edited ? edited.zh : b.zh && b.zh !== joined ? b.zh : null;
       const translated = !!(edited || b.zh || source.some(r => r.zh));
+      const original = PR.sourceLanguage(meta, b.en || source.map(run => run.en).join(""), b) || sourceLang;
+      const host = hosts.get(b.id);
+      if (host?.matches("p,li,figcaption,td,th,blockquote,h1,h2,h3,h4,h5,h6")) {
+        PR.setTextLanguage(host, originalFirst || !translated ? original : target);
+      }
       for (const [i, run] of source.entries()) {
         const entry = runs.get(run.id);
         if (!entry) continue;
@@ -163,9 +185,19 @@
         // and marks may have been inserted into it since the last update.
         if (entry.zhValue !== value) { entry.zh.innerHTML = PR.webMathHtml(value); entry.zhValue = value; }
         if (entry.enValue !== run.en) { entry.en.innerHTML = PR.webMathHtml(run.en); entry.enValue = run.en; }
+        PR.setTextLanguage(entry.en, original, true);
+        PR.setTextLanguage(entry.zh, run.zh != null || override != null ? target : original);
         entry.zh.hidden = !translated || view === "original";
         entry.en.hidden = translated && view === "translation" && !hosts.get(b.id)?.classList.contains("show-en");
-        entry.en.style.display = view === "both" ? "block" : "contents";
+        if (entry.pair) {
+          if (i === 0) PR.orderWebLines(entry.pair, originalFirst, original, target, !entry.en.hidden, !entry.zh.hidden);
+          continue;
+        }
+        const paired = !entry.en.hidden && !entry.zh.hidden;
+        // With the original first, a trailing inline translation would inherit
+        // the parent's RTL alignment even though the translation itself is LTR.
+        entry.en.style.display = paired ? "block" : "contents";
+        entry.zh.style.display = paired ? "block" : "contents";
         const first = originalFirst ? entry.en : entry.zh;
         if (entry.el.firstChild !== first) entry.el.replaceChildren(first, originalFirst ? entry.zh : entry.en);
       }
@@ -243,8 +275,8 @@
     d.addEventListener("selectionchange", showSelection);
     d.addEventListener("keyup", e => { if (e.shiftKey) showSelection(); });
     d.addEventListener("keydown", e => {
-      if (e.target.closest("textarea,input,[contenteditable]")) return;
-      const forwarded = new KeyboardEvent("keydown", { key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, bubbles: true, cancelable: true });
+      if (e.target.closest("textarea,input,select,[contenteditable]")) return;
+      const forwarded = new KeyboardEvent("keydown", { key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, isComposing: e.isComposing, repeat: e.repeat, bubbles: true, cancelable: true });
       if (!frame.dispatchEvent(forwarded)) e.preventDefault();
     });
     d.addEventListener("click", e => {
@@ -331,12 +363,21 @@
   function syncLayout() {
     document.body.classList.toggle("web-native", nativeMode);
     frame.hidden = !nativeMode;
-    layout.querySelectorAll("[data-web-layout]").forEach(button => {
+    document.querySelectorAll("[data-web-layout]").forEach(button => {
       const active = (button.dataset.webLayout === "native") === nativeMode;
       button.classList.toggle("on", active);
       button.setAttribute("aria-pressed", String(active));
     });
   }
+  const layoutOptions = [["native", PR.t("网页排版")], ["reader", PR.t("EasyRead 风格")]];
+  PR.webLayoutSettings = () => !isWeb() ? "" :
+    '<div class="row web-view-narrow"><span>' + PR.t("阅读排版") + '</span><div class="seg">' +
+    layoutOptions.map(([value,label]) => {
+      const on = (value === "native") === nativeMode;
+      return '<button data-web-layout="' + value + '" aria-pressed="' + on + '" class="' +
+        (on ? "on" : "") + '">' + PR.esc(label) + "</button>";
+    }).join("") + "</div></div>";
+  PR.setWebLayout = value => setLayout(value);
   function setLayout(value) {
     const next = value === "native";
     if (next === nativeMode) { if (next) PR.enableInlineWeb?.(); return; }
@@ -369,7 +410,7 @@
       document.body.classList.add("web-article");
       nativeMode = (PR.prefs["web_layout_" + PR.pid] || PR.ls.get("easyread-web-layout-" + PR.pid, "native")) !== "reader";
       layout = PR.el("div", { class: "seg", id: "webLayoutToggle", role: "group", "aria-label": PR.t("阅读排版") });
-      for (const [value, label] of [["native", PR.t("网页排版")], ["reader", PR.t("EasyRead 风格")]]) {
+      for (const [value, label] of layoutOptions) {
         const button = PR.el("button", { "data-web-layout": value, text: label });
         button.onclick = () => setLayout(value);
         layout.append(button);
