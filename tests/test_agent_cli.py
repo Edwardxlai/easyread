@@ -60,7 +60,7 @@ class Sandbox(unittest.TestCase):
         save(self.settings, {'engine': 'none', 'openai': {'api_key': SECRET}})
         self.http = self.start(patch('urllib.request.urlopen', side_effect=AssertionError('unexpected HTTP')))
         self.fetch = self.start(patch('easyread.pdf.sources.fetch', side_effect=AssertionError('unexpected source')))
-        self.start(patch('easyread.pdf.sources.enrich', return_value={}))
+        self.enrich = self.start(patch('easyread.pdf.sources.enrich', return_value={}))
         self.render = self.start(patch('easyread.pdf.pdfwork.prepare', return_value=[{'n': 1}]))
         self.start(patch('easyread.engines.engines.run', side_effect=AssertionError('unexpected model')))
         self.translate = self.start(patch('easyread.translate.translate.translate_pages', return_value={}))
@@ -170,10 +170,40 @@ class Queries(Sandbox):
 
 
 class Imports(Sandbox):
+    def render_with_identifier(self, root):
+        (root / 'extract').mkdir()
+        (root / 'extract' / 'page-001.txt').write_text('arXiv:2301.12345v3', encoding='utf-8')
+        return [{'n': 1}]
+
+    def test_local_import_prepares_without_metadata_lookup(self):
+        self.render.side_effect = self.render_with_identifier
+        result = self.call('import', str(self.source))
+        self.assertEqual(self.call('status', result['id'])['pages'], [1])
+        self.enrich.assert_not_called()
+        self.fetch.assert_not_called()
+        self.http.assert_not_called()
+
+    def test_local_import_allows_explicit_metadata_lookup(self):
+        self.render.side_effect = self.render_with_identifier
+        self.enrich.return_value = {'authors': 'A. Author'}
+        result = self.call('import', str(self.source), '--lookup-metadata')
+        self.assertEqual(self.call('status', result['id'])['authors'], 'A. Author')
+        self.fetch.assert_not_called()
+
+    def test_local_import_checks_running_library_without_proxies_or_redirects(self):
+        save(self.info, {'url': URL})
+        location = dict(path=str(self.lib), library_status='idle', moving=False)
+        with patch('easyread.app.agent_batch.exchange', side_effect=[(302, location), (200, location)]):
+            self.call('import', str(self.source), error='OUTCOME_UNKNOWN')
+            self.assertTrue(self.call('import', str(self.source))['created'])
+        self.http.assert_not_called()
+
     def test_reject_unsafe_inputs(self):
         for source in ('https://example.org/a.pdf', 'https://arxiv.org/abs/2301.12345', 'folder/2301.12345'):
             self.call('import', source, error='INVALID_INPUT')
         self.call('import', '10.1234/missing.pdf', error='NOT_FOUND')
+        for source in ('10.1234/example', '2301.12345v3'):
+            self.call('import', source, '--lookup-metadata', error='INVALID_INPUT')
         self.fetch.assert_not_called()
         self.http.assert_not_called()
 
@@ -256,14 +286,19 @@ class Translation(Sandbox):
         self.http.side_effect = respond
 
     def test_unverified_library_stops_all_writes(self):
+        guard = self.call('read', PID, '--consistent')['guard']
+        summary = compact(dict(body='test', guards=[guard])).encode()
         for location in (dict(self.location, library_status='moving', moving=True),
                          dict(self.location, path=str(self.home)), TimeoutError(SECRET)):
             self.server({'ok': True}, location)
             before = snapshot(self.lib)
             self.call('import', '2401.12345', error='OUTCOME_UNKNOWN')
-            self.call('import', str(self.source), error='OUTCOME_UNKNOWN')
-            self.call('discuss', PID, stdin=b'{"body":"test"}', error='OUTCOME_UNKNOWN')
-            self.call('translate', PID, error='OUTCOME_UNKNOWN')
+            self.call('discuss', PID, '--action', 'summary', stdin=summary, error='OUTCOME_UNKNOWN')
+            reply = location if isinstance(location, Exception) else (200, location)
+            with patch('easyread.app.agent_batch.exchange', side_effect=[reply, reply]):
+                self.call('import', str(self.source), error='OUTCOME_UNKNOWN')
+                with self.assertRaises(self.agent.Failure):
+                    self.agent.dispatch(['translate', PID], [])
             self.fetch.assert_not_called()
             self.render.assert_not_called()
             self.translate.assert_not_called()

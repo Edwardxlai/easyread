@@ -59,6 +59,10 @@ EasyRead 运行时把地址写在数据目录的 `.server.json`（默认 `~/Easy
 
 - 基础读写与进度：`list`（分页列出 PDF）、`import SOURCE`（本地 `.pdf`、裸 DOI 或 arXiv 编号，仅准备原页）、`status ID [--progress]`（元数据、覆盖页、任务状态及可选的后台翻译阶段快照）、`read ID --part ...`（按范围分页/分片只读，支持 `--consistent --if-revision` 与 `--private`）、`translate ID`（单篇整篇翻译）和 `discuss ID [--action summary|reply|suggest] [--private]`（在论文写锁内基于已读版本追加讨论）。
 
+### 本地 PDF 导入
+
+`easyread agent import paper.pdf` 默认在本机渲染原页、提取文字，不访问外网。若发现后台记录，仍会直连本机回环地址核实同库和迁移状态。仅在用户明确允许外查时加 `--lookup-metadata`，准备原页时可用首页的 arXiv 编号或 DOI 向 arXiv 或 Semantic Scholar 查询元数据。已准备的论文重复导入不会触发查询。裸 DOI 或 arXiv 编号仍会联网下载，附加该开关会返回 `INVALID_INPUT`。
+
 ### 选页与批量翻译
 
 - `page_map=true`：`easyread agent page-map ID [--offset N] [--limit K] [--if-revision REV]` 只读已准备 PDF。返回 `id,page_count,references_page,revision,items,next_offset`。每项含从 1 开始的物理页 `page`、`text_state`（ok/empty/missing/unreadable/oversize）、`char_count`（未知为 null）、`head,tail,headings`。抽取文本限 1 MiB，首尾各至多 160 字，最多 4 条 80 字的标题线索。偏移从 0 起，默认 20 项，最多 50 项且紧凑 JSON 限 16000 码点。按返回的游标和整篇页图版本继续，直到 null。版本用于检测变化，不能用作讨论写入依据。

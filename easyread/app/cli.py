@@ -93,11 +93,11 @@ def import_source(library, source, *, link=False, local=None):
     return library.import_reference(source)
 
 
-def prepare_import(ws, fresh):
+def prepare_import(ws, fresh, *, lookup_metadata=True):
     if not fresh and ws.load("paper").get("meta", {}).get("pages"):
         return False
     from ..translate.translate import prepare
-    prepare(ws)
+    prepare(ws, lookup_metadata=lookup_metadata)
     return True
 
 
