@@ -34,7 +34,7 @@ description: "用 EasyRead 导入、翻译、阅读和总结 PDF，按目标选�
 | 4 BUSY | 停止提交，不取消、重译、代确认或切换到前台 |
 | 4 OUTCOME_UNKNOWN | 只在已有授权内核实，禁止重发 |
 | 5 UNSUPPORTED_DATA / INTERNAL | 报告数据、设置或执行问题，保留现场 |
-| 4 SERVER_UNAVAILABLE | 分类操作或选页提交缺少可用的同库后台，请用户启动对应的 EasyRead 后台，不自行启动或降级 |
+| 4 SERVER_UNAVAILABLE | 分类操作、选页提交或整篇翻译无法核实同库后台，请用户启动对应的 EasyRead 后台，不自行启动或降级 |
 
 只对明确 `retryable=true` 的临时读错误有限重试一次。写入中断、结果无法解析、超时或状态不明时，按下文在授权范围内核实，禁止自动重发。任何 `ok=true` 只表明该调用成功。
 
@@ -59,8 +59,8 @@ description: "用 EasyRead 导入、翻译、阅读和总结 PDF，按目标选�
 ## 判断翻译状态
 
 - 计算实际译页 `(done_pages − en_pages) ∩ pages`，原文整理页为 `en_pages ∩ pages`，未整理页为 `pages − 实际译页 − 原文整理页`。只有 pages 非空且全部覆盖、`boundary_pending` 为空、没有正文相关失败或不确定状态、没有活动任务时，才可称正文已译完。判断整篇有无失败时取 `failed_pages` 和 `boundary_failed` 的并集。`job_type=figure-images` 是译图任务，和正文分开报告。任务 done、命令退出 0、检查通过或已有块都不能单独证明译完。
-- 默认整篇流程仅在授权、页码明确、有缺译或待核对页界、无活动任务、无既往失败或不确定结果时执行一次 `easyread agent translate ID`。沿用现有翻译设置，可能产生费用并触发现有翻译后处理。此命令不指定页；选页只走下文的计划流程。不要替用户选择模型、重译、取消或确认。已有 queued、running、confirm 一律不提交。partial、error、cancelled、空页码、禁用引擎或无法判断时报告实际覆盖并停下该篇翻译。
-- `mode=foreground` 时等进程结束，前台没有后台 page_cap 保护，可能仅处理 `repair_pages` 的页界。保留本次返回的 `failed_pages`，与此前后台任务记录分列。`mode=queued` 仅代表已提交，返回的 `failed_pages=[]` 只表示提交时尚无本次结果，`repair_pages=null` 表示未在前台执行。前台进程正常结束或后台提交成功后，立即查一次状态（支持 `translation_progress=true` 时用 `easyread agent status ID --progress`，否则用 `easyread agent status ID`），不虚构任务 ID。
+- 默认整篇流程仅在授权、页码明确、有缺译且无待核对页界、无活动任务、无既往失败或不确定结果时执行一次 `easyread agent translate ID`。沿用现有翻译设置，可能产生费用并触发现有翻译后处理。此命令不指定页；选页只走下文的计划流程。不要替用户选择模型、重译、取消或确认。已有 queued、running、confirm 一律不提交。partial、error、cancelled、空页码、禁用引擎或无法判断时报告实际覆盖并停下该篇翻译。
+- 整篇与选页共用新增页上限。收到 `PAGE_CAP`、`PENDING_BOUNDARIES` 或 `PREVIOUS_FAILURE` 时停止，提示用户在 EasyRead 核实范围、跨页句或上次任务，不拆单重试。`mode=already_covered` 表示未提交，核实覆盖后再继续。`mode=foreground` 时等进程结束。保留本次返回的 `failed_pages`，与此前后台任务记录分列。`mode=queued` 仅代表已提交，返回的 `failed_pages=[]` 只表示提交时尚无本次结果，`repair_pages=null` 表示未在前台执行。前台进程正常结束或后台提交成功后，立即查一次状态（支持 `translation_progress=true` 时用 `easyread agent status ID --progress`，否则用 `easyread agent status ID`），不虚构任务 ID。
 - 后台按批保存译文。`running` 且实际译页为 0 只说明尚未看到已保存的译页，不能据此判定卡死、失败或模型未调用。页数已满但任务仍在运行时也要等它结束，不得据满页数继续下一篇。
 - 启用 `--progress` 后，仅引用当前响应的真实 `data.progress` 解释状态，不套用示例页码或编造原因。`data.progress` 为 `null`（或出现 `PROGRESS_UNAVAILABLE` 警告）时，直接使用同一响应的基础状态字段，不去读文件、`easyread status` 或 UI 接口。说明证据与未知项：`total_pages` 与 `translated_pages` 均为整篇口径，不把它们说成选页或重译本轮的完成量；`waiting_for_model=true` 表示存在尚未返回的受观测调用（可能包含引擎重试、限流或网络等待），不能证明服务商已接收、仍在生成或产生多少费用；`waiting_for_model=null` 表示存在未完整观测的步骤（如图像重绘）；`elapsed_seconds` 与 `seconds_since_progress` 仅表示距记录起点或最近已确认成果（保存译页或消除待核对页界）的秒数，不能证明服务仍存活或任务已卡死。
 - `progress` 仅用于解释，不替代完成或停止判定。继续以 `job_state`、`job_type`、实际译页集合、`failed_pages`、`boundary_failed`、`boundary_pending` 和前台返回结果为准。

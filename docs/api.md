@@ -61,6 +61,8 @@ EasyRead 运行时把地址写在数据目录的 `.server.json`（默认 `~/Easy
 
 ### 选页与批量翻译
 
+`easyread agent translate ID` 按单篇 `scope=all` 检查已准备 PDF。新增译页超限、上次正文任务失败或有待核对的跨页句时，分别返回 `PAGE_CAP`、`PREVIOUS_FAILURE`、`PENDING_BOUNDARIES`（退出 4），不提交。已全覆盖返回 `mode=already_covered`。有后台时通过下述选页接口提交固定页集（`queued`），只有缺少后台记录时才在前台执行同一页集（`foreground`）。后台不兼容或无法核实时返回 `SERVER_UNAVAILABLE`。
+
 - `page_map=true`：`easyread agent page-map ID [--offset N] [--limit K] [--if-revision REV]` 只读已准备 PDF。返回 `id,page_count,references_page,revision,items,next_offset`。每项含从 1 开始的物理页 `page`、`text_state`（ok/empty/missing/unreadable/oversize）、`char_count`（未知为 null）、`head,tail,headings`。抽取文本限 1 MiB，首尾各至多 160 字，最多 4 条 80 字的标题线索。偏移从 0 起，默认 20 项，最多 50 项且紧凑 JSON 限 16000 码点。按返回的游标和整篇页图版本继续，直到 null。版本用于检测变化，不能用作讨论写入依据。
 - `translation_batch=true`：先 `easyread agent translate-batch --dry-run`。stdin 是单个不超过 256 KiB 的 UTF-8 JSON 对象，例：`{"v":1,"max_new_pages":4,"items":[{"id":"0123456789ab","map_revision":"<页图返回的64位小写十六进制版本>","pages":[1,2,5,6]}]}`。1–50 个不同 ID，累计目标页和整批新增上限均为 1–5000。必须用严格递增的实际页码数组，或用 `"scope":"all"` / `"scope":"body"` 替换 `pages`。`body` 包含从第 2 页开始找到的首个独立参考文献标题所在页，找不到或前缀抽取不可靠则阻断。按内容筛选应显式列页。
 - 预检不联网、不写入。检查 `ready,revision,max_new_pages,new_pages_total,reason,items`；统计未知为 null。逐项含 `id,state,reason,figure_failure` 和闭区间数组 `target_pages,already_translated_pages,new_pages,excluded_pages,pending_boundaries,other_pending_boundaries`（例如 `[[1,2],[5,5]]`）。状态为 `ready`、`already_covered` 或 `blocked`。单项原因可为 `BUSY`、`PREVIOUS_FAILURE`、`UNMARKED_BLOCKS`、`ENGINE_UNAVAILABLE`、`BODY_UNRESOLVED`、`PENDING_BOUNDARIES` 或 `PAGE_CAP`；批级 `BUDGET_EXCEEDED` 表示总新增页超限。任何阻断均无计划版本，整批不提交。

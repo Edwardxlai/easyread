@@ -6,7 +6,6 @@ import json
 import os
 import re
 import sys
-import urllib.error
 import urllib.request
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -75,7 +74,8 @@ OPERATIONS = {
                         'returns': 'ready, revision, max_new_pages, new_pages_total, items with state, reason, '
                                    'target_pages, already_translated_pages, new_pages, excluded_pages and '
                                    'pending_boundaries as inclusive [[start,end],...]'},
-    'translate': {'ID': '[0-9a-f]{12}'},
+    'translate': {'ID': '[0-9a-f]{12}', 'scope': 'whole PDF, same preflight as scope=all; PAGE_CAP stops '
+                       'before queue or foreground translation; mode queued|foreground|already_covered'},
     'discuss': {'ID': '[0-9a-f]{12}', '--action': agent_discussion.ACTIONS,
                 '--private': 'required for reply, suggest or any private guard',
                 'stdin': {'body': '1..6000 nonblank characters', 'anchor': 'optional for summary',
@@ -218,15 +218,24 @@ def check_idle(ws):
         raise Failure('BUSY')
 
 
-def check_translation(ws, paper):
-    check_idle(ws)
-    info = view.translation_info(paper)
-    view.require(info['pages'])
-    # The existing translator replaces unfinished pages, except original-only
-    # pages which it fills in place. Protect manually added blocks on unmarked pages.
-    safe = set(info['done_pages']) | set(info['en_pages'])
-    for block in view.records(paper, 'blocks'):
-        view.require(view.number(block.get('page')) in safe)
+def check_translation(ws, paper, cfg):
+    before = agent_batch.versions(ws)
+    job = view.obj(ws.load('job'))
+    if job.get('state') in view.ACTIVE:
+        raise Failure('BUSY', ws.id)
+    if job.get('agent_plan_invalidated') is True:
+        raise Failure('PREVIOUS_FAILURE', ws.id)
+    count = agent_page_map.page_count(paper)
+    selector = dict(scope='all', map_revision=agent_page_map.map_revision(ws, count))
+    report, request, target = agent_batch.evaluate(ws, paper, job, cfg, selector, agent_batch.MAX_PAGES, before)
+    if report['state'] == 'blocked':
+        code = report['reason']
+        if code not in ('PAGE_CAP', 'PREVIOUS_FAILURE', 'PENDING_BOUNDARIES'):
+            code = 'UNSUPPORTED_DATA'
+        raise Failure(code, ws.id)
+    if before != agent_batch.versions(ws) or paper != view.paper_for(ws) or cfg != config.load():
+        raise Failure('VERSION_CONFLICT', ws.id)
+    return request, target
 
 
 def verified_server(root, *, for_batch=False):
@@ -263,43 +272,21 @@ def verified_server(root, *, for_batch=False):
     raise Failure(fail)
 
 
-def submit(url, ws):
-    # The existing endpoint treats a pending confirmation specially. Check again
-    # after obtaining the token, immediately before sending the one POST.
-    def recheck():
-        check_translation(ws, view.paper_for(ws))
-
-    with cli.submit_translation(url, ws, None, before_submit=recheck, timeout=10) as response:
-        if json.load(response).get('ok') is not True:
-            raise Failure('OUTCOME_UNKNOWN')
-
-
 def translate(library, ws, paper, cfg):
-    from ..engines.engines import CLI_ENGINES
-    check_translation(ws, paper)
-    view.require(cfg.get('engine') in (*CLI_ENGINES, 'openai'))
-    if cfg['engine'] == 'openai':
-        from ..engines.detect import ready
-        view.require(ready(cfg, {}))
-    url = verified_server(library.root)
+    request, target = check_translation(ws, paper, cfg)
+    pages = request['new_pages']
+    if not pages:
+        return dict(id=ws.id, mode='already_covered', failed_pages=[], repair_pages=[])
+    url = verified_server(library.root, for_batch=True)
+    if url:
+        agent_batch.submit_one(url, ws.id, request)
+        return dict(id=ws.id, mode='queued', failed_pages=[], repair_pages=None)
+    # Only a missing server record permits foreground work. Never re-expand the plan.
     try:
-        if url:
-            submit(url, ws)
-            return dict(id=ws.id, mode='queued', failed_pages=[], repair_pages=None)
-        check_translation(ws, view.paper_for(ws))
-        failed, repair = cli.foreground_translation(ws, None, cfg, library=library)
-        return dict(id=ws.id, mode='foreground', failed_pages=view.pages(sorted(failed)), repair_pages=view.pages(repair))
-    except Failure:
-        raise
-    except urllib.error.HTTPError as exc:
-        if exc.code == 400:
-            try:
-                check_idle(ws)
-            except (OSError, ValueError):
-                raise Failure('OUTCOME_UNKNOWN') from None
-        raise Failure('OUTCOME_UNKNOWN') from None
+        failed, _ = cli.foreground_translation(ws, pages, dict(cfg, target=target), library=library)
+        return dict(id=ws.id, mode='foreground', failed_pages=view.pages(sorted(failed)), repair_pages=[])
     except (Exception, SystemExit):
-        raise Failure('OUTCOME_UNKNOWN') from None
+        raise Failure('OUTCOME_UNKNOWN', ws.id) from None
 
 
 def discuss(ws, item, action=None):
@@ -337,7 +324,7 @@ def dispatch(argv, warnings):
     lib = Library(root)
     if op == 'list':
         return view.listing(lib, args.offset, args.limit, warnings)
-    ws = lib.ws(args.id)
+    ws = agent_page_map.workspace(lib.root, args.id) if op == 'translate' else lib.ws(args.id)
     if not ws:
         if (op == 'read' and args.if_revision) or (op == 'discuss' and args.action):
             raise Failure('VERSION_CONFLICT')

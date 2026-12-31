@@ -185,6 +185,8 @@ If submission stops, completed changes remain. Check uncertain outcomes before t
 
 ### Let an agent select pages and queue them after your review
 
+`easyread agent translate ID` checks how many pages still need translation, even when EasyRead is closed. If the count exceeds your per-paper limit, translation stops. Review the range in EasyRead. Pages with only the original text laid out count toward the limit.
+
 With `paper-research`, try: “Translate the main text and proofs in these two papers. Skip references-only pages and submission checklists. Add at most 15 new pages. Show me the plan first.” You can also specify nonconsecutive pages. Count from the first page of the PDF, not the printed page numbers. Even a single paper gets a preview. Asking for a plan or a progress update alone never submits work.
 
 **Review the selection.** For prepared PDFs, the agent uses the read-only `easyread agent page-map ID` to inspect headings and snippets from the start and end of each page. It considers neighboring pages and your goal without making a separate translation-model call to classify pages. For each paper, it lists selected, already translated and new pages, explains each skipped range and flags uncertainties. Scans, equations and missing text extraction do not imply a blank page. For example:
