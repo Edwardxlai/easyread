@@ -92,15 +92,19 @@ class Snapshot:
 
     @cached_property
     def blocks(self):
-        blocks = view.records(self.paper, 'blocks')
-        view.unique_ids(blocks)
-        return {b['id']: b for b in blocks}
+        return block_index(view.records(self.paper, 'blocks'))
+
+    @cached_property
+    def public_blocks(self):
+        return block_index(view.public_blocks(self.paper))
 
     def project(self, scope, warnings, *, checked=False):
         part = scope['part']
         anchor = scope.get('anchor')
-        if needs_blocks(scope) and anchor and anchor not in self.blocks:
-            raise Failure('VERSION_CONFLICT' if checked else 'NOT_FOUND')
+        if anchor and needs_blocks(scope):
+            blocks = self.blocks if is_private(scope) else self.public_blocks
+            if anchor not in blocks:
+                raise Failure('VERSION_CONFLICT' if checked else 'NOT_FOUND')
         if part == 'paper-note':
             return private.paper_note(self.reader, warnings)
         if part == 'discussions':
@@ -120,12 +124,17 @@ class Snapshot:
                 item['body'] = private.clean(item['body'], warnings)
             return items
         elif part == 'blocks':
-            rows = [self.blocks[anchor]] if anchor else self.blocks.values()
+            rows = [self.public_blocks[anchor]] if anchor else self.public_blocks.values()
         else:
             rows = view.records(self.paper, part)
             ids = [row['id'] for row in rows if 'id' in row]
             view.require(all(type(i) in (int, str) for i in ids) and len(ids) == len(set(ids)))
         return [view.project(row, part) for row in rows]
+
+
+def block_index(rows):
+    view.unique_ids(rows)
+    return {b['id']: b for b in rows}
 
 
 def revision(pid, scope, items):

@@ -86,6 +86,8 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 
 用 `easyread discuss ID --from 文件.json` 追加（数组或单个对象）；带已有 `id` 是修改；`--delete ID` 删除。`id`、`at` 不写会自动生成。
 
+通过 `easyread agent discuss --action summary` 保存的公开总结带有 `agent_summary: "public"`、`kind: "insight"` 和标题 `AI 论文总结`。旧条目不自动补标记，同名讨论仍可在阅读器中查看。
+
 ## reader.json（只读）
 
 ```json

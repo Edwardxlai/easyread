@@ -161,6 +161,8 @@ To have an agent explain a paper in depth rather than only translate it — reco
 
 For external agents that use the structured JSON CLI to import papers, preview and queue selected pages, inspect translation progress, read scoped text or notes, append guarded discussions, and organize categories, use [`skill/paper-research/SKILL.md`](../skill/paper-research/SKILL.md) with `easyread agent`; `easyread agent status ID --progress` reports the current phase, active pages, model-wait state, and elapsed seconds for background PDF translation jobs in read-only mode (see `easyread agent --help`).
 
+By default, `paper-research` skips private margin notes. You can save one public summary per paper. Other agents can read it too. Summaries based on notes, personal edits, or other private material stay in the conversation. Earlier summaries remain in discussions and require separate permission to read. You can still save a new public summary for those papers.
+
 ```bash
 easyread list                          # list the library
 easyread import paper.pdf              # or an arXiv ID / link

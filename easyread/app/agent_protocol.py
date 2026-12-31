@@ -1,6 +1,6 @@
 """Shared v1 errors and fixed identifiers."""
 
-SUMMARY = {'kind': 'insight', 'title': 'AI 论文总结'}
+SUMMARY = {'kind': 'insight', 'title': 'AI 论文总结', 'agent_summary': 'public'}
 ERRORS = {
     'PRIVATE_SCOPE_REQUIRED': (2, '此范围需要明确授权和 --private'),
     'VERSION_CONFLICT': (4, '已读内容或目标发生变化，请重新核对'),

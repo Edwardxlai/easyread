@@ -122,8 +122,8 @@ easyread agent read ID --part summary --offset 0 --limit 20
 
 每次最多 50 项，紧凑 JSON 合计最多 16000 个 Unicode 码点。收到 `items` 时按原序收集，使用返回的 `next_offset` 继续，直到 null，不按请求的 limit 猜下一页。若返回 `fragment`，先收集该字符串。只要 `next_char_offset` 非 null，就沿用同一选择和当前 `offset` N，以返回字符位置 K 继续，例如全篇正文用 `easyread agent read ID --part blocks --consistent --if-revision REV --offset N --limit 1 --char-offset K`。拼接全部片段后再解析一次 JSON，最后一片的 `next_offset` 才指示下一项或终点。游标不前进、内容变化或解析失败时停止引用，稳定后重读。翻译期间可以初读，结束后须重读涉及段落再下结论。
 
-- 以正文块为证据，跳过 `type=note`。分清原文、译文、图注、图中文字与缺失内容。`has_src` 只表示有来源字段值，不能声称已看过图片。参考文献的 page 是翻译批次首页，不能当作引用原句出处。没有块时报告未整理，不把只读请求改为翻译。没有可靠正文只给初筛和缺口，不保存为全文总结。
-- 说明实际阅读页、研究问题、方法、主要结果、局限和未核对项。区分作者主张与自己的推断。每项重要结论附 `论文ID / 页码 / 块ID`，缺失时只列实有字段。数字同时给出实验条件和来源，无法核对时标明不确定。已有总结只供查重和参考，回到正文核实。
+- 公共 blocks 已排除 `type=note` 边注，整篇公共 guard 也不覆盖其锚点。经授权读取 effective 时仍可见边注，取证时跳过。分清原文、译文、图注、图中文字与缺失内容。`has_src` 只表示有来源字段值，不能声称已看过图片。参考文献的 page 是翻译批次首页，不能当作引用原句出处。没有块时报告未整理，不把只读请求改为翻译。没有可靠正文只给初筛和缺口，不保存为全文总结。
+- 说明实际阅读页、研究问题、方法、主要结果、局限和未核对项。区分作者主张与自己的推断。每项重要结论附 `论文ID / 页码 / 块ID`，缺失时只列实有字段。数字同时给出实验条件和来源，无法核对时标明不确定。公共 summary 只返回明确标记为公开的总结，供查重和参考，回到正文核实。未标记的旧总结仍在私人讨论中，须另获讨论读取授权。
 
 ## 按授权读取已保存的个人材料
 
@@ -150,9 +150,9 @@ easyread agent read ID --part summary --offset 0 --limit 20
 
 ## 保存和交付
 
-只在明确获准写回时逐篇串行操作，先确认没有 queued、running、confirm。每次只写一篇已核实的证据，跨篇结论留在会话。统一用 `easyread agent discuss ID --action ACTION`。reply、suggest 或任一私人 guard 都须加 `--private`。stdin 只传一个 JSON 对象，包含非空 `body`（最多 6000 个 Unicode 码点）和 `guards`（本篇实际依赖的 1 到 8 个不同范围的完整 guard，逐个原样复制，包括校订、笔记等附加依据）。缺少或超出可携带的依据时只在会话交付，禁止删减依赖、拼凑版本或直接改文稿。除下列字段外不传其他字段。
+只在明确获准写回时逐篇串行操作，先确认没有 queued、running、confirm。每次只写一篇已核实的证据，跨篇结论留在会话。统一用 `easyread agent discuss ID --action ACTION`。reply、suggest 须加 `--private`，summary 不带此开关。stdin 只传一个 JSON 对象，包含非空 `body`（最多 6000 个 Unicode 码点）和 `guards`（本篇实际依赖的 1 到 8 个不同范围的完整 guard，逐个原样复制，包括校订、笔记等附加依据）。缺少或超出可携带的依据时只在会话交付，禁止删减依赖、拼凑版本或直接改文稿。除下列字段外不传其他字段。
 
-- `summary` 先查 agent status 的 `summary_present`，已有则新版只给在对话里。整篇用无锚点 blocks guard，明确要求段落总结才加 `anchor` 并带覆盖该段的 blocks guard。每篇只追加一条固定标题的 `AI 论文总结`。保存时提醒用户总结可通过公共 summary 读取，不把仅获准私读的内容写入公共总结。
+- `summary` 只接受公共 guard。依赖任何私人材料（包括 effective）时只在对话中交付，不删减 guard 重试。先查 agent status 的 `summary_present`，已有公开总结则新版只在对话中交付。整篇用无锚点 source blocks guard，明确要求段落总结才加 `anchor` 并带覆盖该段的 source blocks guard。提醒用户每篇只追加一条可公开读取的 `AI 论文总结`，未标记的旧讨论不影响保存。
 - `reply` 加 `note_id`，必须有该问题的 `questions --note-id NOTE` guard 及覆盖主锚点的 blocks guard，整篇问题需整篇 blocks。核对必要原文后回答，附出处，不拼入问题正文。重读时已删除或已答则跳过，已有回答不证明它对应当前问题版本。
 - `suggest` 加 `anchor` 和 `key`，从覆盖目标的 effective blocks 的 fields 选择真实字段，带上该 guard。已知段落只取该段，生效正文足够时不再另读 edits。列表从 #0 开始，图表题注用 #caption，图内文字用 #image。正文说明改法、证据和不确定性，由用户决定是否采纳。
 

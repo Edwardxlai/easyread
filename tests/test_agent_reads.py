@@ -16,6 +16,19 @@ class ScopedReads(Sandbox):
                       error='INVALID_INPUT')
             config.assert_not_called()
 
+    def test_source_excludes_margin_notes_before_projection_and_revision(self):
+        self.seed()
+        args = ('read', PID, '--consistent', '--limit', '1')
+        source = self.call(*args)
+        note = dict(id='margin', type='note', zh='private comment')
+        self.paper['blocks'].insert(0, note)
+        save(self.ws / 'paper.json', self.paper)
+        self.assertEqual(self.call(*args, '--if-revision', source['guard']['revision']), source)
+        self.assertEqual(self.call('status', PID)['block_count'], 1)
+        self.call(*args, '--anchor', 'margin', error='NOT_FOUND')
+        effective = self.call(*args, '--anchor', 'margin', '--private', '--view', 'effective')
+        self.assertEqual(effective['items'], [dict(note, fields=[])])
+
     def test_revision_binds_the_whole_selection_across_fragments(self):
         self.paper['blocks'].append(dict(id='q', type='para', en='😀' * 17000))
         self.seed()
