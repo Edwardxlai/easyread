@@ -18,7 +18,8 @@ from ..app.i18n import tr
 from ..library.library import Library
 from ..app.log import log
 from ..library.store import DataReadError, Workspace, now_iso
-from .paper_workers import reset_page_plan, worker_count, work_pages
+from .paper_workers import (agent_settings_changed, clear_agent_plan, invalidate_agent_plan,
+                            reset_page_plan, worker_count, work_pages)
 from .similar_tasks import SimilarTasks
 
 
@@ -54,7 +55,7 @@ class Jobs:
         def apply(job):
             skipped = job.get("state") == "confirm" and fields.get("state") == "done"
             if skipped or fields.get("state") == "cancelled" or fields.get("type") == "prepare":
-                job.pop("agent_plan", None)
+                clear_agent_plan(job)
             job.update(fields)
             if _mutate is not None:
                 _mutate(job)
@@ -73,14 +74,14 @@ class Jobs:
 
     def enqueue(self, ws: Workspace, pages: list[int] | None = None, translate_after: bool = True, scope: str | None = None,
                 read: bool = False, model: str = "", confirmed: bool = False, target: str = "", cap_check: bool = False,
-                translation_extra: str = "", sentence_pages=(), agent_check: Callable[[dict], None] | None = None,
+                translation_extra: str = "", sentence_pages=(), agent_check: Callable[[dict], str] | None = None,
                 confirm_job: dict | None = None):
         """pages=None：按 scope（all / body / range:A-B / first:N）翻译还没译的页。
         read：只读原文，用模型把页整理成段落、公式、表格，不翻译；之后再翻译时就地补中文。
         model：用“问 AI”名单里的哪个模型（导入时选的）；空着用设置里的翻译引擎。
         confirmed：只接受真正的 True；target：续跑时保留原任务的译文语言。
         cap_check：pages 来自系统计划而非用户指定，仍检查页数上限并跳过已完成页。
-        agent_check：新计划在写锁内复验，冲突抛异常；confirm_job：界面确认时读到的待确认任务。"""
+        agent_check：新计划在写锁内复验，返回设置指纹，冲突抛异常；confirm_job：界面确认时读到的待确认任务。"""
         agent_plan = agent_check is not None or (confirm_job or {}).get("agent_plan") is True
         if agent_plan:
             if not pages:
@@ -97,9 +98,11 @@ class Jobs:
 
         def apply(job):
             if agent_check is not None:
-                agent_check(job)
+                job["agent_settings_revision"] = agent_check(job)
             if confirm_job is not None and (job.get("state") != "confirm" or job != confirm_job):
                 raise ValueError(tr("论文选择无效"))
+            if confirm_job is not None and agent_settings_changed(job):
+                return invalidate_agent_plan(job)
             if job.get("state") == "confirm" and confirm_job is None and (agent_plan or job.get("agent_plan") is True):
                 raise ValueError(tr("论文选择无效"))
             if job.get("state") in ("queued", "running"):
@@ -113,7 +116,9 @@ class Jobs:
             job.pop("timing", None)
             progress.reset_for_queue(job, is_pdf)
         with self.lock:
-            ws.update("job", apply)
+            invalidated = ws.update("job", apply)
+            if invalidated:
+                raise ValueError(invalidated)  # Persist the terminal state before rejecting confirmation.
             self.bulk.put(ws.id)
 
     def cancel(self, pid: str):
@@ -147,7 +152,7 @@ class Jobs:
                        model="", target="", translation_extra="", done=0, total=len(ids),
                        error="", failed={}, image_failed={}, updated=now_iso(), usage={})
             job.pop("timing", None)
-            job.pop("agent_plan", None)
+            clear_agent_plan(job)
             progress.clear_progress(job)
         with self.lock:
             ws.update("job", apply)
@@ -189,6 +194,9 @@ class Jobs:
             except DataReadError as e:
                 # Preserve unreadable state for recovery; other papers can still resume.
                 log.exception("Cannot resume task; unreadable data file: %s", e.path)
+                continue
+            if job.get("state") in ("queued", "running", "confirm") and agent_settings_changed(job):
+                self._write(ws, _mutate=invalidate_agent_plan)
                 continue
             if job.get("state") in ("queued", "running"):
                 if job.get("type") == "figure-images" and job.get("state") == "running":
@@ -266,6 +274,9 @@ class Jobs:
             from . import figure_jobs
             return figure_jobs.run(self, ws, job, config.load(), cancel)
         cfg = engine_for(config.load(), job.get("model"))
+        if agent_settings_changed(job, cfg):
+            self._write(ws, _mutate=lambda j: invalidate_agent_plan(j, tracker))
+            return
         timeline = Timeline()
         cfg = {**cfg, "translation_extra": job.get("translation_extra", "")}
         if job.get("target"):

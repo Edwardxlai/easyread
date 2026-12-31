@@ -1,14 +1,14 @@
 """Bound paper concurrency and resolve each worker's saved page plan.
 
 Each paper still uses its own segment concurrency. This is not a global cap
-on model requests. Configuration is read when the server starts.
+on model requests. The worker count is fixed at server startup.
 """
 from __future__ import annotations
 
 from ..app import config
 from ..app.i18n import tr
-from ..library.store import Workspace
-from ..translate import translate
+from ..library.store import Workspace, now_iso
+from ..translate import progress, translate, translation_plan
 
 
 def worker_count(cfg: dict) -> int:
@@ -25,13 +25,40 @@ def _completed(tl: dict, read: bool) -> set[int]:
     return done
 
 
+def clear_agent_plan(job: dict) -> None:
+    job.pop("agent_plan", None)
+    job.pop("agent_settings_revision", None)
+    job.pop("agent_plan_invalidated", None)
+
+
+def agent_settings_changed(job: dict, cfg: dict | None = None) -> bool:
+    if job.get("agent_plan") is not True:
+        return False
+    try:
+        current = translation_plan.settings_revision(config.load() if cfg is None else cfg, job.get("target"))
+    except ValueError:
+        return True
+    return job.get("agent_settings_revision") != current
+
+
+def invalidate_agent_plan(job: dict, tracker: progress.Tracker | None = None) -> str:
+    message = tr("无法核实原选页计划的翻译设置，任务已停止。请核对已译页和用量，重新预检并确认选页计划。")
+    job.update(state="error", agent_plan_invalidated=True, message=message, updated=now_iso())
+    if tracker is None:
+        progress.transition_non_running(job, "error")
+    else:
+        job["translation_progress"] = tracker.finish("error")
+    return message
+
+
 def reset_page_plan(ws: Workspace, job: dict, agent_plan: bool, sentence_pages) -> None:
     job.pop("retranslate_revisions", None)
     if agent_plan:
         job["agent_plan"] = True
+        job.pop("agent_plan_invalidated", None)
         job.pop("sentence_pages", None)
         return
-    job.pop("agent_plan", None)
+    clear_agent_plan(job)
     job["sentence_pages"] = list(sentence_pages)
     # Only manual requests may retranslate a completed page at its original revision.
     if job["pages"] is not None and not job["cap_check"]:

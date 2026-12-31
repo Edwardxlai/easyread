@@ -7,7 +7,7 @@ from unittest.mock import patch
 from easyread.library.library import Library
 from easyread.library.store import Workspace, write_json_atomic
 from easyread.server.jobs import Jobs
-from easyread.translate import translate_api
+from easyread.translate import translate_api, translation_plan
 
 
 class AgentQueueTest(unittest.TestCase):
@@ -34,7 +34,8 @@ class AgentQueueTest(unittest.TestCase):
         self.jobs = Jobs(self.lib)
 
     def enqueue(self):
-        self.jobs.enqueue(self.ws, pages=[2, 3, 7, 9], cap_check=True, target="fr", agent_check=lambda job: None)
+        self.jobs.enqueue(self.ws, pages=[2, 3, 7, 9], cap_check=True, target="fr",
+                          agent_check=lambda job: translation_plan.settings_revision(self.cfg, "fr"))
 
     def process(self):
         self.jobs._process_bulk(self.jobs.bulk.get_nowait())
@@ -57,6 +58,7 @@ class AgentQueueTest(unittest.TestCase):
         translate_api.enqueue(self.jobs, self.ws, {"pages": [1]})
         manual = self.ws.load("job")
         self.assertNotIn("agent_plan", manual)
+        self.assertNotIn("agent_settings_revision", manual)
         self.assertEqual(manual["retranslate_revisions"], {"1": 0})
 
     def test_failed_persistence_does_not_publish_to_worker(self):
@@ -72,6 +74,46 @@ class AgentQueueTest(unittest.TestCase):
         self.jobs = Jobs(self.lib)
         self.assertEqual(self.process()["state"], "done")
         self.assertEqual(self.translate.call_args.args[2], [3, 9])
+
+    def test_restart_stops_changed_engine_and_preserves_prior_usage(self):
+        self.enqueue()
+        self.jobs._write(self.ws, state="running", usage={"calls": 1})
+        self.cfg["engine"] = "none"
+        self.assertTrue(Jobs(self.lib).bulk.empty())
+        job = self.ws.load("job")
+        self.assertTrue(job["agent_plan_invalidated"])
+        self.assertEqual(job["usage"], {"calls": 1})
+        self.translate.assert_not_called()
+
+    def test_restart_rejects_legacy_plan_without_settings_revision(self):
+        self.enqueue()
+        self.ws.update("job", lambda j: j.pop("agent_settings_revision"))
+        self.assertTrue(Jobs(self.lib).bulk.empty())
+        job = self.lib.summary(self.ws)["job"]
+        self.assertEqual(job["state"], "error")
+        self.assertIn("重新预检", job["error"] or job["message"])
+
+    def test_confirmation_cannot_approve_changed_figure_settings(self):
+        self.enqueue()
+        self.cfg["page_cap"] = 2
+        waiting = self.process()
+        self.cfg["figure_images"] = {"enabled": True, "provider": "api", "api_key": "private"}
+        with self.assertRaisesRegex(ValueError, "重新预检"):
+            translate_api.enqueue(self.jobs, self.ws, {"scope": "range:1-3", "confirm_updated": waiting["updated"]})
+        self.assertEqual(self.ws.load("job")["state"], "error")
+        self.assertTrue(self.jobs.bulk.empty())
+        self.translate.assert_not_called()
+
+    def test_worker_rechecks_codex_redraw_model_after_confirmation(self):
+        self.cfg.update(engine="claude", claude={}, codex={"model": "approved"},
+                        figure_images={"enabled": True, "provider": "codex"})
+        self.enqueue()
+        self.cfg["page_cap"] = 2
+        waiting = self.process()
+        translate_api.enqueue(self.jobs, self.ws, {"confirmed": True, "confirm_updated": waiting["updated"]})
+        self.cfg["codex"] = {"model": "changed"}
+        self.assertTrue(self.process()["agent_plan_invalidated"])
+        self.translate.assert_not_called()
 
     def test_missing_frozen_pages_cannot_resume_as_full_paper(self):
         self.enqueue()
