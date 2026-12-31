@@ -78,6 +78,10 @@ class Sandbox(unittest.TestCase):
         save(self.ws / 'item.json', {'tags': [SECRET]})
         save(self.ws / 'discussion.json', {'entries': [{'id': 'old', 'kind': 'qa', 'title': TITLE, 'body': SECRET}]})
 
+    def summary_input(self, body='new', **fields):
+        guard = self.call('read', PID, '--consistent')['guard']
+        return compact(dict(body=body, guards=[guard], **fields)).encode()
+
     def call(self, *args, error=None, stdin=b'', retryable=False):
         # In-process adapter boundary. No console entry point, PDF worker, service or model.
         out, err = io.StringIO(), io.StringIO()
@@ -161,10 +165,11 @@ class Queries(Sandbox):
 
     def test_only_temporary_read_errors_are_retryable(self):
         self.seed()
+        summary = self.summary_input()
         with patch('easyread.library.store.Workspace.load', side_effect=BlockingIOError(SECRET)):
             for op in ('read', 'status'):
                 self.call(op, PID, error='INTERNAL', retryable=True)
-            self.call('discuss', PID, stdin=b'{"body":"ok"}', error='INTERNAL')
+            self.call('discuss', PID, '--action', 'summary', stdin=summary, error='OUTCOME_UNKNOWN')
             self.call('translate', PID, error='INTERNAL')
         self.translate.assert_not_called()
 
@@ -256,14 +261,19 @@ class Translation(Sandbox):
         self.http.side_effect = respond
 
     def test_unverified_library_stops_all_writes(self):
+        guard = self.call('read', PID, '--consistent')['guard']
+        summary = compact(dict(body='test', guards=[guard])).encode()
         for location in (dict(self.location, library_status='moving', moving=True),
                          dict(self.location, path=str(self.home)), TimeoutError(SECRET)):
             self.server({'ok': True}, location)
             before = snapshot(self.lib)
             self.call('import', '2401.12345', error='OUTCOME_UNKNOWN')
-            self.call('import', str(self.source), error='OUTCOME_UNKNOWN')
-            self.call('discuss', PID, stdin=b'{"body":"test"}', error='OUTCOME_UNKNOWN')
-            self.call('translate', PID, error='OUTCOME_UNKNOWN')
+            self.call('discuss', PID, '--action', 'summary', stdin=summary, error='OUTCOME_UNKNOWN')
+            reply = location if isinstance(location, Exception) else (200, location)
+            with patch('easyread.app.agent_batch.exchange', side_effect=[reply, reply]):
+                self.call('import', str(self.source), error='OUTCOME_UNKNOWN')
+                with self.assertRaises(self.agent.Failure):
+                    self.agent.dispatch(['translate', PID], [])
             self.fetch.assert_not_called()
             self.render.assert_not_called()
             self.translate.assert_not_called()
@@ -339,19 +349,32 @@ class Discussion(Sandbox):
         self.seed()
         self.path = self.ws / 'discussion.json'
 
-    def test_ambiguous_or_overwriting_input_never_writes(self):
-        self.paper['blocks'] *= 2
-        self.seed()
+    def test_invalid_discussion_requests_fail_before_library_access(self):
+        summary = self.summary_input()
+        overwrite = self.summary_input(id='old')
         before = snapshot(self.ws)
-        self.call('discuss', '../' + PID, stdin=b'{"body":"new"}', error='INVALID_INPUT')
-        for data in (b'{"body":"a","body":"b"}', b'{"id":"old","body":"new"}', b'{"anchor":"p","body":"test"}'):
-            self.call('discuss', PID, stdin=data, error='INVALID_INPUT')
+        with patch.object(self.agent.config, 'load') as config:
+            self.call('discuss', PID, stdin=b'{"body":"new"}', error='INVALID_INPUT')
+            self.call('discuss', PID, stdin=summary, error='INVALID_INPUT')
+            self.call('discuss', '../' + PID, '--action', 'summary', stdin=summary, error='INVALID_INPUT')
+            for data in (b'{"body":"new"}', b'{"body":"new","guards":[]}', b'{"body":"other",' + summary[1:], overwrite):
+                self.call('discuss', PID, '--action', 'summary', stdin=data, error='INVALID_INPUT')
+            config.assert_not_called()
+        self.assertEqual(snapshot(self.ws), before)
+
+    def test_duplicate_block_id_prevents_anchored_summary(self):
+        summary = self.summary_input(anchor='p')
+        self.paper['blocks'] *= 2
+        save(self.ws / 'paper.json', self.paper)
+        before = snapshot(self.ws)
+        self.call('discuss', PID, '--action', 'summary', stdin=summary, error='UNSUPPORTED_DATA')
         self.assertEqual(snapshot(self.ws), before)
 
     def test_existing_manual(self):
         save(self.path, {'entries': [{'kind': 'insight', 'title': TITLE, 'id': 'user', 'body': 'manual'}]})
         before = snapshot(self.ws)
-        self.assertFalse(self.call('discuss', PID, stdin=b'{"body":"new"}')['added'])
+        result = self.call('discuss', PID, '--action', 'summary', stdin=self.summary_input())
+        self.assertEqual(result, dict(id=PID, action='summary', added=False, reason='already_present'))
         self.assertEqual(snapshot(self.ws), before)
 
     def test_save_disconnect(self):
@@ -363,12 +386,10 @@ class Discussion(Sandbox):
             raise TimeoutError(SECRET)
 
         with patch.object(store, 'write_json_atomic', side_effect=disconnect) as write:
-            self.call('discuss', PID, stdin=b'{"body":"x","anchor":"p"}', error='OUTCOME_UNKNOWN')
-            after = snapshot(self.ws)
-            self.assertTrue(self.call('status', PID)['summary_present'])
-            self.assertFalse(self.call('discuss', PID, stdin=b'{"body":"again"}')['added'])
+            self.call('discuss', PID, '--action', 'summary', stdin=self.summary_input('x', anchor='p'),
+                      error='OUTCOME_UNKNOWN')
             write.assert_called_once()
-            self.assertEqual(snapshot(self.ws), after)
+        self.assertTrue(self.call('status', PID)['summary_present'])
         self.assertEqual(self.call('read', PID, '--part', 'summary')['items'], [{'anchor': 'p', 'body': 'x'}])
 
     def test_broken_discussion_never_updated(self):
@@ -376,5 +397,5 @@ class Discussion(Sandbox):
                     b'{"entries":[{"id":"d","body":"manual"}],"entries":[]}']:
             self.path.write_bytes(raw)
             before = snapshot(self.ws)
-            self.call('discuss', PID, stdin=b'{"body":"new"}', error='UNSUPPORTED_DATA')
+            self.call('discuss', PID, '--action', 'summary', stdin=self.summary_input(), error='UNSUPPORTED_DATA')
             self.assertEqual(snapshot(self.ws), before)

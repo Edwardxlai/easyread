@@ -169,6 +169,10 @@ easyread discuss ID --from answers.json   # write discussion into the margin
 easyread export ID                     # export single-file offline HTML
 ```
 
+The `easyread discuss ID --from answers.json` command above stays the same. An external agent with permission to append a discussion first reads the evidence with `easyread agent read ID --consistent`. To save a summary, run `easyread agent discuss ID --action summary`. Use `--action reply` to answer a question or `--action suggest` to suggest a translation change. Add `--private` for replies and suggestions.
+
+Send one JSON object on standard input with the text in `body`. Copy the complete `data.guard` objects for the 1–8 distinct scopes used as evidence into the `guards` array. See `easyread agent discuss --help` for the scopes and fields each action requires. If a job is busy or the evidence has changed, nothing is appended. Check the job status and reread the relevant material before proceeding.
+
 See `easyread --help` for all commands and [docs/data-format.md](data-format.md) for the data format.
 
 ### Organize categories in a conversation
