@@ -111,14 +111,11 @@ def cmd_import(a):
         cmd_translate(argparse.Namespace(id=ws.id, pages=None))
 
 
-def submit_translation(url, ws, pages, *, before_submit=None, timeout=None):
-    options = {} if timeout is None else {"timeout": timeout}
-    token = json.loads(urllib.request.urlopen(url + "/api/library", **options).read())["token"]
+def submit_translation(url, ws, pages):
+    token = json.loads(urllib.request.urlopen(url + "/api/library").read())["token"]
     req = urllib.request.Request(f"{url}/api/p/{ws.id}/translate", data=json.dumps({"pages": pages}).encode(),
                                  headers={"X-Token": token, "Content-Type": "application/json"})
-    if before_submit:
-        before_submit()
-    return urllib.request.urlopen(req, **options)
+    return urllib.request.urlopen(req)
 
 
 def cmd_translate(a):

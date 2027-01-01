@@ -9,7 +9,6 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from pathlib import Path
 from unittest.mock import patch
-from urllib.error import HTTPError
 
 from pypdf import PdfWriter
 
@@ -17,7 +16,8 @@ PID = 'abc123456789'
 SECRET = 'PRIVATE-NOTE-AND-KEY'
 TITLE = 'AI 论文总结'
 URL = 'http://127.0.0.1:18765'
-CODES = {'SERVER_UNAVAILABLE': 4, 'PRIVATE_SCOPE_REQUIRED': 2, 'VERSION_CONFLICT': 4, 'INVALID_INPUT': 2, 'NOT_FOUND': 3, 'SOURCE_UNAVAILABLE': 3, 'BUSY': 4,
+CODES = {'PAGE_CAP': 4, 'PREVIOUS_FAILURE': 4, 'PENDING_BOUNDARIES': 4, 'SERVER_UNAVAILABLE': 4,
+          'PRIVATE_SCOPE_REQUIRED': 2, 'VERSION_CONFLICT': 4, 'INVALID_INPUT': 2, 'NOT_FOUND': 3, 'SOURCE_UNAVAILABLE': 3, 'BUSY': 4,
          'OUTCOME_UNKNOWN': 4, 'UNSUPPORTED_DATA': 5, 'INTERNAL': 5}
 
 
@@ -252,7 +252,8 @@ class Imports(Sandbox):
 class Translation(Sandbox):
     def setUp(self):
         super().setUp()
-        self.paper['translation'].update(done_pages=[1, 2], en_pages=[2], boundary_pending=[2])
+        self.paper['meta']['page_count'] = 2
+        self.paper['translation'].update(done_pages=[1, 2], en_pages=[2])
         self.seed()
         save(self.settings, {'engine': 'claude', 'claude': {'command': 'fake-engine'}})
         self.job = self.ws / 'job.json'
@@ -261,6 +262,25 @@ class Translation(Sandbox):
     def test_foreground_skips_translated_pages(self):
         self.assertEqual(self.call('translate', PID)['mode'], 'foreground')
         self.assertEqual(self.translate.call_args.args[2], [2])
+
+    def test_whole_paper_blocks_the_same_work_as_batch_before_submission(self):
+        self.paper['meta'].update(page_count=3, pages=[{'n': n} for n in (1, 2, 3)])
+        self.seed()
+        save(self.settings, dict(engine='claude', page_cap=1))
+        with patch('easyread.app.agent_batch.exchange') as exchange:
+            self.call('translate', PID, error='PAGE_CAP')
+            save(self.info, dict(url=URL))
+            self.call('translate', PID, error='PAGE_CAP')
+            exchange.assert_not_called()
+        save(self.settings, dict(engine='claude', page_cap=0))
+        save(self.job, dict(type='translate', state='partial'))
+        self.call('translate', PID, error='PREVIOUS_FAILURE')
+        save(self.job, {})
+        self.paper['translation']['boundary_pending'] = [2]
+        self.seed()
+        self.call('translate', PID, error='PENDING_BOUNDARIES')
+        self.translate.assert_not_called()
+        self.http.assert_not_called()
 
     def test_no_implicit_replacement_of_unmarked_blocks(self):
         self.paper['translation'] = {'done_pages': []}
@@ -271,23 +291,17 @@ class Translation(Sandbox):
         self.translate.assert_not_called()
         self.http.assert_not_called()
 
-    def server(self, answer, location=None, *, confirm_on_token=False):
+    def server(self, location):
         save(self.info, {'url': URL})
         self.posts = []
 
         def respond(request, **kwargs):
-            if request == URL + '/api/library/location':
-                data = self.location if location is None else location
-            elif request == URL + '/api/library':
-                if confirm_on_token:
-                    save(self.job, {'state': 'confirm', 'type': 'translate'})
-                data = {'token': SECRET}
-            else:
+            if request != URL + '/api/library/location':
                 self.posts.append(request)
-                data = answer() if callable(answer) else answer
-            if isinstance(data, Exception):
-                raise data
-            return io.BytesIO(compact(data).encode())
+                raise AssertionError('unexpected write')
+            if isinstance(location, Exception):
+                raise location
+            return io.BytesIO(compact(location).encode())
         self.http.side_effect = respond
 
     def test_unverified_library_stops_all_writes(self):
@@ -295,7 +309,7 @@ class Translation(Sandbox):
         summary = compact(dict(body='test', guards=[guard])).encode()
         for location in (dict(self.location, library_status='moving', moving=True),
                          dict(self.location, path=str(self.home)), TimeoutError(SECRET)):
-            self.server({'ok': True}, location)
+            self.server(location)
             before = snapshot(self.lib)
             self.call('import', '2401.12345', error='OUTCOME_UNKNOWN')
             self.call('discuss', PID, '--action', 'summary', stdin=summary, error='OUTCOME_UNKNOWN')
@@ -312,36 +326,22 @@ class Translation(Sandbox):
 
     def test_invalid_server_record_never_falls_back_to_local_translation(self):
         self.info.write_text('{', encoding='utf-8')
-        self.call('translate', PID, error='OUTCOME_UNKNOWN')
+        self.call('translate', PID, error='SERVER_UNAVAILABLE')
         self.translate.assert_not_called()
 
-    def test_online_submission_queues_without_local_translation(self):
-        self.server({'ok': True})
-        self.assertEqual(self.call('translate', PID)['mode'], 'queued')
-        self.assertEqual([r.full_url for r in self.posts], [f'{URL}/api/p/{PID}/translate'])
-        self.translate.assert_not_called()
-
-    def test_confirmation_arrives_during_token_lookup(self):
-        self.server({'ok': True}, confirm_on_token=True)
-        self.call('translate', PID, error='BUSY')
-        self.assertEqual(self.posts, [])
-        self.translate.assert_not_called()
-
-    def test_submit_uncertain(self):
-        for failure in (TimeoutError(SECRET), ConnectionResetError(SECRET), {'ok': False}, {},
-                        HTTPError(URL, 400, SECRET, {}, None)):
-            self.server(failure)
-            self.call('translate', PID, error='OUTCOME_UNKNOWN')
-            self.assertEqual(len(self.posts), 1)
-        self.translate.assert_not_called()
-
-    def test_http_400_rereads(self):
-        def race():
-            save(self.job, {'state': 'confirm'})
-            return HTTPError(URL, 400, SECRET, {}, None)
-        self.server(race)
-        self.call('translate', PID, error='BUSY')
-        self.assertEqual(len(self.posts), 1)
+    def test_whole_paper_uses_frozen_plan_and_never_falls_back_after_post(self):
+        save(self.info, dict(url=URL))
+        location = dict(self.location, agent_translation_plan=1)
+        for answer, error in [((200, dict(state='queued', id=PID)), None), (TimeoutError(), 'OUTCOME_UNKNOWN'),
+                              ((409, dict(state='rejected', id=PID, code='BUSY')), 'BUSY')]:
+            replies = [(200, location), (200, dict(token=SECRET)), answer]
+            with patch('easyread.app.agent_batch.exchange', side_effect=replies) as exchange:
+                result = self.call('translate', PID, error=error)
+                if not error:
+                    self.assertEqual(result['mode'], 'queued')
+                self.assertEqual(exchange.call_count, 3)
+                self.assertEqual(exchange.call_args.args[1], f'/api/p/{PID}/agent-translate')
+                self.assertEqual(exchange.call_args.kwargs['body']['new_pages'], [2])
         self.translate.assert_not_called()
 
     def test_foreground_exception_is_not_success(self):

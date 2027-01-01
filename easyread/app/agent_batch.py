@@ -177,6 +177,22 @@ def _post(url, pid, request, token):
     return 'unknown', 'OUTCOME_UNKNOWN'
 
 
+def _token(url):
+    try:
+        token = get(url, '/api/library?agent_translation_plan=1').get('token')
+    except Failure:
+        raise Failure('SERVER_UNAVAILABLE') from None
+    if not isinstance(token, str) or not token or not token.isascii() or not token.isprintable():
+        raise Failure('SERVER_UNAVAILABLE')
+    return token
+
+
+def submit_one(url, pid, request):
+    _, code = _post(url, pid, request, _token(url))
+    if code:
+        raise Failure(code, pid)
+
+
 def run(args, verified_server):
     plan = plan_input(read_stdin())
     try:
@@ -196,12 +212,7 @@ def run(args, verified_server):
         url = verified_server(root, for_batch=True)
         if not url:
             raise Failure('SERVER_UNAVAILABLE')
-        try:
-            token = get(url, '/api/library?agent_translation_plan=1').get('token')
-        except Failure:
-            raise Failure('SERVER_UNAVAILABLE') from None
-        if not isinstance(token, str) or not token or not token.isascii() or not token.isprintable():
-            raise Failure('SERVER_UNAVAILABLE')
+        token = _token(url)
 
     queued = 0
     for receipt, request in zip(receipts, requests):
