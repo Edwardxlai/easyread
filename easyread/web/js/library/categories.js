@@ -7,7 +7,7 @@
   const sideFields = ["cats", "hidden", "pinned", "collapsed", "expanded"];
   const sidebar = (data) => Object.fromEntries(sideFields.map(k => [k, Array.isArray(data?.[k]) ? data[k] : []]));
   L.side = sidebar(PR.ls.get("easyread-lib-side", {}));
-  let revision = null, moves = [], pending = 0, lastSave = Promise.resolve();
+  let revision = null, categoryRevision = null, moves = [], pending = 0, lastSave = Promise.resolve();
   L.sideEpoch = 0;
   L.categoryMoveCount = () => moves.length;
   L.currentCategory = function (tag, offset) {
@@ -26,6 +26,7 @@
     const changed = revision !== data.library_revision, offset = moves.length;
     if (changed) {
       revision = data.library_revision;
+      categoryRevision = data.category_revision;
       L.side = sidebar(data.library);
       moves = data.library.category_moves || [];
       PR.ls.set("easyread-lib-side", L.side);
@@ -65,6 +66,7 @@
     return enqueue(async () => {
       const saved = await PR.api("/api/prefs", { method: "POST", body: { library, if_library_revision: revision } });
       revision = saved.library_revision;
+      categoryRevision = saved.category_revision;
       PR.ls.set("easyread-lib-side", library);
     });
   };
@@ -106,7 +108,8 @@
     const send = (id, body) => PR.api("/api/p/" + id + "/item", { method: "POST", body });
     if (tagged) {
       const saved = await enqueue(async () => {
-        for (const [id, f] of writes) await send(id, { ...f, if_library_revision: revision });
+        const condition = categoryRevision ? { if_category_revision: categoryRevision } : { if_library_revision: revision };
+        for (const [id, f] of writes) await send(id, f.tags ? { ...f, ...condition } : f);
       });
       if (!saved) return false;
     } else {

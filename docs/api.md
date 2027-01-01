@@ -96,7 +96,7 @@ easyread agent categories --private --uncategorized
 
 内部 `GET /api/agent/categories` 仅返回能力标记、库标识摘要、迁移状态及 token；对应 POST 要求 `X-Token`、同库摘要、`v=1`、`private=true` 并受迁移闸门保护。普通归类逐篇落盘；独立结构操作在偏好文件旁暂存该库的变更记录，重启后仅在原计划前后版本吻合时补完并核实清除，冲突时保留记录、保持查询可用，并将后续 Agent 分类写入拦为 `BUSY`。
 
-文献库窗口通过 `GET /api/library` 轮询 `library` 和 `library_revision`。向 `/api/prefs` 保存 `library` 或向 `/api/p/{id}/item` 替换 `tags` 时须携带 `if_library_revision`，后者还须传当前的 `if_tags` 数组；遇 HTTP 409 `VERSION_CONFLICT` 刷新后重试。结构变更同步 `cats`、`pinned`/`hidden` 的 `c:` 键、`collapsed`/`expanded`，窗口按只读的 `category_moves` 顺序跟随改名、换父类和删除。
+文献库窗口通过 `GET /api/library` 获取 `library`、`library_revision` 和 `category_revision`。向 `/api/prefs` 保存侧栏须携带 `if_library_revision`。向 `/api/p/{id}/item` 替换 `tags` 须携带 `if_tags` 和 `if_category_revision`，另一窗口展开、收起或置顶分类时仍可继续。旧客户端也可继续使用覆盖整个侧栏的 `if_library_revision`。遇 HTTP 409 `VERSION_CONFLICT`，刷新后核对当前分类。结构变更同步 `cats`、`pinned`/`hidden` 的 `c:` 键、`collapsed`/`expanded`，窗口按只读的 `category_moves` 顺序跟随改名、换父类和删除。
 
 ## 桌面版打开链接
 
