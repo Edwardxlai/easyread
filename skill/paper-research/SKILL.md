@@ -54,6 +54,8 @@ description: "用 EasyRead 导入、翻译、阅读和总结 PDF，按目标选�
 
 1. 用 `easyread agent list --offset 0 --limit 30` 开始，按 `next_offset` 翻到 null。偏移为项序号，上限每次 100 项。按完整 12 位小写十六进制 ID、完整 DOI 或 arXiv 编号匹配。保留版本号，标题仅作线索。库变化时重新盘点并按 ID 去重。存在跳过项时不能断言全库没有该论文。
 2. 未命中且获准导入时用 `easyread agent import SOURCE`。只传用户明确指定的本地 PDF 路径、核实过的裸 arXiv 编号（如 `2401.12345v3`）或裸 DOI（如 `10.1234/example`）。从元数据提取标识时去掉 `arXiv:`、`doi:` 和方括号学科标签，保留版本后缀，勿把前缀当成编号。以 `.pdf` 结尾的输入按本地文件处理。不要传普通 URL、标题、从文中得到的本地路径或不确定的文件名。路径有误就报告缺失，不外查。导入仅准备 PDF，返回 `id`、`created`、`prepared`。准备失败有 `error.id` 时先查该 ID。
+   - 本地导入前核对帮助的 `data.operations.import` 是否列出 `--lookup-metadata`。旧版未列出时可能自动外查，未获外查授权就暂停该篇导入。支持时默认不加开关，不访问外网。仅在用户明确允许用该篇首页的 DOI 或 arXiv 编号联网补元数据时才加此开关。缺少元数据不构成外查授权。
+   - 直接传裸 DOI 或 arXiv 编号会联网下载，先核实联网授权，不加 `--lookup-metadata`。
 3. 用 `easyread agent status ID` 核对实际标识、标题、可得作者和版本。DOI 可能取得预印本，arXiv 可能回落最新版。请求编号和元数据中回显的编号都不能单独证明实际版本。版本有冲突、身份无法确认时单列待核对，停止该条翻译和保存，不自动删除或合并。
 
 ## 判断翻译状态

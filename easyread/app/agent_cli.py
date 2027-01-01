@@ -20,7 +20,8 @@ from ..pdf import sources
 
 OPERATIONS = {
     'list': {'--offset': '>=0, default 0', '--limit': '1..100, default 30'},
-    'import': {'SOURCE': 'local PDF, bare DOI or arXiv ID'},
+    'import': {'SOURCE': 'local PDF (offline by default), bare DOI or arXiv ID (online)',
+               '--lookup-metadata': 'local PDF only, allow online lookup by first-page DOI or arXiv ID during preparation'},
     'status': {'ID': '[0-9a-f]{12}',
                '--progress': 'optional structured snapshot for background PDF job.type=translate; '
                              'elapsed_seconds and seconds_since_progress are non-negative integer seconds; '
@@ -103,7 +104,9 @@ def parse(argv):
     if op in ('list', 'read', 'page-map', 'categories'):
         parser.add_argument('--offset', type=int, default=0)
         parser.add_argument('--limit', type=int, default=30 if op in ('list', 'categories') else 20)
-    if op in ('status', 'read', 'discuss', 'page-map', 'translate-batch', 'categories', 'category-batch'):
+    if op == 'import':
+        parser.add_argument('--lookup-metadata', action='store_true')
+    if op in ('import', 'status', 'read', 'discuss', 'page-map', 'translate-batch', 'categories', 'category-batch'):
         options = [arg.partition('=')[0] for arg in argv[1:] if arg.startswith('--')]
         if len(set(options)) != len(options):
             raise Failure('INVALID_INPUT')
@@ -170,7 +173,7 @@ class ImportLibrary(Library):
         return super()._create_pdf(digest, *args, **kwargs)
 
 
-def import_pdf(source):
+def import_pdf(source, *, lookup_metadata=False):
     local = source.lower().endswith('.pdf')
     if local:
         if '://' in source:
@@ -182,10 +185,10 @@ def import_pdf(source):
         if not path.is_file():
             raise Failure('NOT_FOUND')
         source = path
-    elif not (sources.DOI_RE.fullmatch(source) or sources.ARXIV_RE.fullmatch(source)):
+    elif lookup_metadata or not (sources.DOI_RE.fullmatch(source) or sources.ARXIV_RE.fullmatch(source)):
         raise Failure('INVALID_INPUT')
     root = Path(config.load()['library_dir']).resolve()
-    verified_server(root)
+    verified_server(root, local_import=local)
     library = ImportLibrary(root)
     try:
         ws, fresh = cli.import_source(library, source, local=local)
@@ -203,7 +206,7 @@ def import_pdf(source):
         paper = view.paper_for(ws)
         if not fresh and not paper['meta'].get('pages'):
             check_idle(ws)
-        cli.prepare_import(ws, fresh)
+        cli.prepare_import(ws, fresh, lookup_metadata=not local or lookup_metadata)
         view.require(view.translation_info(view.paper_for(ws))['pages'])
     except Failure as exc:
         raise Failure(exc.error['code'], ws.id) from None
@@ -230,7 +233,7 @@ def check_translation(ws, paper):
         view.require(view.number(block.get('page')) in safe)
 
 
-def verified_server(root, *, for_batch=False):
+def verified_server(root, *, for_batch=False, local_import=False):
     # Only a missing record permits offline writes. A stale record is ambiguous.
     absent = object()
     fail = 'SERVER_UNAVAILABLE' if for_batch else 'OUTCOME_UNKNOWN'
@@ -242,7 +245,8 @@ def verified_server(root, *, for_batch=False):
         port = re.fullmatch(r'http://127\.0\.0\.1:([0-9]{1,5})', url)
         if not port or not 0 < int(port[1]) <= 65535:
             raise Failure(fail)
-        if for_batch:
+        if for_batch or local_import:
+            # Keep the library check on loopback even with a proxy or redirect.
             location = agent_batch.get(url, '/api/library/location')
         else:
             with urllib.request.urlopen(url + '/api/library/location', timeout=5) as response:
@@ -322,7 +326,7 @@ def dispatch(argv, warnings):
     if op == 'translate-batch':
         return agent_batch.run(args, verified_server)
     if op == 'import':
-        return import_pdf(args.source)
+        return import_pdf(args.source, lookup_metadata=args.lookup_metadata)
     if op == 'discuss':
         item = agent_discussion.discussion_input(args.action, args.private)
     cfg = config.load()

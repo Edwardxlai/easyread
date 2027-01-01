@@ -29,14 +29,14 @@ from . import batch_repair, instructions, figure_images, footnotes, sentence_rep
 _merge_lock = threading.Lock()  # 并发翻译时，并入 paper.json 和重算原页定位一次只做一个
 
 
-def prepare(ws: Workspace) -> None:
+def prepare(ws: Workspace, *, lookup_metadata: bool = True) -> None:
     if (ws.load("paper") or {}).get("meta", {}).get("source_type") == "web":
         return
     pages = pdfwork.prepare(ws.root)
     extra = {}
     try:  # 本地拖进来的 PDF：从第一页的 arXiv 编号或 DOI 补上作者、年份、出处
         first = ws.root / "extract" / "page-001.txt"
-        if first.exists():
+        if lookup_metadata and first.exists():
             extra = sources.enrich(first.read_text(encoding="utf-8", errors="replace"), ws.load("paper").get("meta", {}))
     except Exception:  # noqa: BLE001
         log.exception("补元数据失败 %s", ws.id)
