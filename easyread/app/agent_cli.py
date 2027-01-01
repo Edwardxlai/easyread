@@ -77,7 +77,7 @@ OPERATIONS = {
                                    'pending_boundaries as inclusive [[start,end],...]'},
     'translate': {'ID': '[0-9a-f]{12}'},
     'discuss': {'ID': '[0-9a-f]{12}', '--action': agent_discussion.ACTIONS,
-                '--private': 'required for reply, suggest or any private guard',
+                '--private': 'reply and suggest only. Use public guards for summary. Deliver private findings in chat',
                 'stdin': {'body': '1..6000 nonblank characters', 'anchor': 'optional for summary',
                           'guards': 'required, 1..8 distinct scopes copied from read --consistent',
                           'summary': 'blocks guard for whole paper or covering anchor',

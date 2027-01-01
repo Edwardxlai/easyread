@@ -146,7 +146,7 @@ class Queries(Sandbox):
             {'kind': 'qa', 'title': TITLE, 'body': SECRET},
             {'kind': 'reply', 'title': TITLE, 'body': SECRET},
             {'kind': 'insight', 'title': 'other', 'body': SECRET},
-            {'kind': 'insight', 'title': TITLE, 'body': body, 'anchor': 'p', 'quote': SECRET},
+            {'kind': 'insight', 'title': TITLE, 'agent_summary': 'public', 'body': body, 'anchor': 'p', 'quote': SECRET},
         ]})
         args = ('read', PID, '--part', 'summary', '--limit', '1')
         first = self.call(*args)
@@ -371,7 +371,7 @@ class Discussion(Sandbox):
         self.assertEqual(snapshot(self.ws), before)
 
     def test_existing_manual(self):
-        save(self.path, {'entries': [{'kind': 'insight', 'title': TITLE, 'id': 'user', 'body': 'manual'}]})
+        save(self.path, {'entries': [{'kind': 'insight', 'title': TITLE, 'agent_summary': 'public', 'id': 'user', 'body': 'manual'}]})
         before = snapshot(self.ws)
         result = self.call('discuss', PID, '--action', 'summary', stdin=self.summary_input())
         self.assertEqual(result, dict(id=PID, action='summary', added=False, reason='already_present'))

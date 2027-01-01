@@ -17,8 +17,9 @@ class AlreadyPresent(Exception):
     """Abort Workspace.update without replacing the discussion file."""
 
 
-def covers(guards, anchor):
-    return any(g['part'] == 'blocks' and ('anchor' not in g or g['anchor'] == anchor) for g in guards)
+def covers(guards, anchor, *, effective=False):
+    return any(g['part'] == 'blocks' and ('anchor' not in g or g['anchor'] == anchor)
+               and (not effective or g.get('view') == 'effective') for g in guards)
 
 
 def validate_guards(item, action, private):
@@ -34,12 +35,16 @@ def validate_guards(item, action, private):
         if scope in scopes:
             raise Failure('INVALID_INPUT')
         scopes.append(scope)
-    reads.authorize(action in ('reply', 'suggest') or any(map(reads.is_private, scopes)), private)
+    if action == 'summary' and any(map(reads.is_private, scopes)):
+        failure = Failure('INVALID_INPUT' if private else 'PRIVATE_SCOPE_REQUIRED')
+        failure.error['message'] = '公开总结不能使用私人材料，请仅在对话中交付'
+        raise failure
+    reads.authorize(action in ('reply', 'suggest'), private)
     if action == 'reply':
         if {'part': 'questions', 'note_id': item['note_id']} not in scopes or not any(g['part'] == 'blocks' for g in scopes):
             raise Failure('INVALID_INPUT')
     elif action == 'suggest':
-        if not covers([g for g in scopes if g.get('view') == 'effective'], item['anchor']):
+        if not covers(scopes, item['anchor'], effective=True):
             raise Failure('INVALID_INPUT')
     elif not covers(scopes, item.get('anchor')):
         raise Failure('INVALID_INPUT')
@@ -105,6 +110,9 @@ def verify(snapshot, item, anchor):
         rows = snapshot.project(scope, [], checked=True)
         if reads.revision(snapshot.ws.id, scope, rows) != expected:
             raise Failure('VERSION_CONFLICT')
+    # A whole-paper source guard only covers publicly visible anchors.
+    if anchor and not covers(guards, anchor, effective=True) and anchor not in snapshot.public_blocks:
+        raise Failure('VERSION_CONFLICT')
     if 'key' in item:
         from .agent_private import editable
         keys = [key for key, _, _ in editable(snapshot.blocks[anchor])]

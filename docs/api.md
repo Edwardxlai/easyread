@@ -67,6 +67,10 @@ EasyRead 运行时把地址写在数据目录的 `.server.json`（默认 `~/Easy
 - 用户确认后，以相同 stdin 执行一次 `easyread agent translate-batch --submit --if-revision PLAN_REV`。版本绑定有序选择器、预算、页图、覆盖、任务及相关设置，变化后须重新预检确认；版本不是授权或幂等键。按序提交且不等待翻译完成，全覆盖项不发请求。正常返回 `items,queued_new_pages`，每项含 `id,target_pages,new_pages,state`（`queued` 或 `already_covered`）。首个拒绝或结果不明即停，`error.items` 标出 `rejected` / `unknown` 及余下的 `not_submitted`；`error.queued_new_pages` 只计明确入队，`error.reserved_new_pages` 还包括未知项。无完整回执时可能已发项均按未知处理。不自动重发、补交或回滚；用 `agent status ID [--progress]` 分篇核实目标覆盖与整篇覆盖。
 - 内部提交约定：CLI 核实回环服务 `GET /api/library/location` 的路径、迁移状态和整数 `agent_translation_plan: 1`。无可用同库服务返回 `SERVER_UNAVAILABLE`，不转为前台执行或单篇 `/api/p/<id>/translate`。通过 `GET /api/library?agent_translation_plan=1` 只取 token，带 `X-Token` 逐篇 `POST /api/p/<id>/agent-translate`，仅接受 `v:1,map_revision,item_revision,target_pages,new_pages`（两个页集合均为非空有序整数数组）。服务端在入队写锁内校验单篇版本、目标语言、覆盖差集、未标记块、活动任务、已有失败、相关页界及单篇阈值；回执仅有 `id`、`state` 和失败时的 `code`。
 
+### 公共正文和总结
+
+公共 `blocks` 在校验锚点、分页和计算版本前排除 `type=note` 边注，`status.block_count` 也只计公开块。整篇公共 guard 不覆盖隐藏锚点。经授权的 `--private --view effective` 仍可读取边注。`discuss --action summary` 只接受公共 guard，依赖任何私人材料（包括 effective）时只在对话中交付。新公开总结在讨论条目中写入 `agent_summary: "public"`。`read --part summary`、`status` 的 `summary_present` 和写入查重统一匹配这个标记、`kind=insight` 和标题 `AI 论文总结`，每篇最多追加一条公开总结。旧同名记录原样保留，仅经授权用 `read --private --part discussions` 读取，不阻止生成公开总结。
+
 ### 分类查询与整理
 
 `easyread agent --help` 的 `capabilities.category_reads` 列出 `tree`、`paper`、`members`、`uncategorized`，`category_actions` 列出 `create`、`add`、`remove`、`rename`、`reparent`、`delete-empty`。外部 Agent 逐项核实授权和能力，每次调用带 `--private`，仅使用运行中的同库后台，不直接写文件。

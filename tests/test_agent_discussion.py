@@ -74,18 +74,56 @@ class GuardedDiscussion(Sandbox):
                                        dict(id=PID, action='reply', added=False, reason='already_present')])
         self.assert_only_append(before, dict(kind='reply', reply_to='n', body='evidence'))
 
-    def test_summary_checks_every_dependency_and_respects_pending_confirmation(self):
-        item = dict(body='summary', guards=[self.guard(), self.guard('--part', 'paper-note', '--private')])
-        save(self.ws / 'job.json', dict(state='confirm', type='translate'))
-        self.send('summary', item, error='BUSY')
-        save(self.ws / 'job.json', {})
-        self.workspace.apply_reader_ops([dict(op='paper_note', body='Revised hypothesis')])
+    def test_summary_rejects_private_evidence_even_with_private_flag(self):
+        source = self.guard()
+        effective = self.guard('--private', '--view', 'effective')
+        note = self.guard('--private', '--part', 'paper-note')
         before = snapshot(self.ws)
-        self.send('summary', item, error='VERSION_CONFLICT')
+        for guards in ([effective], [source, note]):
+            self.send('summary', dict(body='summary', guards=guards), error='INVALID_INPUT')
         self.assertEqual(snapshot(self.ws), before)
-        item['guards'][1] = self.guard('--part', 'paper-note', '--private')
-        self.assertTrue(self.send('summary', item)['added'])
-        self.assert_only_append(before, dict(kind='insight', title=TITLE, body='summary'))
+
+    def test_source_guard_cannot_cover_a_hidden_anchor(self):
+        self.paper['blocks'].append(dict(id='margin', type='note', zh='private comment'))
+        save(self.ws / 'paper.json', self.paper)
+        self.workspace.apply_reader_ops([dict(op='note', note=dict(self.question, anchor='margin'))])
+        source = self.guard()
+        question = self.guard('--part', 'questions', '--private', '--note-id', 'n')
+        before = snapshot(self.ws)
+        self.send('summary', dict(anchor='margin', body='text', guards=[source]),
+                  private=False, error='VERSION_CONFLICT')
+        reply = dict(note_id='n', body='answer', guards=[question, source])
+        self.send('reply', reply, error='VERSION_CONFLICT')
+        self.assertEqual(snapshot(self.ws), before)
+        reply['guards'][1] = self.guard('--view', 'effective', '--private', '--anchor', 'margin')
+        self.assertTrue(self.send('reply', reply)['added'])
+
+    def test_unmarked_summary_stays_private_and_does_not_block_one_public_summary(self):
+        legacy = dict(kind='insight', title=TITLE, id='legacy', body='private discussion')
+        save(self.workspace.discussion_path, dict(entries=[legacy]))
+        args = ('read', PID, '--part', 'summary', '--consistent')
+        self.assertFalse(self.call('status', PID)['summary_present'])
+        self.assertEqual(self.call(*args)['items'], [])
+        item = dict(body='summary', guards=[self.guard()])
+        self.assertTrue(self.send('summary', item, private=False)['added'])
+        self.assertTrue(self.call('status', PID)['summary_present'])
+        self.assertEqual(self.send('summary', item, private=False)['reason'], 'already_present')
+        self.assertEqual(self.call(*args)['items'], [dict(anchor=None, body='summary')])
+        self.assertEqual(self.call('read', PID, '--part', 'discussions', '--private')['items'][0], legacy)
+
+    def test_summary_checks_every_dependency_and_respects_pending_confirmation(self):
+        item = dict(body='summary', guards=[self.guard(), self.guard('--part', 'references')])
+        save(self.ws / 'job.json', dict(state='confirm', type='translate'))
+        self.send('summary', item, private=False, error='BUSY')
+        save(self.ws / 'job.json', {})
+        self.paper['references'] = [dict(text='New citation')]
+        save(self.ws / 'paper.json', self.paper)
+        before = snapshot(self.ws)
+        self.send('summary', item, private=False, error='VERSION_CONFLICT')
+        self.assertEqual(snapshot(self.ws), before)
+        item['guards'][1] = self.guard('--part', 'references')
+        self.assertTrue(self.send('summary', item, private=False)['added'])
+        self.assert_only_append(before, dict(kind='insight', title=TITLE, agent_summary='public', body='summary'))
 
     def test_suggestion_requires_current_effective_field_and_never_edits_it(self):
         args = ('--anchor', 'p', '--view', 'effective', '--private')

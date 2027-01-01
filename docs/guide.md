@@ -185,6 +185,8 @@ EasyRead 自带命令行，Claude Code / Codex 这类 agent 可以在对话里�
 
 需要结构化 JSON 接口给外部 agent 按授权导入、按页预览并批量翻译、查询翻译进度、读取正文与笔记、追加讨论以及整理分类时，可使用 [`skill/paper-research/SKILL.md`](../skill/paper-research/SKILL.md) 与 `easyread agent` 子命令；其中 `easyread agent status ID --progress` 可只读查看后台 PDF 翻译任务的当前阶段、处理页码、模型等待状态和运行时长（详见 `easyread agent --help`）。
 
+`paper-research` 默认读取的正文不含私人边注。每篇论文可保存一条公开总结，其他 agent 也能读取。依赖笔记、个人校订或其他私人材料的总结只在对话中交付。旧版同名总结保留在讨论中，agent 需另获授权才能读取。这些论文仍可保存一条新的公开总结。
+
 ```bash
 easyread list                          # 列出文献库
 easyread import 论文.pdf                # 或 arXiv 编号 / 链接

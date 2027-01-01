@@ -129,9 +129,13 @@ def summaries(ws, summary):
     return [e for e in entries if all(e.get(k) == v for k, v in summary.items())]
 
 
+def public_blocks(paper):
+    return [b for b in records(paper, 'blocks') if b.get('type') != 'note']
+
+
 def status(ws, paper, summary, *, job=None):
     return dict(metadata(ws, paper, detail=True), **translation_info(paper), **job_info(ws, job),
-                block_count=len(records(paper, 'blocks')), reference_count=len(records(paper, 'references')),
+                block_count=len(public_blocks(paper)), reference_count=len(records(paper, 'references')),
                 summary_present=bool(summaries(ws, summary)))
 
 
