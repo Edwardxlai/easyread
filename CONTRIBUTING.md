@@ -64,7 +64,7 @@ node --test tests/web/test_*.cjs tests/desktop/test_*.cjs
 
 ## 报问题
 
-直接开 Issue 就行，有模板提示要写哪些信息，填不全也没关系。
+直接开 Issue 就行，有模板提示要写哪些信息，填不全也没关系。可能泄露或破坏读者数据的问题不要公开，按 [SECURITY.md](SECURITY.md) 私下报告。
 
 论文笔记支持从正文选文菜单引用，来源以 Markdown 段落链接保存。点击来源回到正文，正文的“关联笔记”入口可循环定位同一段落的多处引用。
 
