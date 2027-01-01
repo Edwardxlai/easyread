@@ -193,6 +193,10 @@ easyread discuss ID --from 回答.json    # 把讨论写到页边
 easyread export ID                     # 导出单文件离线 HTML
 ```
 
+上面的 `easyread discuss ID --from 回答.json` 用法不变。外部 agent 获准追加讨论后，先用 `easyread agent read ID --consistent` 读取依据，再用 `easyread agent discuss ID --action summary` 保存总结。回复问题用 `--action reply`，提出译文建议用 `--action suggest`。回复和建议须加 `--private`。
+
+每次从标准输入传入一个 JSON 对象，把内容放在 `body`，把所依据的 1–8 个不同范围的 `data.guard` 原样放入 `guards` 数组。各操作所需的范围和字段见 `easyread agent discuss --help`。任务忙碌或依据已变时不会追加，请先核对任务状态并重读相关内容。
+
 完整命令见 `easyread --help`，数据格式见 [docs/data-format.md](data-format.md)。
 
 ### 在对话里整理分类

@@ -57,7 +57,7 @@ EasyRead 运行时把地址写在数据目录的 `.server.json`（默认 `~/Easy
 
 外部 Agent 通过 `easyread agent --help` 发现支持的操作、能力和退出码，不直接读写库文件、配置文件或调用内部 HTTP 接口。每条命令向 stdout 输出单个 UTF-8 JSON 对象：成功读取 `data` 和 `warnings`，失败读取 `error.code` 与 `error.retryable`，不解析文案。
 
-- 基础读写与进度：`list`（分页列出 PDF）、`import SOURCE`（本地 `.pdf`、裸 DOI 或 arXiv 编号，仅准备原页）、`status ID [--progress]`（元数据、覆盖页、任务状态及可选的后台翻译阶段快照）、`read ID --part ...`（按范围分页/分片只读，支持 `--consistent --if-revision` 与 `--private`）、`translate ID`（单篇整篇翻译）和 `discuss ID [--action summary|reply|suggest] [--private]`（在论文写锁内基于已读版本追加讨论）。
+- 基础读写与进度：`list`（分页列出 PDF）、`import SOURCE`（本地 `.pdf`、裸 DOI 或 arXiv 编号，仅准备原页）、`status ID [--progress]`（元数据、覆盖页、任务状态及可选的后台翻译阶段快照）、`read ID --part ...`（按范围分页/分片只读，支持 `--consistent --if-revision` 与 `--private`）、`translate ID`（单篇整篇翻译）和 `discuss ID --action summary|reply|suggest [--private]`（stdin 的 JSON 对象须含 `body` 和 `guards`，后者从 `read --consistent` 原样复制 1–8 个不同范围的 `guard`。在论文写锁内确认任务空闲且依据未变后才追加讨论）。
 
 ### 选页与批量翻译
 

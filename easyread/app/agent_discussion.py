@@ -53,10 +53,8 @@ def discussion_input(action, private):
             raise ValueError()
         raw = sys.stdin.buffer.read().decode('utf-8')
         item = view.obj(json.loads(raw, object_pairs_hook=unique_json_fields))
-        required = {'body'}
-        if action:
-            required.update(REQUIRED[action], {'guards'})
-        optional = {'anchor'} if action in (None, 'summary') else set()
+        required = {'body', 'guards'} | REQUIRED[action]
+        optional = {'anchor'} if action == 'summary' else set()
         if item.keys() - required - optional or required - item.keys():
             raise ValueError()
         for key in item.keys() - {'guards'}:
@@ -64,10 +62,7 @@ def discussion_input(action, private):
                 raise ValueError()
         if len(item['body']) > 6000:
             raise ValueError()
-        if action:
-            validate_guards(item, action, private)
-        elif private:
-            raise ValueError()
+        validate_guards(item, action, private)
     except (ValueError, RecursionError):
         raise Failure('INVALID_INPUT') from None
     return item
@@ -88,11 +83,8 @@ def check_target(snapshot, item, action, entry):
         anchor = question.get('anchor')
         if anchor == 'head':
             anchor = None
-    if action and anchor and anchor not in snapshot.blocks:
+    if anchor and anchor not in snapshot.blocks:
         raise Failure('VERSION_CONFLICT')
-    if not action and anchor:
-        if sum(b.get('id') == anchor for b in view.records(snapshot.paper, 'blocks')) != 1:
-            raise Failure('INVALID_INPUT')
     if action == 'reply':
         if question['answered']:
             raise AlreadyPresent()
@@ -127,15 +119,17 @@ def append(ws, item, action):
         entry = dict(kind='reply', reply_to=item['note_id'], body=item['body'])
     elif action == 'suggest':
         entry = dict(kind='check', title='AI 译文建议 · ' + item['key'], anchor=item['anchor'], body=item['body'])
-    else:
+    elif action == 'summary':
         entry = dict(SUMMARY, body=item['body'])
         if 'anchor' in item:
             entry['anchor'] = item['anchor']
+    else:
+        raise Failure('INVALID_INPUT')
     validated = False
 
     def preflight(disc):
         nonlocal validated
-        if action and not ws.paper_path.is_file():
+        if not ws.paper_path.is_file():
             raise Failure('VERSION_CONFLICT')
         snapshot = reads.Snapshot(ws)
         snapshot.entries = view.records(view.obj(disc), 'entries')
@@ -143,20 +137,15 @@ def append(ws, item, action):
         if digest is not None:
             view.require(view.string(digest).startswith(ws.id))
         anchor = check_target(snapshot, item, action, entry)
-        if action:
-            verify(snapshot, item, anchor)
+        verify(snapshot, item, anchor)
         validated = True
 
-    result = dict(id=ws.id, added=True)
-    if action:
-        result['action'] = action
+    result = dict(id=ws.id, action=action, added=True)
     try:
         if paperdata.add_discussion(ws, entry, preflight=preflight) != (1, 0):
             raise Failure('OUTCOME_UNKNOWN')
     except AlreadyPresent:
-        result['added'] = False
-        if action:
-            result['reason'] = 'already_present'
+        result.update(added=False, reason='already_present')
     except (Failure, view.Unsupported, DataReadError, UnicodeError, RecursionError):
         raise
     except TimeoutError:

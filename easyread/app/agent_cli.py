@@ -79,11 +79,12 @@ OPERATIONS = {
     'discuss': {'ID': '[0-9a-f]{12}', '--action': agent_discussion.ACTIONS,
                 '--private': 'required for reply, suggest or any private guard',
                 'stdin': {'body': '1..6000 nonblank characters', 'anchor': 'optional for summary',
-                          'guards': 'with --action only: 1..8 distinct scopes copied from consistent reads',
+                          'guards': 'required, 1..8 distinct scopes copied from read --consistent',
                           'summary': 'blocks guard for whole paper or covering anchor',
                           'reply': 'note_id, exact questions --note-id guard and blocks covering primary anchor',
                           'suggest': 'anchor, key, effective blocks guard covering the field'},
-                'preconditions': 'guarded writes require idle task and unchanged evidence, no automatic retries'},
+                'preconditions': '--action is required. Writes require an idle task and unchanged evidence. '
+                                 'No automatic retries.'},
 }
 
 
@@ -137,7 +138,7 @@ def parse(argv):
         parser.add_argument('--if-revision')
         parser.add_argument('--char-offset', type=int)
     if op == 'discuss':
-        parser.add_argument('--action', choices=agent_discussion.ACTIONS)
+        parser.add_argument('--action', choices=agent_discussion.ACTIONS, required=True)
         parser.add_argument('--private', action='store_true')
     args = parser.parse_args(argv[1:])
     if hasattr(args, 'id') and not view.ID.fullmatch(args.id):
@@ -302,7 +303,7 @@ def translate(library, ws, paper, cfg):
         raise Failure('OUTCOME_UNKNOWN') from None
 
 
-def discuss(ws, item, action=None):
+def discuss(ws, item, action):
     verified_server(ws.root.parent)
     return agent_discussion.append(ws, item, action)
 
@@ -339,7 +340,7 @@ def dispatch(argv, warnings):
         return view.listing(lib, args.offset, args.limit, warnings)
     ws = lib.ws(args.id)
     if not ws:
-        if (op == 'read' and args.if_revision) or (op == 'discuss' and args.action):
+        if op == 'discuss' or (op == 'read' and args.if_revision):
             raise Failure('VERSION_CONFLICT')
         raise Failure('NOT_FOUND')
     view.require(ws.root == lib.root / args.id)
@@ -348,15 +349,13 @@ def dispatch(argv, warnings):
         ws.strict_json = True
     if op == 'read':
         return agent_reads.read(ws, args, warnings)
-    if op == 'discuss' and args.action:
+    if op == 'discuss':
         return discuss(ws, item, args.action)
     if op == 'status' and args.progress:
         return agent_progress.status_with_progress(ws, SUMMARY, warnings)
     paper = view.paper_for(ws)
     if op == 'translate':
         return translate(lib, ws, paper, cfg)
-    if op == 'discuss':
-        return discuss(ws, item)
     if op == 'status':
         return view.status(ws, paper, SUMMARY)
     raise Failure('INVALID_INPUT')
