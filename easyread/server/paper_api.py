@@ -64,7 +64,7 @@ def post(app, ws, parts: list[str], body: dict):
                     raise ValueError("Invalid tags")
             # An unchanged item can still target a renamed or removed folder.
             with prefs.lock:
-                prefs.check_library_revision(body, prefs.load())
+                prefs.check_library_revision(body, prefs.load(), tags=True)
                 res = ws.patch_item(body, added_tags=added)
         else:
             res = ws.patch_item(body, added_tags=added)

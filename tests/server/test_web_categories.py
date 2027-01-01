@@ -102,6 +102,22 @@ class WebCategoriesTest(unittest.TestCase):
         self.assertEqual(self.request(self.item_path, {'starred': False})[0], 200)
         joined.assert_called_once_with(self.ws, {'B'})
 
+    def test_sidebar_fold_in_another_window_keeps_tag_writes_valid(self):
+        prefs.save({'library': {'cats': ['A', 'B', 'Other']}})
+        side = self.request('/api/library')[1]
+        body = {'if_category_revision': side['category_revision'], 'if_tags': ['A'], 'tags': ['B']}
+        code, folded = self.request('/api/prefs', {
+            'if_library_revision': side['library_revision'], 'library': {'expanded': ['Other']}})
+        self.assertEqual(code, 200)
+        self.assertNotEqual(folded['library_revision'], side['library_revision'])
+        self.assertEqual(folded['category_revision'], body['if_category_revision'])
+        self.assertEqual(self.request(self.item_path, body)[0], 200)
+        self.assertEqual(self.request(self.item_path, body)[0], 409)  # The paper's own tags changed.
+        prefs.save({'library': {'cats': ['A', 'Other']}})
+        self.assertEqual(self.request(self.item_path, dict(body, if_tags=['B']))[0], 409)
+        self.assertEqual(self.ws.load('item')['tags'], ['B'])
+        self.assertEqual(prefs.load()['library']['expanded'], ['Other'])
+
     def test_concurrent_sidebar_edits_share_one_revision_and_keep_unrelated_preferences(self):
         rev = self.revision()
         writes = [{'if_library_revision': rev, 'library': {'cats': [name]}} for name in ('A', 'B')]

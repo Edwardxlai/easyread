@@ -52,15 +52,25 @@ def library_state(data: dict) -> dict:
     library = data.get("library", {})
     side = {k: library.get(k, []) for k in (*SIDE_FIELDS, "category_moves")}
     revision = hashlib.sha256(json.dumps(side, sort_keys=True).encode()).hexdigest()
-    return {"library": side, "library_revision": revision}
+    # Tag writes depend on category paths and moves, independently of each window's sidebar layout.
+    paths = [side["cats"], side["category_moves"]]
+    category_revision = hashlib.sha256(json.dumps(paths, sort_keys=True).encode()).hexdigest()
+    return {"library": side, "library_revision": revision, "category_revision": category_revision}
 
 
 def web_prefs(data: dict) -> dict:
-    return {**data, "library_revision": library_state(data)["library_revision"]}
+    state = library_state(data)
+    return {**data, "library_revision": state["library_revision"], "category_revision": state["category_revision"]}
 
 
-def check_library_revision(body: dict, data: dict) -> None:
-    if body.get("if_library_revision") != library_state(data)["library_revision"]:
+def check_library_revision(body: dict, data: dict, *, tags: bool = False) -> None:
+    state = library_state(data)
+    if tags and "if_category_revision" in body:
+        if body["if_category_revision"] != state["category_revision"]:
+            raise VersionConflict()
+        if "if_library_revision" not in body:
+            return
+    if body.get("if_library_revision") != state["library_revision"]:
         raise VersionConflict()
 
 
