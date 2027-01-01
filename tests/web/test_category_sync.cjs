@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { page, deferred } = require("../helpers/library_page.cjs");
+const { page, deferred, settled } = require("../helpers/library_page.cjs");
 
 const item = (id, ...tags) => ({ id, title_en: id, tags });
 const data = (revision, cats, items = [], moves = []) => ({
@@ -113,4 +113,50 @@ test("a poll while the user is deciding cannot turn an add into removal or exten
   assert.deepEqual(posts, []);
   assert.deepEqual(L.byId("one").tags, ["A"]);
   assert.equal(p.messages.length, 2);
+});
+
+// Accepts a write only with the current revision, like the server, and changes the revision on every sidebar save.
+async function strictServer(items) {
+  let revision = 1, side = { cats: ["A", "Other", "Other/Sub"] };
+  const p = await setup(() => ({ ...data("r" + revision, [], items), library: side }));
+  const tags = () => items.map(i => i.tags.join());
+  const gate = { hold: null, reached: deferred(), reply: null };
+  p.PR.api = async (url, { body }) => {
+    const id = url.match(/^\/api\/p\/(.+)\/item$/)?.[1];
+    if (id && gate.hold) { gate.reached.resolve(); await gate.hold.promise; }
+    if (body.if_library_revision !== "r" + revision) throw new Error("VERSION_CONFLICT");
+    if (id) return void (items.find(i => i.id === id).tags = structuredClone(body.tags));
+    side = structuredClone(body.library);
+    const saved = { library_revision: "r" + ++revision };
+    if (gate.reply) await gate.reply.promise;
+    return saved;
+  };
+  return { p, L: p.PR.lib, tags, gate, side: () => side };
+}
+
+test("folding a category while a rename is still saving does not leave papers behind", async () => {
+  const { p, L, tags, gate, side } = await strictServer([item("one", "A"), item("two", "A"), item("three", "A")]);
+  gate.hold = deferred();
+  const rename = L.renameCat("A", "B");
+  await gate.reached.promise;
+  const fold = L.toggleFold("Other");
+  assert.ok(L.isOpen("Other"), "the sidebar responds before the rename finishes");
+  gate.hold.resolve();
+  assert.equal(await rename, true);
+  assert.equal(await fold, true);
+  assert.deepEqual(tags(), ["B", "B", "B"]);
+  assert.deepEqual(side().expanded, ["Other"]);
+  assert.deepEqual(p.messages, []);
+});
+
+test("a paper dropped right after a sidebar change waits for that save", async () => {
+  const { p, L, tags, gate } = await strictServer([item("one")]);
+  gate.reply = deferred();
+  const pin = L.togglePin("c:A");
+  await settled();
+  const drop = L.toggleInCat("one", "A");
+  gate.reply.resolve();
+  assert.deepEqual(await Promise.all([pin, drop]), [true, true]);
+  assert.deepEqual(tags(), ["A"]);
+  assert.deepEqual(p.messages, []);
 });

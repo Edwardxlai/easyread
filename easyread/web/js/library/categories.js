@@ -38,17 +38,14 @@
   function reportError(e) {
     PR.toast(e.message === "VERSION_CONFLICT" ? PR.t("分类已变化，正在刷新，请稍后重试") : PR.t("保存失败：{msg}", { msg: PR.esc(e.message) }));
   }
-  L.saveSide = function () {
-    const library = sidebar(L.side);
-    L.render();
+  // Sidebar saves change the revision that paper tag writes check, so both share one queue.
+  // A failed write invalidates all snapshots based on it.
+  function enqueue(write) {
     pending++;
-    // Serialize rapid edits. A failed save invalidates all snapshots based on it.
     lastSave = lastSave.then(async () => {
       try {
         if (!revision) return false;
-        const saved = await PR.api("/api/prefs", { method: "POST", body: { library, if_library_revision: revision } });
-        revision = saved.library_revision;
-        PR.ls.set("easyread-lib-side", library);
+        await write();
         return true;
       } catch (e) {
         revision = null;
@@ -61,6 +58,15 @@
       }
     });
     return lastSave;
+  }
+  L.saveSide = function () {
+    const library = sidebar(L.side);
+    L.render();
+    return enqueue(async () => {
+      const saved = await PR.api("/api/prefs", { method: "POST", body: { library, if_library_revision: revision } });
+      revision = saved.library_revision;
+      PR.ls.set("easyread-lib-side", library);
+    });
   };
 
   L.cats = function () {
@@ -92,23 +98,19 @@
     // Capture every precondition before any optimistic change, poll or network wait.
     const writes = changes.map(([id, f]) => [id, f.tags ? { ...f, if_tags: L.byId(id)?.tags } : f]);
     if (saveSide && !await L.saveSide()) return false;
-    const base = revision;
-    if (!base && writes.some(([, f]) => f.tags)) return staleCategory();
+    const tagged = writes.some(([, f]) => f.tags);
+    if (!revision && tagged) return staleCategory();
     if (moveSelection && L.tag) L.tag = moveSelection(L.tag);
     changes.forEach(([id, f]) => Object.assign(L.byId(id) || {}, f));
     L.render();
-    for (const [id, f] of writes) {
-      try {
-        const body = f.tags ? { ...f, if_library_revision: base } : f;
-        await PR.api("/api/p/" + id + "/item", { method: "POST", body });
-      } catch (e) {
-        reportError(e);
-        if (f.tags) {
-          revision = null;
-          await L.load();
-          return false;
-        }
-      }
+    const send = (id, body) => PR.api("/api/p/" + id + "/item", { method: "POST", body });
+    if (tagged) {
+      const saved = await enqueue(async () => {
+        for (const [id, f] of writes) await send(id, { ...f, if_library_revision: revision });
+      });
+      if (!saved) return false;
+    } else {
+      for (const [id, f] of writes) await send(id, f).catch(reportError);
     }
     if (writes.length) L.load();
     return true;
