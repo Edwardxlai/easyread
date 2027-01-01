@@ -3,7 +3,7 @@ import re
 
 from ..app import agent_batch as batch, agent_page_map as maps, agent_projection as view, config
 from ..app.agent_protocol import Failure
-from ..translate import langs
+from ..translate import langs, translation_plan
 
 ROUTE = re.compile(r'/api/p/([0-9a-f]{12})/agent-translate')
 
@@ -33,10 +33,11 @@ def _verify(ws, job, target, body):
         raise Failure('BUSY')
     paper = view.paper_for(ws)
     selector = dict(pages=body['target_pages'], map_revision=body['map_revision'])
-    report, current, language = batch.evaluate(ws, paper, job, config.load(), selector,
-                                               batch.MAX_PAGES, batch.versions(ws))
+    cfg = config.load()
+    report, current, language = batch.evaluate(ws, paper, job, cfg, selector, batch.MAX_PAGES, batch.versions(ws))
     if report['state'] != 'ready' or current != body or target != language:
         raise Failure('VERSION_CONFLICT')
+    return translation_plan.settings_revision(cfg, target)
 
 
 def handle(handler, pid):
@@ -55,8 +56,9 @@ def handle(handler, pid):
 
             def check(job):
                 nonlocal validated
-                _verify(ws, job, target, body)
+                settings = _verify(ws, job, target, body)
                 validated = True
+                return settings
 
             app.jobs.enqueue(ws, pages=body['new_pages'], target=target, cap_check=True, agent_check=check)
     except Exception as exc:

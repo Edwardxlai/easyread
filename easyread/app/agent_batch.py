@@ -92,11 +92,9 @@ def evaluate(ws, paper, job, cfg, selector, remaining, stamps):
         targets = list(range(1, end + 1)) if end else None
     report, new = translation_plan.assess(ws.id, paper, job, cfg, targets)
     target = langs.of_paper(paper['meta'], cfg)
-    view.require(isinstance(cfg.get('engine'), str))
-    settings = {k: cfg.get(k) for k in ('engine', cfg['engine'], 'target', 'page_cap', 'translation_instructions',
-                                        'translation_prompt', 'translate_figure_text', 'figure_images', 'batch_pages',
-                                        'paper_concurrency', 'concurrency')}
-    item_rev = maps.digest(['agent-translate-v1', ws.id, version, stamps, targets, new, target, settings])
+    settings = translation_plan.settings_revision(cfg, target)
+    item_rev = maps.digest(['agent-translate-v1', ws.id, version, stamps, targets, new, settings,
+                            cfg.get('target'), cfg.get('page_cap')])
     request = dict(v=1, map_revision=version, item_revision=item_rev, target_pages=targets, new_pages=new)
     return report, request, target
 

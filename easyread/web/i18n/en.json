@@ -1581,6 +1581,7 @@
   "翻译这 {n} 页": "Translate {n} pages",
   "这里只列还没译的 {n} 页，点页码选中。": "Only the {n} untranslated pages are listed. Click page numbers to select them.",
   "选几页翻译": "Translate selected pages",
+  "无法核实原选页计划的翻译设置，任务已停止。请核对已译页和用量，重新预检并确认选页计划。": "The job stopped because the original page selection settings could not be verified. Check translated pages and usage, then preview and confirm a new plan.",
   "选页翻译…": "Pick pages…",
   "模型漏译了这一页": "The model skipped this page",
   "模型未保留第 {page} 页的标题与正文结构": "The model lost the heading or paragraph structure on page {page}",

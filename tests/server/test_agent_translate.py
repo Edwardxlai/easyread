@@ -1,6 +1,5 @@
 import io
 import json
-import queue
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
@@ -9,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from tests.test_agent_batch import BatchSandbox
-from tests.test_agent_cli import PID, URL, save, snapshot
+from tests.test_agent_cli import PID, SECRET, URL, save, snapshot
 
 
 class Admission(BatchSandbox):
@@ -19,10 +18,8 @@ class Admission(BatchSandbox):
         from easyread.library.library import Library
         from easyread.server.jobs import Jobs
         from easyread.server.server import Handler
-        self.jobs = Jobs.__new__(Jobs)
-        self.jobs.lock = threading.Lock()
-        self.jobs.bulk = queue.Queue()
-        self.jobs.lib = Library(self.lib)
+        with patch('easyread.server.jobs.threading.Thread.start'):
+            self.jobs = Jobs(Library(self.lib))
         self.app = SimpleNamespace(jobs=self.jobs, lib=self.jobs.lib, token='test',
                                    location=SimpleNamespace(request=lambda *a: nullcontext()))
         self.handler = Handler
@@ -58,6 +55,32 @@ class Admission(BatchSandbox):
         self.assertIs(job['cap_check'], True)
         self.assertIs(job['confirmed'], False)
         self.assertNotIn('retranslate_revisions', job)
+
+    def test_endpoint_drift_stops_before_model_and_requires_new_plan(self):
+        from easyread.app.agent_batch import preflight
+        options = dict(base_url='https://old.invalid', model='selected', api_key=SECRET)
+        save(self.settings, dict(engine='openai', openai=options))
+        self.req = preflight(self.plan)[1][0]
+        self.assertEqual(self.post()[0], 200)
+        saved = (self.ws / 'job.json').read_text(encoding='utf-8')
+        self.assertNotIn(SECRET, saved)
+        self.assertNotIn(options['base_url'], saved)
+
+        options['base_url'] = 'https://new.invalid'
+        save(self.settings, dict(engine='openai', openai=options))
+        self.jobs._process_bulk(self.jobs.bulk.get_nowait())
+        self.translate.assert_not_called()
+        status = self.call('status', PID, '--progress')
+        self.assertTrue(status['agent_plan_invalidated'])
+        self.assertEqual(status['progress']['phase'], 'error')
+        self.assertNotIn('agent_settings_revision', status)
+        self.assertEqual(self.post()[1]['code'], 'VERSION_CONFLICT')
+        self.assertTrue(self.dry()['ready'])
+        self.req = preflight(self.plan)[1][0]
+        self.assertEqual(self.post()[0], 200)
+        self.assertNotIn('agent_plan_invalidated', self.jobs.lib.ws(PID).load('job'))
+        self.jobs._process_bulk(self.jobs.bulk.get_nowait())
+        self.assertEqual(self.translate.call_args.args[1]['openai']['base_url'], options['base_url'])
 
     def test_changed_page_evidence_at_enqueue_invalidates_plan(self):
         enqueue = self.jobs.enqueue

@@ -122,6 +122,10 @@ JSON 里 TeX 的反斜杠要写两个（`\\frac`）。`\f` `\b` `\t` `\n` `\r` �
 
 通过选页计划入队的单篇翻译任务带有 `agent_plan: true`（每篇独立保存在各自的 `job.json` 中）。此时 `pages` 固定保存预检目标减去已译页（`done_pages` 减 `en_pages`）后的非空升序物理页，`cap_check: true`，初始 `confirmed: false`，不包含手工重译基线或 `sentence_pages`。启动和重启恢复只会跳过已完成页，不从 `scope` 重新展开。页数上限收紧时进入 `confirm`；界面确认须携带 `confirm_updated` 核对当前任务，缩小范围只能取冻结页集合的交集。普通新任务会清除该标记。
 
+`agent_settings_revision` 是入队写锁内复验时计算的 SHA-256 摘要，覆盖冻结的 `target`、翻译引擎及其配置、提示词、译图设置（含启用 Codex 重绘时的 Codex 配置）、批大小与并发设置。`job.json` 不保存这些配置中的密钥明文。默认语言和 `page_cap` 参与入队版本校验，入队后沿用冻结语言并按当前上限检查页数。
+
+执行前、服务重启恢复和确认选页时若摘要不符或缺失，任务进入 `state: "error"`，带 `agent_plan_invalidated: true` 和恢复提示 `message`。保留原有覆盖和用量记录。仅此类设置失效允许重新预检，独立的 `error`、失败页或页界失败仍会阻断。新任务清除失效标记，普通任务也清除设置摘要。
+
 页界 n 表示物理页 (n−1,n)，而非选页数组中的相邻两项。任一侧落在目标页内的待核对页界会阻断选页预检，其余页界单列保留。选页只限制新增正文页，不阻止模型读取相邻页上下文、跨页句修补或译图等后处理；目标完成以实际译页、相关页界、失败记录与任务终态为准。
 
 后台 PDF `type: "translate"` 任务可附带可选的 `translation_progress`（`v: 1`），记录本轮结构化阶段 `phase`（非运行态为 `queued` / `confirm` / `done` / `partial` / `error` / `cancelled`；运行中为 `preparing` / `translating` / `repairing` / `checking_boundaries` / `checking_terms` / `translating_figures` / `finalizing` / `unknown`）、当前处理的 `active_pages`、正文并发 `batches`（每项含 `pages`、`phase`、`waiting_for_model`）、三值 `waiting_for_model`（`true` / `false` / `null`）、UTC 时间基准 `started_at` / `last_progress_at`，以及在 `confirm` 和已运行终态冻结的非负整数秒 `elapsed_seconds` / `seconds_since_progress`（排队、未运行即取消或时间基准不可靠时为 `null`）。内部 `run_id` 与递增 `seq` 用于防止乱序写入覆盖新状态，不向外部 Agent 暴露。重新入队、服务重启恢复、转为 `prepare` 或切换为 `read` / `figure-images` 等非翻译任务时会清除快照。

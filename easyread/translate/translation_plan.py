@@ -1,6 +1,21 @@
-"""Deterministic physical-page accounting shared by preview and admission."""
-from ..app import agent_projection as view
+"""Physical-page accounting and settings shared by preview, admission and execution."""
+from ..app import agent_page_map as maps, agent_projection as view
 from ..engines import detect, engines
+
+
+def settings_revision(cfg: dict, target: str) -> str:
+    """Bind execution to the frozen language. The worker checks the live page cap separately."""
+    engine = cfg.get('engine')
+    view.require(isinstance(engine, str))
+    settings = {k: cfg.get(k) for k in ('engine', engine, 'translation_instructions', 'translation_prompt',
+                                        'translate_figure_text', 'figure_images', 'batch_pages',
+                                        'paper_concurrency', 'concurrency')}
+    # Redrawing may use Codex even when another engine translates the text.
+    images = cfg.get('figure_images') or {}
+    if (isinstance(images, dict) and images.get('enabled') and images.get('provider', 'codex') == 'codex'
+            and cfg.get('translate_figure_text') is not False):
+        settings['codex'] = cfg.get('codex')
+    return maps.digest(['agent-settings-v1', target, settings])
 
 
 def intervals(numbers):
@@ -41,7 +56,8 @@ def assess(pid, paper, job, cfg, targets):
     if state in view.ACTIVE:
         reason = 'BUSY'
     elif (status['failed_pages'] or status['boundary_failed']
-          or not images and (state in ('error', 'partial', 'cancelled') or job.get('error'))):
+          or not images and (job.get('error') or state in ('partial', 'cancelled')
+                             or state == 'error' and not status.get('agent_plan_invalidated'))):
         reason = 'PREVIOUS_FAILURE'
     elif manual:
         reason = 'UNMARKED_BLOCKS'

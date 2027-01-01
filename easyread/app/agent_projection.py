@@ -106,8 +106,12 @@ def job_info(ws, job=None):
     require(kind in (None, 'translate', 'prepare', 'read', 'figure-images'))
     failed = obj(job.get('failed', {}))
     require(all(re.fullmatch('[1-9][0-9]{0,8}', k) for k in failed))
-    return dict(job_state=state, job_type=kind, failed_pages=sorted(map(int, failed)),
+    info = dict(job_state=state, job_type=kind, failed_pages=sorted(map(int, failed)),
                 boundary_failed=pages(job.get('boundary_failed', [])))
+    if (kind == 'translate' and state == 'error' and job.get('agent_plan') is True
+            and job.get('agent_plan_invalidated') is True):
+        info['agent_plan_invalidated'] = True
+    return info
 
 
 def translation_info(paper):
