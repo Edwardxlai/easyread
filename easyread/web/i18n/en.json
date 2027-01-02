@@ -12,6 +12,7 @@
   "优先在原图中翻译文字，必要时才用 AI 生图。": "Translate text in the original figure first. Use AI image generation only when needed.",
   "优先在原图中翻译文字。需要 AI 生图时，图片 API 会单独计费。": "EasyRead translates text in the original figure first. The image API bills separately when AI image generation is needed.",
   "未返回可用的图内文字译文": "No usable translations were returned for the figure labels.",
+  "图里没有需要翻译的文字，保留原图": "This figure has no text that needs translation. The original image is kept.",
   "原图": "Original figure",
   "查看原图": "Show original",
   "按住看原图": "Hold for original",

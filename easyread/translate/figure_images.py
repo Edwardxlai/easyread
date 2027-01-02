@@ -92,16 +92,20 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
                 native = figure_labels.make(ws, cfg, content_block, target, cancel, meter)
                 if cancel.is_set():
                     return result
-                if native is not None:
-                    content, layer = native
-                    extension = "svg"
-                else:
+                if native is None:
                     # Whole-paper translation skips photos with no readable text.
                     if not allow_no_text and not content_block.get("image_zh"):
                         result["skipped"] += 1
                         if progress:
                             progress(index + 1, len(blocks))
                         continue
+                    native = figure_labels.from_picture(ws, cfg, content_block, target, cancel, meter)
+                    if cancel.is_set():
+                        return result
+                if native is not None:
+                    content, layer = native
+                    extension = "svg"
+                else:
                     current = ws.load("paper")
                     if (langs.of_paper(current.get("meta"), cfg) != target or block not in current.get("blocks", [])
                             or effective(block, ws.load("reader") or {}) != content_block):

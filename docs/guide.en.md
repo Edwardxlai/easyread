@@ -69,7 +69,7 @@ Papers are translated one at a time by default, with parallel batches still avai
 
 Click a figure in the paper or sidebar to zoom. EasyRead renders the original at higher resolution from the PDF when available. Photos retain their original level of detail. Offline HTML uses the saved images.
 
-Right-click a figure and choose **Translate image**. By default, translated text appears below figures. Translating one image leaves this preference unchanged. EasyRead replaces labels in the original figure when possible. If labels are missing, incomplete or too long to fit, it uses AI image generation. Redrawing may change details. In the enlarged view, hold Space to check the original and release to return to the translation at the same zoom and position. Saved images also work in offline HTML.
+Right-click a figure and choose **Translate image**. By default, translated text appears below figures. Translating one image leaves this preference unchanged. EasyRead replaces labels in the original figure when possible. If the words are only pixels and Claude Code translates your papers, Claude reads and locates them, and EasyRead swaps the text while leaving lines and shapes untouched. If neither works, it uses AI image generation. Redrawing may change details. In the enlarged view, hold Space to check the original and release to return to the translation at the same zoom and position. Saved images also work in offline HTML.
 
 The default image service uses Codex subscription quota. You need a Codex CLI with built-in image generation and a ChatGPT login. You can configure a separately billed image API in Settings. EasyRead never switches to a paid API automatically.
 

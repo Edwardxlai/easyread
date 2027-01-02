@@ -101,6 +101,30 @@ def texts(ws, block):
         return list(dict.fromkeys(s for s, _ in _labels(page, bounds)))
 
 
+def units(line):
+    return sum(1 if unicodedata.east_asian_width(c) in ("W", "F") else .54 for c in line)
+
+
+def svg_line(line, size, width, x, y, dy=0, *, angle=0, family="sans-serif", weight=400, fill="#000000"):
+    return (f'<text transform="translate({x:.3f} {y:.3f}) rotate({angle})" y="{dy:.3f}" '
+            f'font-family="{family}" font-weight="{weight}" font-size="{size:.3f}" fill="{fill}" '
+            f'textLength="{width:.3f}" lengthAdjust="spacingAndGlyphs">{escape(line)}</text>')
+
+
+def webp(image):
+    buf = io.BytesIO()
+    image.save(buf, "WEBP", quality=94, method=3)
+    return buf.getvalue()
+
+
+def svg_page(background, size, w, h, labels):
+    data = base64.b64encode(background).decode("ascii")
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size[0]}" height="{size[1]}" '
+            f'viewBox="0 0 {w} {h}" preserveAspectRatio="none" text-anchor="middle" dominant-baseline="central">'
+            f'<image width="{w}" height="{h}" preserveAspectRatio="none" href="data:image/webp;base64,{data}"/>'
+            + "".join(labels) + "</svg>").encode()
+
+
 def _svg_label(row, value, w, h):
     first = row[0]
     obj = first["obj"]
@@ -116,9 +140,6 @@ def _svg_label(row, value, w, h):
     family = "serif" if "times" in font or ("serif" in font and "sans" not in font) else "sans-serif"
     weight = 700 if "bold" in font else 400
     # Fit the translation to the original rectangle. A tall box can take two lines.
-    def units(line):
-        return sum(1 if unicodedata.east_asian_width(c) in ("W", "F") else .54 for c in line)
-
     def fit(lines):
         return min(first["size"], height * 1.12 / len(lines), length * 1.12 / max(map(units, lines)))
 
@@ -137,9 +158,7 @@ def _svg_label(row, value, w, h):
     for i, line in enumerate(lines):
         width = min(length, units(line) * size)
         dy = (i - (len(lines)-1)/2) * size
-        svg += (f'<text transform="translate({(x+r)/2:.3f} {(y+b)/2:.3f}) rotate({angle})" y="{dy:.3f}" '
-                f'font-family="{family}" font-weight="{weight}" font-size="{size:.3f}" fill="{fill}" '
-                f'textLength="{width:.3f}" lengthAdjust="spacingAndGlyphs">{escape(line)}</text>')
+        svg += svg_line(line, size, width, (x+r)/2, (y+b)/2, dy, angle=angle, family=family, weight=weight, fill=fill)
     return svg, [round(v, 6) for v in (x/w, y/h, r/w, b/h)]
 
 
@@ -171,14 +190,6 @@ def render(ws, block, width=0, translations=None):
         with closing(page.render(scale=scale, crop=crop, limit_image_cache=True)) as bitmap:
             with bitmap.to_pil() as raw:
                 image = raw.convert("RGB")
-    buf = io.BytesIO()
     with image:
-        image.save(buf, "WEBP", quality=94, method=3)
-    if not labels:
-        return buf.getvalue(), hits
-    data = base64.b64encode(buf.getvalue()).decode("ascii")
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{image.width}" height="{image.height}" '
-           f'viewBox="0 0 {w} {h}" preserveAspectRatio="none" text-anchor="middle" dominant-baseline="central">'
-           f'<image width="{w}" height="{h}" preserveAspectRatio="none" href="data:image/webp;base64,{data}"/>'
-           + "".join(labels) + "</svg>")
-    return svg.encode(), hits
+        content = webp(image)
+    return (svg_page(content, image.size, w, h, labels) if labels else content), hits
