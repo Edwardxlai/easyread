@@ -1773,6 +1773,7 @@
   "Codex 未生成译图；请确认使用 ChatGPT 登录且当前版本支持内置生图": "Codex did not generate an image; check that you are signed in with ChatGPT and your version supports built-in image generation",
   "不支持此译图方式，保留原图和文字译文": "Unsupported image translation method; keeping the original image and translated text",
   "Codex 未生成译图：{err}": "Codex did not generate an image: {err}",
+  "Claude 未生成译图：{err}": "Claude did not produce an image: {err}",
   "为本文生成译图": "Generate translated figures for this paper",
   "只补齐缺失或已过期的译图，不重译正文": "Fill in missing or outdated figure translations without retranslating the text",
   "已开始生成译图，正文和笔记保持不变": "Figure translation started; body text and notes are preserved",

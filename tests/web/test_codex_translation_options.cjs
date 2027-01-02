@@ -42,6 +42,9 @@ test("image generation settings render and persist separately from the text mode
   assert.match(html, /type="password" data-k="figure_images.api_key"/);
   assert.doesNotMatch(html, /默认使用 Codex/);
   assert.deepEqual(JSON.parse(JSON.stringify(PR.settingsTabs.engine.collect({cfg}).figure_images)), cfg.figure_images);
+  const single = PR.translationSettingsHtml({cfg: {...cfg, figure_images: {enabled: false, provider: 'claude'}}});
+  assert.match(single, /value="claude" selected/);
+  assert.doesNotMatch(PR.translationSettingsHtml({cfg: {...cfg, translate_figure_text: false}}), /figure_images.provider/);
   delete cfg.figure_images.provider;
   const subscription = PR.translationSettingsHtml({cfg});
   assert.match(subscription, /value="codex" selected/);

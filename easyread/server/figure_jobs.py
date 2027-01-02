@@ -24,7 +24,7 @@ def check_request(cfg, method, ids, once):
             raise ValueError(tr("请先在设置中开启生成译图"))
     elif once is not False or not options.get("enabled"):
         raise ValueError(tr("请先在设置中开启生成译图"))
-    if method not in ("codex", "api") or method != options.get("provider", "codex"):
+    if method not in figure_images.PROVIDERS or method != options.get("provider", "codex"):
         raise ValueError(tr("译图服务已变化，请刷新后重试"))
 
 
@@ -38,7 +38,7 @@ def run(jobs, ws, job, cfg, cancel):
     blocks = [b for b in ws.load("paper").get("blocks", []) if b.get("id") in ids and b.get("type") == "figure" and b.get("src")]
     missing = ids - {b["id"] for b in blocks}
     engine = cfg.get("engine")
-    meter = usage.Meter(engine if engine and engine != "none" else ("codex" if method == "codex" else "openai"))
+    meter = usage.Meter(engine if engine and engine != "none" else ("openai" if method == "api" else method))
     state = {"done": 0, "total": len(blocks), "message": tr("正在生成译图")}
 
     def report():

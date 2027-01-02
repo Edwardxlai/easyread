@@ -73,6 +73,8 @@ Right-click a figure and choose **Translate image**. By default, translated text
 
 The default image service uses Codex subscription quota. You need a Codex CLI with built-in image generation and a ChatGPT login. You can configure a separately billed image API in Settings. EasyRead never switches to a paid API automatically.
 
+Without a Codex subscription, choose **Claude Code** under Settings → Models → Translation → AI image generation. Claude edits the figure with its own script, checks the result enlarged and fixes it. It can handle slanted text, takes about a minute per figure, and uses much more quota than the earlier steps. It uses the same Claude model as the text translation. Choose Sonnet or a stronger model, because Haiku often leaves old letters or cuts lines. Its commands run only in Claude Code's sandbox, without network access. By default they cannot read the rest of your home folder either, but folders that you allow in your own Claude Code settings stay open to them. This works on macOS and on Linux with `bubblewrap` and `socat` installed. Native Windows has no sandbox and is not supported. With the desktop installer, your computer also needs image tools such as Python with Pillow.
+
 For all figures in future papers, select **Translate figures automatically** in Settings → Models → Translation. For an existing paper, use the action below the paper title to fill in missing or outdated images without translating the paper again. Failed attempts keep the previous content. You can retry just the failed figures. Turning off generation keeps existing images.
 
 ## Install

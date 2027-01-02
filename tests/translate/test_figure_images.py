@@ -57,6 +57,17 @@ class FigureImagesTest(unittest.TestCase):
         api.assert_not_called()
         self.assertIn("translated_image", self.block_now())
 
+    def test_claude_edits_only_when_chosen(self):
+        self.cfg.update(claude={"model": "chosen"}, figure_images={"enabled": True, "provider": "claude"})
+        with patch.object(figure_images.claude_image, "edit", return_value=png()) as claude, \
+                patch.object(figure_images.codex_image, "edit") as codex, patch.object(figure_images.image_edit, "edit") as api:
+            self.generate()
+        self.assertEqual(claude.call_args.args[0], {"model": "chosen"})
+        self.assertIn("入力", claude.call_args.args[2])
+        codex.assert_not_called()
+        api.assert_not_called()
+        self.assertTrue(self.block_now()["translated_image"]["src"].endswith(".webp"))
+
     def test_subscription_failure_never_falls_back_to_paid_api(self):
         self.cfg["figure_images"]["provider"] = "codex"
         with patch.object(figure_images.codex_image, "edit", side_effect=EngineError("quota")), \
