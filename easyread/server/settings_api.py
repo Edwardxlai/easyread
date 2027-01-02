@@ -7,7 +7,7 @@ from ..chat import answer_styles, chat_models
 from ..app import config
 from ..app.api_keys import resolve, saved_keys
 from ..engines import engines, openai_api
-from ..translate import langs, instructions, prompt_style
+from ..translate import figure_images, langs, instructions, prompt_style
 from ..app.i18n import tr
 
 
@@ -40,8 +40,8 @@ def save_config(patch: dict) -> dict:
             raise ValueError("figure_images.enabled must be a boolean")
         if options.pop("inline", False):
             raise ValueError(tr("译图服务已变化，请刷新后重试"))
-        if "provider" in options and options["provider"] not in ("codex", "api"):
-            raise ValueError("figure_images.provider must be codex or api")
+        if "provider" in options and options["provider"] not in figure_images.PROVIDERS:
+            raise ValueError("figure_images.provider must be one of " + ", ".join(figure_images.PROVIDERS))
         for key in ("base_url", "api_key", "model"):
             if key in options:
                 if not isinstance(options[key], str):

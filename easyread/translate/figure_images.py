@@ -9,10 +9,12 @@ import json
 import uuid
 
 from ..app.i18n import tr
-from ..engines import image_edit, codex_image
+from ..engines import claude_image, codex_image, image_edit
 from ..engines.engines import Cancelled
 from . import figure_labels, langs, progress as run_progress
 from .translator_checks import journal
+
+PROVIDERS = ("codex", "claude", "api")
 
 
 def identity(block: dict, target: str) -> dict:
@@ -45,7 +47,10 @@ def prompt(block: dict, target: str) -> str:
 
 
 def _redraw(cfg, options, source, block, target, cancel, meter):
-    if options.get("provider", "codex") == "codex":
+    provider = options.get("provider", "codex")
+    if provider == "claude":
+        return claude_image.edit(cfg.get("claude") or {}, source.read_bytes(), prompt(block, target), cancel, meter)
+    if provider == "codex":
         return codex_image.edit(cfg.get("codex") or {}, source.read_bytes(), prompt(block, target), cancel, meter)
     if not options.get("base_url") or not options.get("model"):
         raise ValueError(tr("未配置译图接口，保留原图和文字译文"))
@@ -59,7 +64,7 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
     if not options.get("enabled") or cfg.get("translate_figure_text") is False or cancel.is_set():
         return result
     provider = options.get("provider", "codex")
-    if provider not in ("codex", "api"):
+    if provider not in PROVIDERS:
         journal(ws, tr("不支持此译图方式，保留原图和文字译文"))
         return result
     paper = ws.load("paper")
@@ -92,16 +97,20 @@ def generate(ws, cfg: dict, pages: set[int], cancel, say, meter=None, *,
                 native = figure_labels.make(ws, cfg, content_block, target, cancel, meter)
                 if cancel.is_set():
                     return result
-                if native is not None:
-                    content, layer = native
-                    extension = "svg"
-                else:
+                if native is None:
                     # Whole-paper translation skips photos with no readable text.
                     if not allow_no_text and not content_block.get("image_zh"):
                         result["skipped"] += 1
                         if progress:
                             progress(index + 1, len(blocks))
                         continue
+                    native = figure_labels.from_picture(ws, cfg, content_block, target, cancel, meter)
+                    if cancel.is_set():
+                        return result
+                if native is not None:
+                    content, layer = native
+                    extension = "svg"
+                else:
                     current = ws.load("paper")
                     if (langs.of_paper(current.get("meta"), cfg) != target or block not in current.get("blocks", [])
                             or effective(block, ws.load("reader") or {}) != content_block):
